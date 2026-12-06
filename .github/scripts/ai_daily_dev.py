@@ -13,7 +13,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GRADLE_FILE = ROOT / "app" / "build.gradle.kts"
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+DEFAULT_MODELS = [
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash",
+    "gemini-3.5-flash-lite",
+]
+ENV_MODEL = os.environ.get("GEMINI_MODEL", "").strip()
+MODELS = ([ENV_MODEL] if ENV_MODEL else []) + [m for m in DEFAULT_MODELS if m != ENV_MODEL]
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -76,7 +84,6 @@ def fetch_telegram_feedback() -> list[str]:
 
 
 def call_gemini(prompt: str) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={API_KEY}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -84,21 +91,29 @@ def call_gemini(prompt: str) -> dict:
             "temperature": 0.3,
         },
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Gemini API HTTP {e.code}: {body}") from e
-
-    text = data["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(text)
+    last_error = None
+    for model in MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            print(f"Using model: {model}")
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            return json.loads(text)
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="replace")
+            last_error = f"Model {model} HTTP {e.code}: {body}"
+            print(last_error)
+            if e.code in (404, 429, 503):
+                continue
+            raise RuntimeError(last_error) from e
+    raise RuntimeError(f"All Gemini models failed. Last error: {last_error}")
 
 
 def list_kotlin_files() -> list[str]:
