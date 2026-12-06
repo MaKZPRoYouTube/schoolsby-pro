@@ -28,7 +28,6 @@ PLANNER_MODELS = [
 ]
 
 CODER_MODELS = [
-    "antigravity",
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
     "gemini-3.6-flash",
@@ -366,7 +365,11 @@ Return JSON: {{"approved": true/false, "reason": "short explanation"}}"""
         return 0
 
     # Verify unit tests pass
-    test_res = run(["bash", "./gradlew", "testDebugUnitTest", "--console=plain"], check=False)
+    gradle_cmd = ["bash", "./gradlew", "testDebugUnitTest", "--console=plain"]
+    java_home = os.environ.get("JAVA_HOME", "").strip()
+    if java_home:
+        gradle_cmd.append(f"-Dorg.gradle.java.home={java_home}")
+    test_res = run(gradle_cmd, check=False)
     if test_res.returncode != 0:
         print("Unit tests failed after edits! Reverting changes.")
         print(test_res.stdout[-2000:])

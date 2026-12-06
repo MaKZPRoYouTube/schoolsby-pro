@@ -54,7 +54,7 @@ jobs:
       - name: Build release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --console=plain
+          ./gradlew assembleRelease --console=plain -Dorg.gradle.java.home="$JAVA_HOME"
 
       - name: Send APK to Telegram
         env:
