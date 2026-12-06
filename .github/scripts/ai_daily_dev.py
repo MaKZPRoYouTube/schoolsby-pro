@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Autonomous daily Android developer script powered by Gemini API + Telegram Inbox."""
+"""Autonomous multi-agent Android developer script with multimodal Telegram inbox."""
 
+import base64
 import json
+import mimetypes
 import os
 import re
 import subprocess
@@ -13,7 +15,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GRADLE_FILE = ROOT / "app" / "build.gradle.kts"
-DEFAULT_MODELS = [
+API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+# Role-based model chains matched to available quotas
+PLANNER_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+]
+
+CODER_MODELS = [
     "antigravity",
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
@@ -21,11 +35,33 @@ DEFAULT_MODELS = [
     "gemini-3-flash",
     "gemini-3.5-flash-lite",
 ]
-ENV_MODEL = os.environ.get("GEMINI_MODEL", "").strip()
-MODELS = ([ENV_MODEL] if ENV_MODEL else []) + [m for m in DEFAULT_MODELS if m != ENV_MODEL]
-API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+REVIEWER_MODELS = [
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash",
+    "gemini-3.5-flash-lite",
+]
+
+TEXT_DOC_EXTS = {
+    ".txt", ".md", ".log", ".kt", ".kts", ".java",
+    ".xml", ".json", ".csv", ".yml", ".yaml", ".properties",
+}
+MEDIA_EXT_MIME = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".pdf": "application/pdf",
+}
+MAX_MEDIA_BYTES = 15 * 1024 * 1024  # 15 MB inline limit
 
 
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
@@ -46,54 +82,119 @@ def tg_request(method: str, params: dict | None = None) -> dict | None:
         return None
 
 
-def fetch_telegram_feedback() -> list[str]:
-    """Read new user messages (bugs/suggestions/advice) from Telegram bot."""
+def download_tg_file(file_id: str, fallback_ext: str = "", default_mime: str = "") -> tuple[bytes, str, str] | None:
+    info = tg_request("getFile", {"file_id": file_id})
+    if not info or not info.get("ok"):
+        return None
+    file_path = info["result"].get("file_path", "")
+    if not file_path:
+        return None
+    ext = Path(file_path).suffix.lower() or fallback_ext
+    mime = default_mime or MEDIA_EXT_MIME.get(ext) or mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+    url = f"https://api.telegram.org/file/bot{TG_TOKEN}/{file_path}"
+    try:
+        with urllib.request.urlopen(url, timeout=60) as resp:
+            raw = resp.read()
+        return raw, ext, mime
+    except Exception as e:
+        print(f"Failed downloading Telegram file {file_path}: {e}")
+        return None
+
+
+def fetch_telegram_feedback() -> tuple[list[str], list[dict]]:
+    """Read text, images, voice/audio, video, and document files from Telegram bot."""
     res = tg_request("getUpdates", {"timeout": 1})
     if not res or not res.get("ok"):
-        return []
+        return [], []
 
     updates = res.get("result", [])
     if not updates:
-        return []
+        return [], []
 
-    messages: list[str] = []
+    text_requests: list[str] = []
+    media_parts: list[dict] = []
     max_update_id = 0
+
     for upd in updates:
         upd_id = upd.get("update_id", 0)
         if upd_id > max_update_id:
             max_update_id = upd_id
         msg = upd.get("message") or {}
         chat_id = str((msg.get("chat") or {}).get("id", ""))
-        text = (msg.get("text") or "").strip()
-        if chat_id == TG_CHAT_ID and text and not text.startswith("/start"):
-            messages.append(text)
+        if chat_id != TG_CHAT_ID:
+            continue
+
+        text = (msg.get("text") or msg.get("caption") or "").strip()
+        if text and not text.startswith("/start"):
+            text_requests.append(text)
+
+        # Collect attached media or files
+        candidates: list[tuple[str, str, str, str]] = []
+        if msg.get("photo"):
+            largest = msg["photo"][-1]
+            candidates.append((largest["file_id"], ".jpg", "image/jpeg", "Photo/Screenshot"))
+        if msg.get("voice"):
+            candidates.append((msg["voice"]["file_id"], ".ogg", msg["voice"].get("mime_type", "audio/ogg"), "Voice message"))
+        if msg.get("audio"):
+            candidates.append((msg["audio"]["file_id"], ".mp3", msg["audio"].get("mime_type", "audio/mpeg"), "Audio"))
+        if msg.get("video"):
+            candidates.append((msg["video"]["file_id"], ".mp4", msg["video"].get("mime_type", "video/mp4"), "Video"))
+        if msg.get("document"):
+            doc = msg["document"]
+            doc_name = doc.get("file_name", "file")
+            ext = Path(doc_name).suffix.lower()
+            candidates.append((doc["file_id"], ext, doc.get("mime_type", ""), f"Document ({doc_name})"))
+
+        for file_id, fallback_ext, default_mime, label in candidates:
+            downloaded = download_tg_file(file_id, fallback_ext, default_mime)
+            if not downloaded:
+                continue
+            raw, ext, mime = downloaded
+            if ext in TEXT_DOC_EXTS or mime.startswith("text/"):
+                decoded = raw.decode("utf-8", errors="replace")[:30000]
+                text_requests.append(f"[{label} content]:\n{decoded}")
+            elif len(raw) <= MAX_MEDIA_BYTES and (
+                mime.startswith(("image/", "audio/", "video/")) or mime == "application/pdf"
+            ):
+                media_parts.append({
+                    "inlineData": {
+                        "mimeType": mime,
+                        "data": base64.b64encode(raw).decode("ascii"),
+                    }
+                })
+                text_requests.append(f"[Attached {label} ({mime}) included for multimodal inspection]")
+            else:
+                text_requests.append(f"[Attached {label} skipped: unsupported type {mime} or size > 15MB]")
 
     if max_update_id > 0:
-        # Acknowledge updates so they aren't re-read on the next run
         tg_request("getUpdates", {"offset": max_update_id + 1, "timeout": 1})
 
-    if messages:
-        preview = "\n".join(f"• {m}" for m in messages[:5])
+    if text_requests:
+        preview = "\n".join(f"• {m[:140]}" for m in text_requests[:5])
         tg_request(
             "sendMessage",
             {
                 "chat_id": TG_CHAT_ID,
-                "text": f"📥 Принял ваши запросы ({len(messages)} шт.), беру в работу:\n{preview}",
+                "text": f"📥 Принял ваши запросы/файлы ({len(text_requests)} шт.), передаю агентам:\n{preview}",
             },
         )
-    return messages
+    return text_requests, media_parts
 
 
-def call_gemini(prompt: str) -> dict:
+def call_agent(role: str, models: list[str], prompt: str, media_parts: list[dict] | None = None, temperature: float = 0.25) -> dict:
+    parts: list[dict] = [{"text": prompt}]
+    if media_parts:
+        parts.extend(media_parts)
+
     payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
+        "contents": [{"parts": parts}],
         "generationConfig": {
             "responseMimeType": "application/json",
-            "temperature": 0.3,
+            "temperature": temperature,
         },
     }
     last_error = None
-    for model in MODELS:
+    for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
         req = urllib.request.Request(
             url,
@@ -102,19 +203,19 @@ def call_gemini(prompt: str) -> dict:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=150) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            print(f"Using model: {model}")
+            print(f"[{role}] Using model: {model}")
             text = data["candidates"][0]["content"]["parts"][0]["text"]
             return json.loads(text)
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="replace")
-            last_error = f"Model {model} HTTP {e.code}: {body}"
+            last_error = f"[{role}] Model {model} HTTP {e.code}: {body}"
             print(last_error)
-            if e.code in (404, 429, 503):
+            if e.code in (400, 404, 429, 503):
                 continue
             raise RuntimeError(last_error) from e
-    raise RuntimeError(f"All Gemini models failed. Last error: {last_error}")
+    raise RuntimeError(f"[{role}] All models failed. Last error: {last_error}")
 
 
 def list_kotlin_files() -> list[str]:
@@ -156,7 +257,7 @@ def write_outputs(version: str, summary: str, changed: bool) -> None:
 
 
 def main() -> int:
-    user_requests = fetch_telegram_feedback()
+    user_requests, media_parts = fetch_telegram_feedback()
 
     if not API_KEY:
         print("GEMINI_API_KEY is not set; skipping AI edits.")
@@ -171,10 +272,13 @@ def main() -> int:
     requests_block = ""
     if user_requests:
         joined = "\n".join(f"- {r}" for r in user_requests)
-        requests_block = f"\nHIGH-PRIORITY USER REQUESTS / BUG REPORTS / ADVICE FROM TELEGRAM:\n{joined}\nPrioritize addressing these user requests first!\n"
+        requests_block = (
+            "\nHIGH-PRIORITY USER REQUESTS / BUG REPORTS / MEDIA FROM TELEGRAM:\n"
+            f"{joined}\nAnalyze any attached images, voice/audio, video, or logs carefully and prioritize them!\n"
+        )
 
-    # Step 1: Ask Gemini which 1-3 files to inspect
-    plan_prompt = f"""You are an expert Android (Kotlin + Jetpack Compose) engineer working on 'Shkolyar' (SchoolsBy Design client).
+    # Agent 1: Planner / Triage Agent (fast + multimodal)
+    plan_prompt = f"""You are the Triage & Planner Agent for the Android app 'Shkolyar' (Kotlin + Jetpack Compose).
 {requests_block}
 Recent commits:
 {git_log}
@@ -182,23 +286,24 @@ Recent commits:
 Available Kotlin files:
 {chr(10).join(files)}
 
-Pick 1 to 3 files to inspect for a high-impact improvement today (addressing any Telegram user requests first, otherwise bug fix, crash/error handling, compiler warning, UI/UX polish, or performance optimization).
+Pick 1 to 3 files to inspect for today's highest-impact improvement (Telegram requests/media first, otherwise bug fix, crash/error handling, UI/UX polish, or performance optimization).
 Avoid repeating the exact same area from recent commits.
-Return JSON: {{"files": ["relative/path.kt"], "goal": "short description"}}"""
+Return JSON: {{"category": "bugfix|ui|perf|feature", "files": ["relative/path.kt"], "goal": "clear engineering goal"}}"""
 
-    plan = call_gemini(plan_prompt)
+    plan = call_agent("PlannerAgent", PLANNER_MODELS, plan_prompt, media_parts=media_parts)
     selected_files = [f for f in plan.get("files", []) if f in files][:3]
     if not selected_files:
-        print("No valid files selected by Gemini.")
+        print("PlannerAgent selected no valid files.")
         return 1
 
     file_contents = {rel: (ROOT / rel).read_text(encoding="utf-8") for rel in selected_files}
 
-    # Step 2: Ask Gemini for exact search/replace edits
-    edit_prompt = f"""You are implementing a focused improvement in the Android project 'Shkolyar'.
+    # Agent 2: Code Architect / Implementer Agent (strongest reasoning model)
+    edit_prompt = f"""You are the Senior Android Implementer Agent for 'Shkolyar'.
+Category: {plan.get('category', 'bugfix')}
 Goal: {plan.get('goal', '')}
 {requests_block}
-Here are the exact current contents of the selected files:
+Exact current contents of the selected files:
 {json.dumps(file_contents, ensure_ascii=False, indent=2)}
 
 Return JSON with exact, minimal search-and-replace edits that compile cleanly with Kotlin/Compose:
@@ -216,9 +321,26 @@ Rules:
 - old_text MUST match the file content verbatim.
 - Make 1-3 safe, high-quality edits. Do not break existing tests."""
 
-    result = call_gemini(edit_prompt)
+    result = call_agent("ImplementerAgent", CODER_MODELS, edit_prompt, media_parts=media_parts)
     edits = result.get("edits", [])
     summary = result.get("summary", "Улучшение кода и оптимизация")
+
+    # Agent 3: Code Reviewer Agent (sanity check before applying)
+    if edits:
+        review_prompt = f"""You are the Code Reviewer Agent for 'Shkolyar' (Kotlin + Jetpack Compose).
+Proposed summary: {summary}
+Proposed edits:
+{json.dumps(edits, ensure_ascii=False, indent=2)}
+
+Check for syntax errors, missing imports, broken Compose state, or obvious regressions.
+Return JSON: {{"approved": true/false, "reason": "short explanation"}}"""
+        review = call_agent("ReviewerAgent", REVIEWER_MODELS, review_prompt, temperature=0.1)
+        if not review.get("approved", True):
+            print(f"ReviewerAgent rejected edits: {review.get('reason', '')}")
+            name_match = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE_FILE.read_text(encoding="utf-8"))
+            version = name_match.group(1) if name_match else "unknown"
+            write_outputs(version, "Edits rejected by ReviewerAgent", False)
+            return 0
 
     applied = 0
     for edit in edits:
@@ -243,7 +365,7 @@ Rules:
         write_outputs(version, "No edits applied", False)
         return 0
 
-    # Step 3: Verify unit tests pass
+    # Verify unit tests pass
     test_res = run(["./gradlew", "testDebugUnitTest", "--console=plain"], check=False)
     if test_res.returncode != 0:
         print("Unit tests failed after edits! Reverting changes.")
