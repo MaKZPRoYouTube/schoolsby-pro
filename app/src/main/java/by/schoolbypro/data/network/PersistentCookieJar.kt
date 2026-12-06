@@ -21,50 +21,49 @@ class PersistentCookieJar(
     }
 
     fun restoreFromStorage() {
-        sessionStorage.getSessionCookie()?.let { sessionVal ->
-            val cookie = Cookie.Builder()
-                .domain("schools.by")
-                .name("sessionid")
-                .value(sessionVal)
-                .path("/")
-                .build()
-            saveCookie("schools.by", cookie)
-        }
+        try {
+            sessionStorage.getSessionCookie()?.takeIf { it.isNotBlank() }?.let { sessionVal ->
+                val cookie = Cookie.Builder()
+                    .domain("schools.by")
+                    .name("sessionid")
+                    .value(sessionVal)
+                    .path("/")
+                    .build()
+                saveCookie("schools.by", cookie)
+            }
 
-        sessionStorage.getCsrfToken()?.let { csrfVal ->
-            val cookie = Cookie.Builder()
-                .domain("schools.by")
-                .name("csrftoken")
-                .value(csrfVal)
-                .path("/")
-                .build()
-            saveCookie("schools.by", cookie)
-        }
+            sessionStorage.getCsrfToken()?.takeIf { it.isNotBlank() }?.let { csrfVal ->
+                val cookie = Cookie.Builder()
+                    .domain("schools.by")
+                    .name("csrftoken")
+                    .value(csrfVal)
+                    .path("/")
+                    .build()
+                saveCookie("schools.by", cookie)
+            }
+        } catch (ignored: Exception) {}
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        val currentTime = System.currentTimeMillis()
         for (cookie in cookies) {
             val domain = cookie.domain.removePrefix(".")
             saveCookie(domain, cookie)
 
-            // Sync with encrypted session storage
-            if (cookie.name == "sessionid") {
-                val currentSub = sessionStorage.getSubdomain() ?: ""
-                val currentPupil = sessionStorage.getPupilId() ?: ""
+            // Sync with encrypted session storage only if cookie is valid and not expired
+            if (cookie.name == "sessionid" && cookie.value.isNotBlank() && cookie.value != "deleted" && cookie.expiresAt > currentTime) {
                 sessionStorage.saveSession(
-                    subdomain = currentSub,
-                    pupilId = currentPupil,
+                    subdomain = sessionStorage.getSubdomain().orEmpty(),
+                    pupilId = sessionStorage.getPupilId().orEmpty(),
                     pupilName = sessionStorage.getPupilName(),
                     schoolName = sessionStorage.getSchoolName(),
                     sessionCookie = cookie.value,
                     csrfToken = sessionStorage.getCsrfToken()
                 )
-            } else if (cookie.name == "csrftoken") {
-                val currentSub = sessionStorage.getSubdomain() ?: ""
-                val currentPupil = sessionStorage.getPupilId() ?: ""
+            } else if (cookie.name == "csrftoken" && cookie.value.isNotBlank() && cookie.expiresAt > currentTime) {
                 sessionStorage.saveSession(
-                    subdomain = currentSub,
-                    pupilId = currentPupil,
+                    subdomain = sessionStorage.getSubdomain().orEmpty(),
+                    pupilId = sessionStorage.getPupilId().orEmpty(),
                     pupilName = sessionStorage.getPupilName(),
                     schoolName = sessionStorage.getSchoolName(),
                     sessionCookie = sessionStorage.getSessionCookie(),
@@ -82,20 +81,25 @@ class PersistentCookieJar(
         restoreFromStorage()
 
         for (list in cookieStore.values) {
-            list.removeAll { it.expiresAt < currentTime }
-            for (cookie in list) {
+            val safeList = synchronized(list) {
+                list.removeAll { it.expiresAt < currentTime }
+                ArrayList(list)
+            }
+            for (cookie in safeList) {
                 if (cookie.matches(url)) {
                     matchedCookies.add(cookie)
                 } else if (host.endsWith("schools.by") && cookie.domain.endsWith("schools.by")) {
                     // Cross-subdomain sharing: cookie for .schools.by or schools.by applies to any *.schools.by
-                    matchedCookies.add(
-                        Cookie.Builder()
-                            .name(cookie.name)
-                            .value(cookie.value)
-                            .domain(host)
-                            .path("/")
-                            .build()
-                    )
+                    try {
+                        matchedCookies.add(
+                            Cookie.Builder()
+                                .name(cookie.name)
+                                .value(cookie.value)
+                                .domain(host)
+                                .path("/")
+                                .build()
+                        )
+                    } catch (ignored: Exception) {}
                 }
             }
         }
@@ -141,14 +145,18 @@ class PersistentCookieJar(
     private fun saveCookie(domain: String, cookie: Cookie) {
         val cleanDomain = domain.removePrefix(".")
         val list = cookieStore.getOrPut(cleanDomain) { mutableListOf() }
-        list.removeAll { it.name == cookie.name && it.path == cookie.path }
-        list.add(cookie)
+        synchronized(list) {
+            list.removeAll { it.name == cookie.name && it.path == cookie.path }
+            list.add(cookie)
+        }
     }
 
     fun getCsrfToken(): String? {
         for (list in cookieStore.values) {
-            val token = list.find { it.name == "csrftoken" }?.value
-            if (token != null) return token
+            val token = synchronized(list) {
+                list.find { it.name == "csrftoken" }?.value
+            }
+            if (!token.isNullOrBlank()) return token
         }
         return sessionStorage.getCsrfToken()
     }

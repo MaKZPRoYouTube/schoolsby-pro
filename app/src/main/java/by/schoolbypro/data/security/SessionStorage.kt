@@ -70,15 +70,15 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         sessionCookie: String?,
         csrfToken: String?
     ) {
-        prefs.edit()
-            .putString(KEY_SUBDOMAIN, subdomain)
-            .putString(KEY_PUPIL_ID, pupilId)
-            .putString(KEY_PUPIL_NAME, pupilName)
-            .putString(KEY_SCHOOL_NAME, schoolName)
-            .putString(KEY_SESSION_COOKIE, sessionCookie)
-            .putString(KEY_CSRF_TOKEN, csrfToken)
-            .putBoolean(KEY_IS_LOGGED_IN, true)
-            .apply()
+        val editor = prefs.edit()
+        if (subdomain.isNotBlank()) editor.putString(KEY_SUBDOMAIN, subdomain)
+        if (pupilId.isNotBlank()) editor.putString(KEY_PUPIL_ID, pupilId)
+        if (!pupilName.isNullOrBlank()) editor.putString(KEY_PUPIL_NAME, pupilName)
+        if (!schoolName.isNullOrBlank()) editor.putString(KEY_SCHOOL_NAME, schoolName)
+        if (!sessionCookie.isNullOrBlank()) editor.putString(KEY_SESSION_COOKIE, sessionCookie)
+        if (!csrfToken.isNullOrBlank()) editor.putString(KEY_CSRF_TOKEN, csrfToken)
+        editor.putBoolean(KEY_IS_LOGGED_IN, true)
+        editor.apply()
     }
 
     override fun getSubdomain(): String? = prefs.getString(KEY_SUBDOMAIN, null)
