@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Autonomous daily Android developer script powered by Gemini API."""
+"""Autonomous daily Android developer script powered by Gemini API + Telegram Inbox."""
 
 import json
 import os
@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -14,10 +15,64 @@ ROOT = Path(__file__).resolve().parents[2]
 GRADLE_FILE = ROOT / "app" / "build.gradle.kts"
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=check)
+
+
+def tg_request(method: str, params: dict | None = None) -> dict | None:
+    if not TG_TOKEN or not TG_CHAT_ID:
+        return None
+    url = f"https://api.telegram.org/bot{TG_TOKEN}/{method}"
+    data = urllib.parse.urlencode(params or {}).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        print(f"Telegram {method} error: {e}")
+        return None
+
+
+def fetch_telegram_feedback() -> list[str]:
+    """Read new user messages (bugs/suggestions/advice) from Telegram bot."""
+    res = tg_request("getUpdates", {"timeout": 1})
+    if not res or not res.get("ok"):
+        return []
+
+    updates = res.get("result", [])
+    if not updates:
+        return []
+
+    messages: list[str] = []
+    max_update_id = 0
+    for upd in updates:
+        upd_id = upd.get("update_id", 0)
+        if upd_id > max_update_id:
+            max_update_id = upd_id
+        msg = upd.get("message") or {}
+        chat_id = str((msg.get("chat") or {}).get("id", ""))
+        text = (msg.get("text") or "").strip()
+        if chat_id == TG_CHAT_ID and text and not text.startswith("/start"):
+            messages.append(text)
+
+    if max_update_id > 0:
+        # Acknowledge updates so they aren't re-read on the next run
+        tg_request("getUpdates", {"offset": max_update_id + 1, "timeout": 1})
+
+    if messages:
+        preview = "\n".join(f"• {m}" for m in messages[:5])
+        tg_request(
+            "sendMessage",
+            {
+                "chat_id": TG_CHAT_ID,
+                "text": f"📥 Принял ваши запросы ({len(messages)} шт.), беру в работу:\n{preview}",
+            },
+        )
+    return messages
 
 
 def call_gemini(prompt: str) -> dict:
@@ -48,8 +103,7 @@ def call_gemini(prompt: str) -> dict:
 
 def list_kotlin_files() -> list[str]:
     src = ROOT / "app" / "src"
-    files = sorted(p.relative_to(ROOT).as_posix() for p in src.rglob("*.kt"))
-    return files
+    return sorted(p.relative_to(ROOT).as_posix() for p in src.rglob("*.kt"))
 
 
 def bump_version() -> str:
@@ -86,6 +140,8 @@ def write_outputs(version: str, summary: str, changed: bool) -> None:
 
 
 def main() -> int:
+    user_requests = fetch_telegram_feedback()
+
     if not API_KEY:
         print("GEMINI_API_KEY is not set; skipping AI edits.")
         name_match = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE_FILE.read_text(encoding="utf-8"))
@@ -96,15 +152,21 @@ def main() -> int:
     files = list_kotlin_files()
     git_log = run(["git", "log", "-n", "10", "--oneline"], check=False).stdout.strip()
 
+    requests_block = ""
+    if user_requests:
+        joined = "\n".join(f"- {r}" for r in user_requests)
+        requests_block = f"\nHIGH-PRIORITY USER REQUESTS / BUG REPORTS / ADVICE FROM TELEGRAM:\n{joined}\nPrioritize addressing these user requests first!\n"
+
     # Step 1: Ask Gemini which 1-3 files to inspect
     plan_prompt = f"""You are an expert Android (Kotlin + Jetpack Compose) engineer working on 'Shkolyar' (SchoolsBy Design client).
+{requests_block}
 Recent commits:
 {git_log}
 
 Available Kotlin files:
 {chr(10).join(files)}
 
-Pick 1 to 3 files to inspect for a high-impact improvement today (bug fix, crash/error handling, compiler warning, UI/UX polish, or performance optimization).
+Pick 1 to 3 files to inspect for a high-impact improvement today (addressing any Telegram user requests first, otherwise bug fix, crash/error handling, compiler warning, UI/UX polish, or performance optimization).
 Avoid repeating the exact same area from recent commits.
 Return JSON: {{"files": ["relative/path.kt"], "goal": "short description"}}"""
 
@@ -114,14 +176,12 @@ Return JSON: {{"files": ["relative/path.kt"], "goal": "short description"}}"""
         print("No valid files selected by Gemini.")
         return 1
 
-    file_contents = {}
-    for rel in selected_files:
-        file_contents[rel] = (ROOT / rel).read_text(encoding="utf-8")
+    file_contents = {rel: (ROOT / rel).read_text(encoding="utf-8") for rel in selected_files}
 
     # Step 2: Ask Gemini for exact search/replace edits
     edit_prompt = f"""You are implementing a focused improvement in the Android project 'Shkolyar'.
 Goal: {plan.get('goal', '')}
-
+{requests_block}
 Here are the exact current contents of the selected files:
 {json.dumps(file_contents, ensure_ascii=False, indent=2)}
 

@@ -34,10 +34,12 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run AI daily improvement
+      - name: Run AI daily improvement & read Telegram inbox
         id: ai_dev
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python3 .github/scripts/ai_daily_dev.py
 
       - name: Commit & push improvements
