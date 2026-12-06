@@ -1,0 +1,65 @@
+name: Daily Shkolyar Dev & APK Release
+
+on:
+  schedule:
+    # 06:00 UTC = 09:00 Europe/Minsk
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  develop-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run AI daily improvement
+        id: ai_dev
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 .github/scripts/ai_daily_dev.py
+
+      - name: Commit & push improvements
+        if: steps.ai_dev.outputs.changed == 'true'
+        run: |
+          git config user.name "Shkolyar AI Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "v${{ steps.ai_dev.outputs.version }}: ${{ steps.ai_dev.outputs.summary }}"
+          git push
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --console=plain
+
+      - name: Send APK to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          APK_NAME="Shkolyar_v${{ steps.ai_dev.outputs.version }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "document=@${APK_NAME}" \
+            -F "caption=Shkolyar v${{ steps.ai_dev.outputs.version }}: ${{ steps.ai_dev.outputs.summary }}"
