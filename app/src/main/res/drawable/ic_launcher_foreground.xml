@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Strict, Minimalist Modern Notebook Emblem (Linear / Scandinavian style) -->
+    <!-- Left Wing / Page in pure titanium white -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M33,40.5 C41.5,42.8 48.5,44.8 52,45.3 L52,70.5 C48.5,70 41.5,68 33,65.7 C32.4,65.5 32,65 32,64.4 L32,41.8 C32,41.1 32.4,40.5 33,40.5 Z" />
+
+    <!-- Right Wing / Page in refined platinum silver -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M56,45.3 C59.5,44.8 66.5,42.8 75,40.5 C75.6,40.5 76,41.1 76,41.8 L76,64.4 C76,65 75.6,65.5 75,65.7 C66.5,68 59.5,70 56,70.5 Z" />
+
+    <!-- Minimalist Ruled Geometry Accent Lines (Left) -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M36,48 L48,51 L48,52.5 L36,49.5 Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M36,55 L48,58 L48,59.5 L36,56.5 Z" />
+
+    <!-- Minimalist Ruled Geometry Accent Lines (Right) -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M60,51 L72,48 L72,49.5 L60,52.5 Z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M60,58 L72,55 L72,56.5 L60,59.5 Z" />
+
+    <!-- Vertical Center Spine Ribbon in Crisp Accent Silver -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M53,42 L55,42 L55,73 L54,71.5 L53,73 Z" />
+
+</vector>

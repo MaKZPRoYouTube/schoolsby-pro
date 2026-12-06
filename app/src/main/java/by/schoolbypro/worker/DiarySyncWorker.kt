@@ -1,0 +1,76 @@
+package by.schoolbypro.worker
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import by.schoolbypro.data.db.AppDatabase
+import by.schoolbypro.data.network.PersistentCookieJar
+import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
+import by.schoolbypro.data.repository.SchoolsByRepositoryImpl
+import by.schoolbypro.data.security.EncryptedSessionStorage
+import java.util.concurrent.TimeUnit
+
+class DiarySyncWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val sessionStorage = EncryptedSessionStorage(applicationContext)
+
+        if (!sessionStorage.isLoggedIn() || !sessionStorage.isAutoSyncEnabled()) {
+            return Result.success()
+        }
+
+        return try {
+            val cookieJar = PersistentCookieJar(sessionStorage)
+            val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar)
+            val database = AppDatabase.getInstance(applicationContext)
+            val repository = SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
+
+            val syncResult = repository.syncDiary()
+            if (syncResult.isSuccess) {
+                val newMarks = syncResult.getOrThrow()
+                if (newMarks.isNotEmpty()) {
+                    NotificationHelper.showNewMarksNotification(applicationContext, newMarks)
+                }
+                Result.success()
+            } else {
+                Result.retry()
+            }
+        } catch (e: Exception) {
+            Result.retry()
+        }
+    }
+
+    companion object {
+        private const val WORK_NAME = "schools_by_periodic_diary_sync"
+
+        fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 15) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+
+            val syncRequest = PeriodicWorkRequestBuilder<DiarySyncWorker>(
+                intervalMinutes.coerceAtLeast(15),
+                TimeUnit.MINUTES
+            ).setConstraints(constraints)
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                syncRequest
+            )
+        }
+
+        fun cancelPeriodicSync(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        }
+    }
+}

@@ -1,0 +1,36 @@
+<div class="tabs1_cbb">
+	<div class="um_title2" style="margin:0px 0px 10px;">
+        Schools.by не несет ответственности за полноту и корректность данных об успеваемости, внесенных сотрудниками учреждения образования.
+    </div>
+	<div class="tabs2_wrap">
+		<ul class="tabs2" id="db_quarters_menu_1000001">
+                    <li><a class="current" src="/pupil/1000001/dnevnik/quarter/92" quarter_id="92"><span>1 четверть</span></a></li>
+                    <li><a class="past" src="/pupil/1000001/dnevnik/quarter/93" quarter_id="93"><span>2 четверть</span></a></li>
+                    <li><a class="past" src="/pupil/1000001/dnevnik/quarter/94" quarter_id="94"><span>3 четверть</span></a></li>
+                    <li><a class="past" src="/pupil/1000001/dnevnik/quarter/95" quarter_id="95"><span>4 четверть</span></a></li>
+            <li><a id="db_lastpage_link_1000001" src="/pupil/1000001/dnevnik/last-page"><span>Последняя страница</span></a></li>
+			<li style="display: none;">
+				<a id="db_last_years_link" src="/pupil/1000001/dnevnik/last-page-years"><span>Архив</span></a></li>
+		</ul>
+	</div>
+	<div id="db_last_years_block" style="display:none;"></div>
+	<div id="db_lastpage_1000001" style="display:none;">
+		<!-- filling by javascript -->
+	</div>
+	<div id="db_container_1000001">
+		<!-- filling by javascript -->
+	</div>
+</div>
+
+<script>
+(function(){
+	new daybookController({
+		quartersMenu: 'db_quarters_menu_1000001',
+		quartersContainer: 'db_container_1000001',
+		lastPageLink: 'db_lastpage_link_1000001',
+		lastPageContainer: 'db_lastpage_1000001',
+		db_last_years_link_id: 'db_last_years_link',
+        db_last_years_block_id: 'db_last_years_block',
+	}, parseInt('1000001', 10));
+}());
+</script>

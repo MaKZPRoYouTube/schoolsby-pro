@@ -1,0 +1,18 @@
+# Gradle & Build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+
+# Local configuration & IDE
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Generated APKs & local test databases
+*.apk
+*.aab
+*.db
+*.db-wal
+*.db-shm

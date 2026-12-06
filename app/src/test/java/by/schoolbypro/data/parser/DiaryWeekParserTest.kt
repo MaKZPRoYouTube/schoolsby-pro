@@ -1,0 +1,75 @@
+package by.schoolbypro.data.parser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class DiaryWeekParserTest {
+
+    private fun loadFixture(name: String): String =
+        checkNotNull(DiaryWeekParserTest::class.java.classLoader.getResourceAsStream("fixtures/$name")) {
+            "Fixture $name not found on test classpath"
+        }.bufferedReader(Charsets.UTF_8).readText()
+
+    private val week by lazy { DiaryWeekParser.parse(loadFixture("dnevnik_quarter_response.html")) }
+
+    @Test
+    fun `detects missing extended package from the payment banner`() {
+        assertFalse(week.hasExtendedPackage)
+    }
+
+    @Test
+    fun `reads absence counts and signature status`() {
+        assertEquals(0, week.missedLessons)
+        assertEquals(0, week.missedUnexcused)
+        assertFalse(week.isSigned)
+    }
+
+    @Test
+    fun `reads prev-next week navigation dates`() {
+        assertEquals(LocalDate.of(2026, 9, 21), week.prevWeekDate)
+        assertEquals(LocalDate.of(2026, 10, 5), week.nextWeekDate)
+    }
+
+    @Test
+    fun `prefers the visible db_days block over the hidden duplicate`() {
+        // The fixture deliberately contains the same Monday/Матем. cell
+        // twice: grade 8 in the display-none block, grade 10 in the
+        // visible one. The parser must surface 10.
+        val monday = week.days.first { it.label?.contains("28") == true }
+        val math = monday.lessons.first { it.subject == "Матем." }
+        assertEquals(10, math.grade)
+    }
+
+    @Test
+    fun `extracts homework attachment and links`() {
+        val thursday = week.days.first { it.label?.startsWith("Четверг") == true }
+
+        val rusYaz = thursday.lessons.first { it.subject == "Рус. яз." }
+        assertTrue(rusYaz.hasAttachment)
+
+        val history = thursday.lessons.first { it.subject.contains("Ист. Бел") }
+        assertEquals(listOf("https://onlinetestpad.com/iio7z4co6c6pk"), history.homeworkLinks)
+    }
+
+    @Test
+    fun `collapses a day repeated inside a single visible block, keeping the last mark`() {
+        // Reported live: the same table id can appear twice inside ONE
+        // visible db_days block (not just as a whole hidden vs visible
+        // block). The first copy had 7, the second (correct) had 9.
+        val duplicated = DiaryWeekParser.parse(loadFixture("dnevnik_quarter_response_duplicate_day.html"))
+        val monday = duplicated.days.single { it.label?.contains("28") == true }
+        val math = monday.lessons.single { it.subject == "Матем." }
+        assertEquals(9, math.grade)
+    }
+
+    @Test
+    fun `flags homework that mentions an upcoming test, in Russian or Belarusian`() {
+        val monday = week.days.first { it.label?.contains("28") == true }
+        // homework text is "...Падрыхтавцца да праверачнай работы" (Belarusian)
+        val belYaz = monday.lessons.first { it.subject == "Бел. яз." }
+        assertTrue(belYaz.looksLikeUpcomingTest)
+    }
+}
