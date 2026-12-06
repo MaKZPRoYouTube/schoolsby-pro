@@ -366,7 +366,7 @@ Return JSON: {{"approved": true/false, "reason": "short explanation"}}"""
         return 0
 
     # Verify unit tests pass
-    test_res = run(["./gradlew", "testDebugUnitTest", "--console=plain"], check=False)
+    test_res = run(["bash", "./gradlew", "testDebugUnitTest", "--console=plain"], check=False)
     if test_res.returncode != 0:
         print("Unit tests failed after edits! Reverting changes.")
         print(test_res.stdout[-2000:])
