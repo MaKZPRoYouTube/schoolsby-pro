@@ -118,7 +118,7 @@ class DiaryViewModel(
     init {
         observeQuarters()
         observeCurrentWeek()
-        sync()
+        sync(force = false)
     }
 
     private fun observeQuarters() {
@@ -133,6 +133,9 @@ class DiaryViewModel(
                 quarters = quarters,
                 selectedQuarterId = selected
             )
+            if (quarterDataJob == null && selected != null) {
+                observeQuarterData(selected)
+            }
         }.launchIn(viewModelScope)
     }
 
@@ -164,11 +167,10 @@ class DiaryViewModel(
             currentWeekDate = null,
             currentWeekKey = null,
             prevWeekDate = null,
-            nextWeekDate = null,
-            days = emptyList(),
-            upcomingTests = emptyList()
+            nextWeekDate = null
         )
-        sync(quarterId = quarterId, weekDate = null)
+        observeQuarterData(quarterId, null)
+        sync(quarterId = quarterId, weekDate = null, force = false)
     }
 
     private fun observeQuarterData(quarterId: String, weekKey: String? = _uiState.value.currentWeekKey) {
@@ -182,7 +184,7 @@ class DiaryViewModel(
         }.launchIn(viewModelScope)
     }
 
-    fun sync(quarterId: String? = null, weekDate: java.time.LocalDate? = null) {
+    fun sync(quarterId: String? = null, weekDate: java.time.LocalDate? = null, force: Boolean = false) {
         if (_uiState.value.isSyncing) return
         viewModelScope.launch {
             val targetQuarterId = quarterId ?: _uiState.value.selectedQuarterId
@@ -193,7 +195,7 @@ class DiaryViewModel(
                 currentWeekDate = weekDate,
                 selectedQuarterId = targetQuarterId
             )
-            val result = repository.syncDiary(quarterId = targetQuarterId, force = true, weekDate = weekDate)
+            val result = repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
             if (result.isFailure) {
                 val err = result.exceptionOrNull()?.message.orEmpty()
                 val isCaptcha = err.contains("капч", ignoreCase = true)
@@ -313,7 +315,6 @@ class AnalyticsViewModel(
     private fun observeTermMarks() {
         repository.getTermMarks().onEach { marks ->
             _uiState.value = _uiState.value.copy(termMarks = marks)
-            _uiState.value.selectedQuarterId?.let { observeSummaries(it) }
         }.launchIn(viewModelScope)
         syncTermMarks()
     }
