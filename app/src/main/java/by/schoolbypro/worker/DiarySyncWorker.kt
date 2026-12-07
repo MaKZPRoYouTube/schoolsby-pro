@@ -13,6 +13,7 @@ import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.repository.SchoolsByRepositoryImpl
 import by.schoolbypro.data.security.EncryptedSessionStorage
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 class DiarySyncWorker(
@@ -41,10 +42,11 @@ class DiarySyncWorker(
                 }
                 Result.success()
             } else {
-                Result.retry()
+                if (runAttemptCount >= 3) Result.failure() else Result.retry()
             }
         } catch (e: Exception) {
-            Result.retry()
+            if (e is CancellationException) throw e
+            if (runAttemptCount >= 3) Result.failure() else Result.retry()
         }
     }
 
@@ -54,6 +56,7 @@ class DiarySyncWorker(
         fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 15) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
                 .build()
 
             val syncRequest = PeriodicWorkRequestBuilder<DiarySyncWorker>(

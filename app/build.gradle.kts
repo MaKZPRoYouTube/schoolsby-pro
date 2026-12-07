@@ -13,8 +13,8 @@ android {
         applicationId = "by.schoolbypro"
         minSdk = 33 // Android 13
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.0-beta02"
+        versionCode = 4
+        versionName = "1.0.0-beta03"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

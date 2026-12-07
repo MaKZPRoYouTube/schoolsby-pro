@@ -30,6 +30,8 @@ object NotificationHelper {
     fun showNewMarksNotification(context: Context, newMarks: List<NewMarkEvent>) {
         if (newMarks.isEmpty()) return
 
+        createNotificationChannel(context)
+
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
