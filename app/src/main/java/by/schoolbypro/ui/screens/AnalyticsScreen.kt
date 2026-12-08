@@ -59,6 +59,7 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.data.model.TermMarkItem
+import by.schoolbypro.forecast.GradeForecastCalculator
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import java.util.Locale
@@ -447,6 +448,23 @@ fun SubjectAnalyticsCard(
                 }
             }
 
+            // Target mark advisor
+            if (summary.grades.isNotEmpty() && summary.predictedGrade in 1..9) {
+                val nextTarget = summary.predictedGrade + 1
+                val advice = remember(summary.grades, nextTarget) {
+                    GradeForecastCalculator.calculateRequiredMarks(summary.grades, nextTarget, 10)
+                }
+                if (advice != null && advice.marksCountNeeded > 0) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "🎯 До оценки $nextTarget: нужно ещё ${advice.marksCountNeeded} ${if (advice.marksCountNeeded == 1) "десятку" else if (advice.marksCountNeeded in 2..4) "десятки" else "десяток"}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             // What-if simulator button
@@ -532,6 +550,40 @@ fun SimulationBottomSheetContent(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        // Smart Goal Advisor in Simulator
+        val nextTarget = (subject.predictedGrade + 1).coerceAtMost(10)
+        if (subject.grades.isNotEmpty() && nextTarget > subject.predictedGrade) {
+            val advice10 = GradeForecastCalculator.calculateRequiredMarks(subject.grades, nextTarget, 10)
+            val advice9 = if (nextTarget <= 9) GradeForecastCalculator.calculateRequiredMarks(subject.grades, nextTarget, 9) else null
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "🎯 Цель: повышение до $nextTarget",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    val parts = listOfNotNull(
+                        advice10?.let { "${it.marksCountNeeded}x «10»" },
+                        advice9?.let { "${it.marksCountNeeded}x «9»" }
+                    )
+                    Text(
+                        text = "Для повышения четвертной нужно: ${parts.joinToString(" или ")}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
         // Simulated grades chips
         Text(

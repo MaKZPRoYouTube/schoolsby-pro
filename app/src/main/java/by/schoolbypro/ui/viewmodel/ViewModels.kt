@@ -354,13 +354,13 @@ class AnalyticsViewModel(
             } else {
                 computeSummariesFromTermMarks(quarterId, _uiState.value.termMarks, _uiState.value.quarters)
             }
-            // Official average grade across subjects' predicted/quarter marks
-            val subjectsWithMark = list.filter { it.predictedGrade > 0 }
-            val overall = if (subjectsWithMark.isNotEmpty()) {
-                subjectsWithMark.map { it.predictedGrade.toDouble() }.average()
+            // Exact average grade across subjects with marks
+            val nonZero = list.filter { it.averageGrade > 0.0 }
+            val overall = if (nonZero.isNotEmpty()) {
+                nonZero.map { it.averageGrade }.average()
             } else {
-                val nonZero = list.filter { it.averageGrade > 0.0 }
-                if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
+                val subjectsWithMark = list.filter { it.predictedGrade > 0 }
+                if (subjectsWithMark.isNotEmpty()) subjectsWithMark.map { it.predictedGrade.toDouble() }.average() else 0.0
             }
             val atRisk = list.filter { !it.isAttested && it.grades.isNotEmpty() }
             _uiState.value = _uiState.value.copy(
