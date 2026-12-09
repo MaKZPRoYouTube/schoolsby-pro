@@ -365,7 +365,8 @@ fun SubjectAnalyticsCard(
 
                 // Predicted Mark badge
                 if (summary.predictedGrade > 0) {
-                    val color = getGradeColor(summary.predictedGrade)
+                    val color = if (summary.isAttested) getGradeColor(summary.predictedGrade) else MaterialTheme.colorScheme.error
+                    val badgeText = if (summary.isAttested) "Прогноз: ${summary.predictedGrade}" else "Прогноз: ${summary.predictedGrade} (н/а)"
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -373,7 +374,7 @@ fun SubjectAnalyticsCard(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "Прогноз: ${summary.predictedGrade}",
+                            text = badgeText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = color
@@ -451,13 +452,29 @@ fun SubjectAnalyticsCard(
             // Target mark advisor
             if (summary.grades.isNotEmpty() && summary.predictedGrade in 1..9) {
                 val nextTarget = summary.predictedGrade + 1
-                val advice = remember(summary.grades, nextTarget) {
+                val advice10 = remember(summary.grades, nextTarget) {
                     GradeForecastCalculator.calculateRequiredMarks(summary.grades, nextTarget, 10)
                 }
-                if (advice != null && advice.marksCountNeeded > 0) {
+                val advice9 = remember(summary.grades, nextTarget) {
+                    if (nextTarget <= 9) GradeForecastCalculator.calculateRequiredMarks(summary.grades, nextTarget, 9) else null
+                }
+                val adviceText = when {
+                    advice10 != null && advice10.marksCountNeeded > 0 && advice9 != null && advice9.marksCountNeeded > 0 -> {
+                        val tenWord = if (advice10.marksCountNeeded == 1) "«10»" else "${advice10.marksCountNeeded}x «10»"
+                        val nineWord = if (advice9.marksCountNeeded == 1) "«9»" else "${advice9.marksCountNeeded}x «9»"
+                        "🎯 До оценки $nextTarget: нужно ещё $tenWord или $nineWord"
+                    }
+                    advice10 != null && advice10.marksCountNeeded > 0 -> {
+                        val count = advice10.marksCountNeeded
+                        val word = if (count == 1) "десятку" else if (count in 2..4) "десятки" else "десяток"
+                        "🎯 До оценки $nextTarget: нужно ещё $count $word"
+                    }
+                    else -> null
+                }
+                if (adviceText != null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "🎯 До оценки $nextTarget: нужно ещё ${advice.marksCountNeeded} ${if (advice.marksCountNeeded == 1) "десятку" else if (advice.marksCountNeeded in 2..4) "десятки" else "десяток"}",
+                        text = adviceText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -822,6 +839,19 @@ fun TermMarksReportCard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(10.dp))
+                        val quarterMarks = remember(item) {
+                            listOfNotNull(
+                                item.quarter1?.toIntOrNull(),
+                                item.quarter2?.toIntOrNull(),
+                                item.quarter3?.toIntOrNull(),
+                                item.quarter4?.toIntOrNull()
+                            )
+                        }
+                        val predictedYear = remember(quarterMarks, item.yearMark) {
+                            if (item.yearMark == null && quarterMarks.isNotEmpty()) {
+                                GradeForecastCalculator.predictAnnual(quarterMarks)?.predictedYearMark?.let { "~$it" }
+                            } else null
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -831,7 +861,11 @@ fun TermMarksReportCard(
                             TermChip(label = "II четв", mark = item.quarter2)
                             TermChip(label = "III четв", mark = item.quarter3)
                             TermChip(label = "IV четв", mark = item.quarter4)
-                            TermChip(label = "Год", mark = item.yearMark, isHighlighted = true)
+                            TermChip(
+                                label = if (item.yearMark == null && predictedYear != null) "Год (прогноз)" else "Год",
+                                mark = item.yearMark ?: predictedYear,
+                                isHighlighted = true
+                            )
                             if (item.examMark != null) {
                                 TermChip(label = "Экз", mark = item.examMark)
                             }

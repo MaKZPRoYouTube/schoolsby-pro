@@ -57,4 +57,23 @@ class GradeForecastCalculatorTest {
         assertNotNull(advice9)
         assertEquals(2, advice9!!.marksCountNeeded)
     }
+
+    @Test
+    fun `predicts annual mark from quarter marks`() {
+        assertNull(GradeForecastCalculator.predictAnnual(emptyList()))
+
+        val partialYear = GradeForecastCalculator.predictAnnual(listOf(8, 9))
+        assertNotNull(partialYear)
+        assertEquals(8.5, partialYear!!.average, 0.001)
+        assertEquals(9, partialYear.predictedYearMark)
+        assertEquals(2, partialYear.quartersCount)
+        assertFalse(partialYear.isComplete)
+
+        val fullYear = GradeForecastCalculator.predictAnnual(listOf(7, 8, 8, 9))
+        assertNotNull(fullYear)
+        assertEquals(8.0, fullYear!!.average, 0.001)
+        assertEquals(8, fullYear.predictedYearMark)
+        assertEquals(4, fullYear.quartersCount)
+        assertTrue(fullYear.isComplete)
+    }
 }

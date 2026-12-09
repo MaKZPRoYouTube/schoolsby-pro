@@ -25,6 +25,13 @@ object GradeForecastCalculator {
         val marksNeededForAttestation: Int,
     )
 
+    data class AnnualForecast(
+        val average: Double,
+        val predictedYearMark: Int,
+        val quartersCount: Int,
+        val isComplete: Boolean,
+    )
+
     data class RequiredMarksAdvice(
         val targetMark: Int,
         val requiredMarkValue: Int,
@@ -41,6 +48,17 @@ object GradeForecastCalculator {
             gradeCount = count,
             isAttested = count >= MIN_MARKS_FOR_ATTESTATION,
             marksNeededForAttestation = maxOf(0, MIN_MARKS_FOR_ATTESTATION - count),
+        )
+    }
+
+    fun predictAnnual(quarterMarks: List<Int>): AnnualForecast? {
+        if (quarterMarks.isEmpty()) return null
+        val average = quarterMarks.average()
+        return AnnualForecast(
+            average = average,
+            predictedYearMark = average.roundToInt().coerceIn(1, 10),
+            quartersCount = quarterMarks.size,
+            isComplete = quarterMarks.size >= 4,
         )
     }
 
