@@ -605,7 +605,7 @@ fun SimulationBottomSheetContent(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isAdded) MaterialTheme.colorScheme.primary else getGradeColor(grade)),
+                        .background(getGradeColor(grade)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

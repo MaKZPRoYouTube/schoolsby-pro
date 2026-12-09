@@ -175,7 +175,7 @@ fun DiaryScreen(
                         }
                     } else {
                         Text(
-                            text = if (state.days.isNotEmpty()) state.days.first().label?.substringBefore(",") ?: "Текущая неделя" else "Текущая неделя",
+                            text = "Текущая неделя",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
