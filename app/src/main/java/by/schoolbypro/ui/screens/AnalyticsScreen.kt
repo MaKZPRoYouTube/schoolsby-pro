@@ -796,13 +796,13 @@ fun TermMarksReportCard(
     val annualAverage = remember(displayItems, state.overallAverage) {
         val allNumericMarks = displayItems.flatMap { item ->
             listOfNotNull(
-                item.yearMark?.toIntOrNull(),
-                item.finalMark?.toIntOrNull(),
-                item.quarter1?.toIntOrNull(),
-                item.quarter2?.toIntOrNull(),
-                item.quarter3?.toIntOrNull(),
-                item.quarter4?.toIntOrNull()
-            )
+                item.yearMark,
+                item.finalMark,
+                item.quarter1,
+                item.quarter2,
+                item.quarter3,
+                item.quarter4
+            ).flatMap { GradeForecastCalculator.parseMarkString(it) }
         }
         if (allNumericMarks.isNotEmpty()) allNumericMarks.average() else state.overallAverage
     }
@@ -898,11 +898,11 @@ fun TermMarksReportCard(
                         Spacer(modifier = Modifier.height(10.dp))
                         val quarterMarks = remember(item) {
                             listOfNotNull(
-                                item.quarter1?.toIntOrNull(),
-                                item.quarter2?.toIntOrNull(),
-                                item.quarter3?.toIntOrNull(),
-                                item.quarter4?.toIntOrNull()
-                            )
+                                item.quarter1,
+                                item.quarter2,
+                                item.quarter3,
+                                item.quarter4
+                            ).flatMap { GradeForecastCalculator.parseMarkString(it) }
                         }
                         val predictedYear = remember(quarterMarks, item.yearMark) {
                             if (item.yearMark == null && quarterMarks.isNotEmpty()) {
@@ -942,7 +942,10 @@ fun TermMarksReportCard(
 
 @Composable
 fun TermChip(label: String, mark: String?, isHighlighted: Boolean = false) {
-    val markInt = mark?.toIntOrNull()
+    val markInt = mark?.let { m ->
+        val parsed = GradeForecastCalculator.parseMarkString(m)
+        if (parsed.isNotEmpty()) Math.round(parsed.average()).toInt() else null
+    }
     val bgColor = when {
         markInt != null -> getGradeColor(markInt).copy(alpha = if (isHighlighted) 0.9f else 0.15f)
         isHighlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)

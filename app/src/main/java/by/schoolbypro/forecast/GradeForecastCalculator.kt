@@ -38,8 +38,19 @@ object GradeForecastCalculator {
         val marksCountNeeded: Int,
     )
 
+    fun parseMarkString(markStr: String): List<Int> {
+        val trimmed = markStr.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.contains("/")) {
+            val parsed = trimmed.split("/").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10 }
+            if (parsed.isNotEmpty()) return parsed
+        }
+        val single = trimmed.toIntOrNull()
+        return if (single != null) expandSingleMark(single) else emptyList()
+    }
+
     fun expandSingleMark(grade: Int): List<Int> {
-        if (grade <= 10) return listOf(grade)
+        if (grade in 1..10) return listOf(grade)
         val s = grade.toString()
         val result = mutableListOf<Int>()
         var i = 0
@@ -59,7 +70,7 @@ object GradeForecastCalculator {
     }
 
     fun expandMarks(grades: List<Int>): List<Int> {
-        if (grades.all { it <= 10 }) return grades
+        if (grades.all { it in 1..10 }) return grades
         return grades.flatMap { expandSingleMark(it) }
     }
 
