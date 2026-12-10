@@ -1,0 +1,158 @@
+<resources>
+    <string name="app_name">Scholar</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_diary">Diary</string>
+    <string name="tab_report">Report Card</string>
+    <string name="tab_subjects">Subjects</string>
+    <string name="tab_profile">Profile</string>
+
+    <!-- Login -->
+    <string name="login_subtitle">Native electronic school diary client</string>
+    <string name="login_card_title">Sign In</string>
+    <string name="login_username_label">schools.by login</string>
+    <string name="login_password_label">Password</string>
+    <string name="login_button">Sign In</string>
+    <string name="login_forgot_password">Forgot password?</string>
+    <string name="login_empty_fields">Enter both login and password</string>
+    <string name="login_security_note">Credentials are hardware-encrypted via Android Keystore and stored only on this device.</string>
+    <string name="forgot_title">Password Recovery</string>
+    <string name="forgot_step_email">If an e-mail is linked to your account, open the schools.by recovery page and enter it — your login and reset link will be emailed.</string>
+    <string name="forgot_step_no_email">If no e-mail is attached or you lost access, ask your homeroom teacher or school administrator for a new invite code.</string>
+    <string name="forgot_open_site">Open in browser</string>
+    <string name="forgot_open_in_app">Open inside app</string>
+    <string name="login_pill_forecast">Term &amp; Year Forecast</string>
+    <string name="login_pill_double">Double 9/7 Marks</string>
+    <string name="login_pill_calendar">BY Calendar</string>
+    <string name="common_close">Close</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_refresh">Refresh</string>
+    <string name="common_done">Done</string>
+    <string name="common_reset">Reset</string>
+    <string name="common_save">Save</string>
+
+    <!-- Home -->
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_day">Good afternoon</string>
+    <string name="home_greeting_evening">Good evening</string>
+    <string name="home_quarter_gpa">Quarter GPA</string>
+    <string name="home_today_title">Today</string>
+    <string name="home_tomorrow_title">Tomorrow\'s Homework</string>
+    <string name="home_marks_title">All Quarter Marks</string>
+    <string name="home_mark_new">New</string>
+    <string name="home_mark_read_all">Mark read</string>
+    <string name="home_marks_show_rest">Other marks (%1$d)</string>
+    <string name="home_marks_show_all">All quarter marks (%1$d)</string>
+    <string name="home_marks_hide">Collapse</string>
+    <string name="home_no_lessons_today">No lessons scheduled for today</string>
+    <string name="home_no_hw_tomorrow">No homework posted for the next school day yet</string>
+    <string name="home_no_marks_yet">No marks posted for the current quarter yet</string>
+    <string name="home_hw_progress">%1$d of %2$d HW done</string>
+    <string name="home_at_risk_title">Attestation Risk (N/A)</string>
+    <string name="home_at_risk_subtitle">Belarus rules require at least 3 marks per quarter:</string>
+    <string name="home_news_btn">News</string>
+    <string name="home_messages_btn">Messages</string>
+    <string name="home_updated_ago">Updated: %1$s</string>
+    <string name="home_offline_cache">Offline cache</string>
+
+    <!-- Belarus Calendar -->
+    <string name="cal_quarter_label">Quarter %1$d</string>
+    <string name="cal_days_to_quarter_end">%2$d days left in Quarter %1$d</string>
+    <string name="cal_holiday_autumn">Autumn Break</string>
+    <string name="cal_holiday_winter">Winter Break</string>
+    <string name="cal_holiday_spring">Spring Break</string>
+    <string name="cal_holiday_extra_winter">Extra Winter Break (Grades 1–2)</string>
+    <string name="cal_holiday_summer">Summer Holidays</string>
+    <string name="cal_days_to_new_quarter">%2$d days until Quarter %1$d starts</string>
+    <string name="cal_exams_9_11">Graduation Exams (Grade %1$d) • %2$d days to summer</string>
+    <string name="cal_camp_10_title">Field Training / Medical Practice (Grade 10)</string>
+    <string name="cal_camp_10_desc">Mandatory 10-day stage until %1$s • required for DPY attestation and Grade 11 promotion</string>
+    <string name="cal_camp_10_upcoming">Grade 10 has mandatory field/medical practice after May 25; summer starts June 6</string>
+    <string name="cal_grad_25_may">For Grade %1$d classes finish on May 25</string>
+
+    <!-- Diary Week -->
+    <string name="diary_title">Diary</string>
+    <string name="diary_prev_week">Prev week</string>
+    <string name="diary_next_week">Next week</string>
+    <string name="diary_current_week">Current week</string>
+    <string name="diary_back_to_current">To current</string>
+    <string name="diary_no_lessons">No lessons this week</string>
+    <string name="diary_loading">Loading schedule...</string>
+    <string name="diary_upcoming_tests">Upcoming tests:</string>
+    <string name="diary_test_badge">Test / Quiz</string>
+    <string name="diary_signed">Signed</string>
+    <string name="diary_not_signed">Not signed</string>
+    <string name="diary_absences">Absences: %1$d (unexcused: %2$d)</string>
+    <string name="diary_attachment">Attachment</string>
+    <string name="diary_link">Link</string>
+
+    <!-- Term Marks -->
+    <string name="report_title">Report Card</string>
+    <string name="report_subtitle">Quarters, forecast &amp; year</string>
+    <string name="report_avg">Average GPA</string>
+    <string name="report_subjects_count">Subjects: %1$d</string>
+    <string name="report_q1">Q1</string>
+    <string name="report_q2">Q2</string>
+    <string name="report_q3">Q3</string>
+    <string name="report_q4">Q4</string>
+    <string name="report_year">Year</string>
+    <string name="report_year_forecast">Year (est.)</string>
+    <string name="report_exam">Exam</string>
+    <string name="report_final">Final</string>
+    <string name="report_forecast_hint">Est.</string>
+    <string name="report_forecast_legend">Dashed — forecast</string>
+    <string name="report_dpy_camp_note">Grade 10: annual DPY grade depends on completing field/medical practice</string>
+    <string name="report_empty">Report card data is not available yet</string>
+
+    <!-- Subjects & Simulator -->
+    <string name="subjects_title">Subjects &amp; Forecast</string>
+    <string name="subjects_sync_all">Sync full quarter</string>
+    <string name="subjects_syncing_weeks">Syncing quarter weeks...</string>
+    <string name="subjects_attested">Attested</string>
+    <string name="subjects_need_marks">Need %1$d more marks</string>
+    <string name="subjects_borderline">Borderline GPA</string>
+    <string name="subjects_open_simulator">Forecast Mode</string>
+    <string name="subjects_sort_alpha">A–Z</string>
+    <string name="subjects_sort_gpa_asc">Lowest GPA</string>
+    <string name="subjects_sort_risk">At Risk</string>
+    <string name="sim_title">Forecast: %1$s</string>
+    <string name="sim_was">Current</string>
+    <string name="sim_becomes">Simulated</string>
+    <string name="sim_outcome">Term: %1$s</string>
+    <string name="sim_tap_to_toggle">Tap any mark to temporarily remove or restore it:</string>
+    <string name="sim_add_mark">Add a mark:</string>
+    <string name="sim_goal_title">Target: %1$d</string>
+    <string name="sim_goal_achieved">Already reached!</string>
+
+    <!-- Profile & Settings -->
+    <string name="profile_title">Profile &amp; Settings</string>
+    <string name="profile_student_fallback">Student</string>
+    <string name="profile_class_unknown">Class not detected</string>
+    <string name="profile_id_label">ID: %1$s</string>
+    <string name="settings_appearance">Appearance &amp; Style</string>
+    <string name="settings_preview">Live Preview</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">Auto</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_accent">Accent Color</string>
+    <string name="settings_mark_style">Mark Style</string>
+    <string name="mark_style_glass">Glass</string>
+    <string name="mark_style_vivid">Vivid</string>
+    <string name="mark_style_ring">Ring</string>
+    <string name="mark_style_classic">Tile</string>
+    <string name="settings_power_saving">Power Saving Mode</string>
+    <string name="settings_power_saving_desc">Disables glass blurs, animations and reduces background sync</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_sync">Background Sync</string>
+    <string name="settings_sync_desc">Check for new marks in background</string>
+    <string name="settings_test_notif">Test Notification</string>
+    <string name="settings_community">Community &amp; Support</string>
+    <string name="settings_tg_channel">Telegram Updates Channel</string>
+    <string name="settings_tg_bug">Report a Bug</string>
+    <string name="settings_tg_bug_copied">Device info copied, opening Telegram…</string>
+    <string name="settings_security_aes">Session protected by Android Keystore (AES-256-GCM)</string>
+    <string name="settings_logout">Log Out</string>
+    <string name="settings_logout_confirm">Are you sure you want to log out? Local cache will be cleared.</string>
+</resources>

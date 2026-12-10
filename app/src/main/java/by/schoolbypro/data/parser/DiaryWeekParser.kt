@@ -3,6 +3,7 @@ package by.schoolbypro.data.parser
 import by.schoolbypro.data.model.DayEntry
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.WeekEntry
+import by.schoolbypro.forecast.GradeForecastCalculator
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.time.LocalDate
@@ -10,22 +11,6 @@ import java.time.LocalDate
 /**
  * Parses the HTML fragment returned by
  * GET /pupil/{id}/dnevnik/quarter/{quarterId}[/week/{date}]
- *
- * Known, recurring site quirk (confirmed across multiple real fetches,
- * cause still unconfirmed): the response can contain the same day more
- * than once — either as a whole extra `div.db_days` block (one of them
- * `style="display:none"`), or as repeated `div.db_day` entries inside
- * one block. The duplicate consistently carries a LOWER mark than the
- * real one (observed: ~2 points lower), never higher, and it always
- * appears earlier in the document than the correct value.
- *
- * We do not hardcode that "-2" — it's a symptom, not a rule, and relying
- * on a fixed offset would silently produce a wrong grade the day it
- * doesn't hold. Instead we rely on document order: prefer the
- * NOT-display:none `div.db_days` block, and within whichever block we
- * read, keep only the LAST `div.db_day` per calendar day (by its table
- * id, e.g. `db_table_28.09.26`) if a day repeats. See
- * DiaryWeekParserTest for both cases.
  */
 object DiaryWeekParser {
 
@@ -38,6 +23,7 @@ object DiaryWeekParser {
         RegexOption.IGNORE_CASE,
     )
     private val LESSON_NUMBER = Regex("^(\\d+)\\.\\s*(.*)$", RegexOption.DOT_MATCHES_ALL)
+    private val TABLE_ID_DATE_REGEX = Regex("(\\d{2})\\.(\\d{2})\\.(\\d{2,4})")
 
     fun parse(html: String): WeekEntry {
         val doc = Jsoup.parse(html)
@@ -58,16 +44,16 @@ object DiaryWeekParser {
         val nextWeek = doc.selectFirst("a[next_week_id]")
             ?.attr("next_week_id")?.takeIf { it.isNotBlank() }
 
+        val dateMatch = Regex("\\d{4}-\\d{2}-\\d{2}").find(weekId.orEmpty())
+        val parsedWeekDate = dateMatch?.let { runCatching { LocalDate.parse(it.value) }.getOrNull() }
+
         val dayBlocks = doc.select("div.db_days")
         val visibleBlocks = dayBlocks.filterNot {
             it.attr("style").replace(" ", "").contains("display:none")
         }
         val chosenBlock = visibleBlocks.lastOrNull() ?: dayBlocks.lastOrNull()
 
-        val days = dedupedDays(chosenBlock)
-
-        val dateMatch = Regex("\\d{4}-\\d{2}-\\d{2}").find(weekId.orEmpty())
-        val parsedWeekDate = dateMatch?.let { runCatching { LocalDate.parse(it.value) }.getOrNull() }
+        val days = dedupedDays(chosenBlock, parsedWeekDate)
 
         return WeekEntry(
             weekId = weekId,
@@ -82,24 +68,70 @@ object DiaryWeekParser {
         )
     }
 
-    /**
-     * Parses every `div.db_day` in [block] and keeps only the LAST entry
-     * per calendar day (keyed by the table's id, e.g. `db_table_28.09.26`,
-     * falling back to the visible label if a table has no id). "Last in
-     * document order" is deliberate: that's where the correct mark has
-     * been observed to sit when a day is duplicated. Order of the
-     * remaining days is preserved.
-     */
-    private fun dedupedDays(block: Element?): List<DayEntry> {
+    private fun dedupedDays(block: Element?, weekMonday: LocalDate?): List<DayEntry> {
         val byKey = LinkedHashMap<String, DayEntry>()
         block?.select("div.db_day")?.forEach { dayDiv ->
             val table = dayDiv.selectFirst("table.db_table") ?: return@forEach
             val dayLabel = table.selectFirst("thead th.lesson")?.text()?.trim()
-            val key = table.id().takeIf { it.isNotBlank() } ?: dayLabel ?: return@forEach
+            val tableId = table.id().takeIf { it.isNotBlank() }
+            val key = tableId ?: dayLabel ?: return@forEach
+            val parsedDate = parseDayDate(tableId, dayLabel, weekMonday)
             val lessons = table.select("tbody tr").mapNotNull { parseLesson(it) }
-            byKey[key] = DayEntry(label = dayLabel, lessons = lessons) // last wins
+            byKey[key] = DayEntry(
+                label = dayLabel,
+                lessons = lessons,
+                dateIso = parsedDate?.toString()
+            )
         }
         return byKey.values.toList()
+    }
+
+    internal fun parseDayDate(tableId: String?, dayLabel: String?, weekMonday: LocalDate?): LocalDate? {
+        // 1. Parse from table id (e.g. db_table_28.09.26 or db_table_10.12.2026)
+        if (!tableId.isNullOrBlank()) {
+            val match = TABLE_ID_DATE_REGEX.find(tableId)
+            if (match != null) {
+                val day = match.groupValues[1].toIntOrNull()
+                val month = match.groupValues[2].toIntOrNull()
+                val rawYear = match.groupValues[3].toIntOrNull()
+                if (day != null && month != null && rawYear != null) {
+                    val year = if (rawYear < 100) 2000 + rawYear else rawYear
+                    runCatching { return LocalDate.of(year, month, day) }
+                }
+            }
+        }
+
+        // 2. Parse from numeric DD.MM[.YYYY] inside dayLabel
+        if (!dayLabel.isNullOrBlank()) {
+            val fullMatch = TABLE_ID_DATE_REGEX.find(dayLabel)
+            if (fullMatch != null) {
+                val day = fullMatch.groupValues[1].toIntOrNull()
+                val month = fullMatch.groupValues[2].toIntOrNull()
+                val rawYear = fullMatch.groupValues[3].toIntOrNull()
+                if (day != null && month != null && rawYear != null) {
+                    val year = if (rawYear < 100) 2000 + rawYear else rawYear
+                    runCatching { return LocalDate.of(year, month, day) }
+                }
+            }
+
+            // 3. Parse weekday offset from weekMonday
+            if (weekMonday != null) {
+                val lower = dayLabel.lowercase()
+                val offset = when {
+                    lower.contains("понедельник") || lower.contains("панядзелак") -> 0L
+                    lower.contains("вторник") || lower.contains("аўторак") -> 1L
+                    lower.contains("среда") || lower.contains("серада") -> 2L
+                    lower.contains("четверг") || lower.contains("чацвер") -> 3L
+                    lower.contains("пятница") || lower.contains("пятніца") -> 4L
+                    lower.contains("суббота") || lower.contains("субота") -> 5L
+                    lower.contains("воскресенье") || lower.contains("нядзеля") -> 6L
+                    else -> null
+                }
+                if (offset != null) return weekMonday.plusDays(offset)
+            }
+        }
+
+        return null
     }
 
     private fun parseLesson(row: Element): Lesson? {
@@ -114,8 +146,7 @@ object DiaryWeekParser {
         val htEl = row.selectFirst("td.ht")
         val htTextEl = htEl?.selectFirst(".ht-text")
         val homework = htTextEl?.text()?.trim()?.takeIf { it.isNotEmpty() }
-        
-        // Extract all links within homework cell (including attachments dropdown and embedded links)
+
         val links = htEl?.select("a[href]")
             ?.map { it.attr("href").trim() }
             ?.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("javascript:") }
@@ -125,22 +156,24 @@ object DiaryWeekParser {
         val hasAttachment = htEl?.selectFirst(".attachments_dropdown, .icon-tags, a[href*='/attachments/'], a[href*='/file/']") != null
             || links.any { it.contains("attachment", ignoreCase = true) || it.contains("/file/", ignoreCase = true) }
 
-        // Extract mark: can be a number (1..10), double mark (e.g. "10/8"), absence symbol ("н" / "Н") or special text
         val markBox = row.selectFirst("td.mark .mark_box")
         val rawMark = if (markBox != null) {
-            val strongs = markBox.select("strong").map { it.text().trim() }.filter { it.isNotEmpty() }
-            if (strongs.size > 1) {
-                strongs.joinToString("/")
-            } else {
-                markBox.selectFirst("strong")?.text()?.trim()
-                    ?: markBox.ownText().trim()
+            val strongs = markBox.select("strong")
+                .map { it.text().trim() }
+                .filter { it.isNotEmpty() }
+            when {
+                strongs.size > 1 -> strongs.joinToString("/")
+                strongs.size == 1 -> normalizeRawMark(strongs.first())
+                else -> normalizeRawMark(markBox.ownText().trim())
             }
         } else {
-            row.selectFirst("td.mark")?.ownText()?.trim()
+            normalizeRawMark(row.selectFirst("td.mark")?.ownText()?.trim().orEmpty())
         }
-        val mark = rawMark?.takeIf { it.isNotEmpty() }
-        val grade = mark?.toIntOrNull()
-            ?: mark?.split("/")?.firstOrNull()?.trim()?.toIntOrNull()
+
+        val mark = rawMark.takeIf { it.isNotEmpty() }
+        val parsedGrades = mark?.let { GradeForecastCalculator.parseMarkString(it) }.orEmpty()
+        val grade = mark?.toIntOrNull()?.takeIf { it in 1..10 }
+            ?: parsedGrades.firstOrNull()
         val looksLikeUpcomingTest = homework != null && TEST_KEYWORDS.containsMatchIn(homework)
 
         return Lesson(
@@ -153,5 +186,20 @@ object DiaryWeekParser {
             mark = mark,
             looksLikeUpcomingTest = looksLikeUpcomingTest,
         )
+    }
+
+    private fun normalizeRawMark(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        // Normalize "9 / 7" or "9\n7" or "9\7" into "9/7"
+        val multiNumeric = Regex("^(\\d{1,2})\\s*[/\\\\\\s]+\\s*(\\d{1,2})$").find(trimmed)
+        if (multiNumeric != null) {
+            val first = multiNumeric.groupValues[1].toIntOrNull()
+            val second = multiNumeric.groupValues[2].toIntOrNull()
+            if (first != null && second != null && first in 1..10 && second in 1..10) {
+                return "$first/$second"
+            }
+        }
+        return trimmed
     }
 }

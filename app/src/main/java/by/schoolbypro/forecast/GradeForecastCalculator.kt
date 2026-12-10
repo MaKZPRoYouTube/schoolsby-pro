@@ -1,17 +1,20 @@
 package by.schoolbypro.forecast
 
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
  * Predicts a quarter/year mark from periodic grades in schools.by.
  *
- * Rules:
+ * Rules (Belarusian educational standards):
  * 1. Arithmetic mean with standard mathematical rounding (>= .5 rounds up).
  * 2. Official Belarusian rule: minimum of 3 marks required for quarterly attestation.
  *    If < 3 marks, the student is marked as "Н/А" (не аттестован).
- * 3. What-if simulation: calculates how many marks of a certain value (e.g., 9 or 10)
- *    are needed to reach target mark T.
+ * 3. Double marks (e.g. "9/7" for essays/dictations) count as TWO separate marks (9 and 7).
+ * 4. What-if simulation: supports adding virtual marks, disabling/removing existing marks,
+ *    and calculating how many marks of a certain value (e.g. 9 or 10) are needed to reach target T.
  */
 object GradeForecastCalculator {
 
@@ -41,10 +44,16 @@ object GradeForecastCalculator {
     fun parseMarkString(markStr: String): List<Int> {
         val trimmed = markStr.trim()
         if (trimmed.isEmpty()) return emptyList()
-        if (trimmed.contains("/")) {
-            val parsed = trimmed.split("/").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10 }
+
+        // Normalize slash/backslash/space-separated double marks like "9/7", "9 / 7", "9\\7"
+        if (trimmed.contains("/") || trimmed.contains("\\") || trimmed.contains(" ")) {
+            val parsed = trimmed
+                .split(Regex("[/\\\\\\s]+"))
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in 1..10 }
             if (parsed.isNotEmpty()) return parsed
         }
+
         val single = trimmed.toIntOrNull()
         return if (single != null) expandSingleMark(single) else emptyList()
     }
@@ -77,6 +86,7 @@ object GradeForecastCalculator {
     fun predict(periodGrades: List<Int>): Forecast? {
         if (periodGrades.isEmpty()) return null
         val expandedGrades = expandMarks(periodGrades)
+        if (expandedGrades.isEmpty()) return null
         val average = expandedGrades.average()
         val count = expandedGrades.size
         return Forecast(
@@ -86,6 +96,27 @@ object GradeForecastCalculator {
             isAttested = count >= MIN_MARKS_FOR_ATTESTATION,
             marksNeededForAttestation = maxOf(0, MIN_MARKS_FOR_ATTESTATION - count),
         )
+    }
+
+    fun predictFromMarkStrings(markStrings: List<String>): Forecast? {
+        val expanded = markStrings.flatMap { parseMarkString(it) }
+        return predict(expanded)
+    }
+
+    fun calculateSimulation(
+        originalMarks: List<Int>,
+        disabledOriginalIndices: Set<Int>,
+        addedMarks: List<Int>
+    ): Forecast? {
+        val activeOriginals = originalMarks.filterIndexed { index, _ -> !disabledOriginalIndices.contains(index) }
+        val combined = activeOriginals + addedMarks
+        return predict(combined)
+    }
+
+    fun isBorderlineAverage(average: Double): Boolean {
+        if (average < 1.0) return false
+        val frac = average - floor(average)
+        return abs(frac - 0.5) <= 0.06
     }
 
     fun predictAnnual(quarterMarks: List<Int>): AnnualForecast? {
@@ -102,12 +133,6 @@ object GradeForecastCalculator {
     /**
      * Calculates the minimum number of [gradeToGet] marks needed to raise the current
      * average to reach [targetMark] (which requires an average of at least targetMark - 0.5).
-     *
-     * Formula:
-     * (sum + k * gradeToGet) / (n + k) >= targetThreshold
-     * sum + k * gradeToGet >= targetThreshold * n + k * targetThreshold
-     * k * (gradeToGet - targetThreshold) >= targetThreshold * n - sum
-     * k >= (targetThreshold * n - sum) / (gradeToGet - targetThreshold)
      */
     fun calculateRequiredMarks(
         periodGrades: List<Int>,
@@ -119,7 +144,6 @@ object GradeForecastCalculator {
         val n = expandedGrades.size
         val sum = expandedGrades.sum()
 
-        // If target is already achieved:
         if (n > 0 && (sum.toDouble() / n) >= targetThreshold) {
             return RequiredMarksAdvice(
                 targetMark = targetMark,
@@ -128,7 +152,6 @@ object GradeForecastCalculator {
             )
         }
 
-        // If gradeToGet is less than or equal to targetThreshold, we can never reach it
         if (gradeToGet <= targetThreshold) return null
 
         val numerator = targetThreshold * n - sum

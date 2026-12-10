@@ -76,4 +76,48 @@ class GradeForecastCalculatorTest {
         assertEquals(4, fullYear.quartersCount)
         assertTrue(fullYear.isComplete)
     }
+
+    @Test
+    fun `parses and counts double marks as two separate marks`() {
+        assertEquals(listOf(9, 7), GradeForecastCalculator.parseMarkString("9/7"))
+        assertEquals(listOf(10, 8), GradeForecastCalculator.parseMarkString("10 / 8"))
+
+        val forecast = GradeForecastCalculator.predictFromMarkStrings(listOf("9/7", "8"))
+        assertNotNull(forecast)
+        assertEquals(3, forecast!!.gradeCount)
+        assertTrue(forecast.isAttested)
+        assertEquals(8.0, forecast.average, 0.001)
+        assertEquals(8, forecast.roundedMark)
+    }
+
+    @Test
+    fun `simulates disabling original marks and adding virtual marks`() {
+        val sim = GradeForecastCalculator.calculateSimulation(
+            originalMarks = listOf(5, 9, 9),
+            disabledOriginalIndices = setOf(0),
+            addedMarks = listOf(10)
+        )
+        assertNotNull(sim)
+        assertEquals(3, sim!!.gradeCount)
+        assertEquals(28.0 / 3.0, sim.average, 0.001)
+        assertEquals(9, sim.roundedMark)
+        assertTrue(sim.isAttested)
+
+        val underAttested = GradeForecastCalculator.calculateSimulation(
+            originalMarks = listOf(9, 8, 7),
+            disabledOriginalIndices = setOf(0),
+            addedMarks = emptyList()
+        )
+        assertNotNull(underAttested)
+        assertFalse(underAttested!!.isAttested)
+        assertEquals(1, underAttested.marksNeededForAttestation)
+    }
+
+    @Test
+    fun `detects borderline averages near half point`() {
+        assertTrue(GradeForecastCalculator.isBorderlineAverage(8.50))
+        assertTrue(GradeForecastCalculator.isBorderlineAverage(7.46))
+        assertFalse(GradeForecastCalculator.isBorderlineAverage(8.20))
+    }
 }
+

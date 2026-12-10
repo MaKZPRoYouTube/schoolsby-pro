@@ -1,3 +1,158 @@
 <resources>
     <string name="app_name">Школяр</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Главная</string>
+    <string name="tab_diary">Дневник</string>
+    <string name="tab_report">Табель</string>
+    <string name="tab_subjects">Предметы</string>
+    <string name="tab_profile">Профиль</string>
+
+    <!-- Login -->
+    <string name="login_subtitle">Нативный клиент электронного дневника</string>
+    <string name="login_card_title">Вход в аккаунт</string>
+    <string name="login_username_label">Логин schools.by</string>
+    <string name="login_password_label">Пароль</string>
+    <string name="login_button">Войти</string>
+    <string name="login_forgot_password">Забыли пароль?</string>
+    <string name="login_empty_fields">Введите логин и пароль</string>
+    <string name="login_security_note">Данные шифруются аппаратно через Android Keystore и хранятся только на устройстве.</string>
+    <string name="forgot_title">Восстановление пароля</string>
+    <string name="forgot_step_email">Если к вашему аккаунту привязана электронная почта, перейдите на страницу сброса schools.by и введите e-mail — логин и ссылка придут в письме.</string>
+    <string name="forgot_step_no_email">Если почта не привязана или доступ к ней утерян, обратитесь к классному руководителю или администратору школы за новым пригласительным кодом.</string>
+    <string name="forgot_open_site">Открыть в браузере</string>
+    <string name="forgot_open_in_app">Открыть прямо в приложении</string>
+    <string name="login_pill_forecast">Прогноз четверти и года</string>
+    <string name="login_pill_double">Двойные 9/7</string>
+    <string name="login_pill_calendar">Календарь РБ</string>
+    <string name="common_close">Закрыть</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_refresh">Обновить</string>
+    <string name="common_done">Готово</string>
+    <string name="common_reset">Сбросить</string>
+    <string name="common_save">Сохранить</string>
+
+    <!-- Home -->
+    <string name="home_greeting_morning">Доброе утро</string>
+    <string name="home_greeting_day">Добрый день</string>
+    <string name="home_greeting_evening">Добрый вечер</string>
+    <string name="home_quarter_gpa">Средний балл четверти</string>
+    <string name="home_today_title">Сегодня</string>
+    <string name="home_tomorrow_title">Д/З на завтра</string>
+    <string name="home_marks_title">Все отметки четверти</string>
+    <string name="home_mark_new">Новая</string>
+    <string name="home_mark_read_all">Прочитано</string>
+    <string name="home_marks_show_rest">Остальные отметки (%1$d)</string>
+    <string name="home_marks_show_all">Все отметки четверти (%1$d)</string>
+    <string name="home_marks_hide">Свернуть</string>
+    <string name="home_no_lessons_today">На сегодня уроков в расписании нет</string>
+    <string name="home_no_hw_tomorrow">На ближайший учебный день заданий пока нет</string>
+    <string name="home_no_marks_yet">Отметки за текущую четверть ещё не выставлены</string>
+    <string name="home_hw_progress">Выполнено %1$d из %2$d ДЗ</string>
+    <string name="home_at_risk_title">Риск неаттестации (Н/А)</string>
+    <string name="home_at_risk_subtitle">По правилам РБ для четвертной аттестации нужно минимум 3 отметки:</string>
+    <string name="home_news_btn">Новости</string>
+    <string name="home_messages_btn">Сообщения</string>
+    <string name="home_updated_ago">Обновлено: %1$s</string>
+    <string name="home_offline_cache">Офлайн-данные</string>
+
+    <!-- Belarus Calendar -->
+    <string name="cal_quarter_label">%1$d четверть</string>
+    <string name="cal_days_to_quarter_end">До конца %1$d четверти: %2$d дн.</string>
+    <string name="cal_holiday_autumn">Осенние каникулы</string>
+    <string name="cal_holiday_winter">Зимние каникулы</string>
+    <string name="cal_holiday_spring">Весенние каникулы</string>
+    <string name="cal_holiday_extra_winter">Доп. зимние каникулы (1–2 кл.)</string>
+    <string name="cal_holiday_summer">Летние каникулы</string>
+    <string name="cal_days_to_new_quarter">До начала %1$d четверти: %2$d дн.</string>
+    <string name="cal_exams_9_11">Выпускные экзамены (%1$d кл.) • до лета %2$d дн.</string>
+    <string name="cal_camp_10_title">Учебно-полевые сборы / Медпрактика (10 кл.)</string>
+    <string name="cal_camp_10_desc">Обязательный этап ДПЮ (10 дней) до %1$s • без сборов перевод в 11 класс не оформляется</string>
+    <string name="cal_camp_10_upcoming">В 10 кл. после 25 мая — обязательные сборы / медпрактика (ДПЮ), каникулы с 6 июня</string>
+    <string name="cal_grad_25_may">Для %1$d класса учебный год завершается 25 мая</string>
+
+    <!-- Diary Week -->
+    <string name="diary_title">Дневник</string>
+    <string name="diary_prev_week">Пред. неделя</string>
+    <string name="diary_next_week">След. неделя</string>
+    <string name="diary_current_week">Текущая неделя</string>
+    <string name="diary_back_to_current">К текущей</string>
+    <string name="diary_no_lessons">На этой неделе занятий нет</string>
+    <string name="diary_loading">Загрузка расписания...</string>
+    <string name="diary_upcoming_tests">Предстоящие контрольные:</string>
+    <string name="diary_test_badge">Контрольная / проверочная</string>
+    <string name="diary_signed">Дневник подписан</string>
+    <string name="diary_not_signed">Не подписан</string>
+    <string name="diary_absences">Пропуски: %1$d (без уваж.: %2$d)</string>
+    <string name="diary_attachment">Вложение</string>
+    <string name="diary_link">Ссылка</string>
+
+    <!-- Term Marks -->
+    <string name="report_title">Табель</string>
+    <string name="report_subtitle">Четвертные, прогноз и год</string>
+    <string name="report_avg">Средний балл</string>
+    <string name="report_subjects_count">Предметов: %1$d</string>
+    <string name="report_q1">I четв.</string>
+    <string name="report_q2">II четв.</string>
+    <string name="report_q3">III четв.</string>
+    <string name="report_q4">IV четв.</string>
+    <string name="report_year">Год</string>
+    <string name="report_year_forecast">Год (прогноз)</string>
+    <string name="report_exam">Экзамен</string>
+    <string name="report_final">Итог</string>
+    <string name="report_forecast_hint">Прогноз</string>
+    <string name="report_forecast_legend">Пунктир — прогноз</string>
+    <string name="report_dpy_camp_note">10 кл.: итоговая годовая по ДПЮ зависит от прохождения сборов/практики</string>
+    <string name="report_empty">Данные табеля пока недоступны</string>
+
+    <!-- Subjects & Simulator -->
+    <string name="subjects_title">Предметы и Прогноз</string>
+    <string name="subjects_sync_all">Загрузить всю четверть</string>
+    <string name="subjects_syncing_weeks">Загрузка недель четверти...</string>
+    <string name="subjects_attested">Аттестован</string>
+    <string name="subjects_need_marks">До аттестации: ещё %1$d отм.</string>
+    <string name="subjects_borderline">Пограничный балл</string>
+    <string name="subjects_open_simulator">Режим прогнозирования</string>
+    <string name="subjects_sort_alpha">А–Я</string>
+    <string name="subjects_sort_gpa_asc">Ниже балл</string>
+    <string name="subjects_sort_risk">Риск Н/А</string>
+    <string name="sim_title">Прогноз: %1$s</string>
+    <string name="sim_was">Было</string>
+    <string name="sim_becomes">Станет</string>
+    <string name="sim_outcome">Итог: %1$s</string>
+    <string name="sim_tap_to_toggle">Нажмите на отметку, чтобы временно убрать или вернуть её в расчёт:</string>
+    <string name="sim_add_mark">Добавить отметку:</string>
+    <string name="sim_goal_title">Цель: %1$d</string>
+    <string name="sim_goal_achieved">Уже достигнуто!</string>
+
+    <!-- Profile & Settings -->
+    <string name="profile_title">Профиль и Настройки</string>
+    <string name="profile_student_fallback">Учащийся</string>
+    <string name="profile_class_unknown">Класс не указан</string>
+    <string name="profile_id_label">ID: %1$s</string>
+    <string name="settings_appearance">Оформление и стиль</string>
+    <string name="settings_preview">Живой предпросмотр</string>
+    <string name="settings_theme">Тема</string>
+    <string name="theme_system">Авто</string>
+    <string name="theme_light">Белая</string>
+    <string name="theme_dark">Чёрная</string>
+    <string name="settings_accent">Основной цвет</string>
+    <string name="settings_mark_style">Стиль отметок</string>
+    <string name="mark_style_glass">Стекло</string>
+    <string name="mark_style_vivid">Яркий</string>
+    <string name="mark_style_ring">Контур</string>
+    <string name="mark_style_classic">Плитка</string>
+    <string name="settings_power_saving">Режим энергосбережения</string>
+    <string name="settings_power_saving_desc">Отключает эффекты стекла, анимации и снижает частоту фона</string>
+    <string name="settings_language">Язык приложения</string>
+    <string name="settings_sync">Фоновая синхронизация</string>
+    <string name="settings_sync_desc">Проверка новых отметок в фоне</string>
+    <string name="settings_test_notif">Тестовое уведомление</string>
+    <string name="settings_community">Сообщество и помощь</string>
+    <string name="settings_tg_channel">Telegram-канал обновлений</string>
+    <string name="settings_tg_bug">Сообщить об ошибке</string>
+    <string name="settings_tg_bug_copied">Данные устройства скопированы, открываем Telegram…</string>
+    <string name="settings_security_aes">Сессия защищена Android Keystore (AES-256-GCM)</string>
+    <string name="settings_logout">Выйти из аккаунта</string>
+    <string name="settings_logout_confirm">Вы действительно хотите выйти из аккаунта? Локальный кеш будет очищен.</string>
 </resources>

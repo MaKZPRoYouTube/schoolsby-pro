@@ -1,17 +1,20 @@
 package by.schoolbypro.domain.model
 
 import by.schoolbypro.data.model.Lesson
-import java.time.LocalDate
 
 data class DayWithLessons(
     val dayId: String,
     val label: String?,
-    val lessons: List<Lesson>
+    val lessons: List<Lesson>,
+    val dateIso: String? = null
 )
 
 data class SubjectSummary(
     val subject: String,
+    /** Individual expanded grades (e.g. "9/7" expanded to 9, 7). */
     val grades: List<Int>,
+    /** Raw mark tokens as displayed in the diary (e.g. ["9/7", "10", "8"]). */
+    val rawMarks: List<String> = grades.map { it.toString() },
     val averageGrade: Double,
     val predictedGrade: Int,
     val isAttested: Boolean,
@@ -21,5 +24,16 @@ data class SubjectSummary(
 data class NewMarkEvent(
     val subject: String,
     val grade: Int,
-    val dayLabel: String?
+    val dayLabel: String?,
+    val markDisplay: String = grade.toString()
+)
+
+data class QuarterMarkFeedItem(
+    val key: String,
+    val subject: String,
+    val markDisplay: String,
+    val numericGrades: List<Int>,
+    val dayLabel: String?,
+    val dateIso: String?,
+    val isNew: Boolean
 )

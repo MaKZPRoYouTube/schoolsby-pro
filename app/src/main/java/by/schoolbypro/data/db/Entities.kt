@@ -1,7 +1,6 @@
 package by.schoolbypro.data.db
 
 import androidx.room.Entity
-import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -22,7 +21,8 @@ data class DayEntryEntity(
     val quarterId: String,
     val weekId: String = "",
     val label: String?,
-    val orderIndex: Int
+    val orderIndex: Int,
+    val dateIso: String? = null
 )
 
 @Entity(
@@ -53,6 +53,7 @@ data class SubjectSummaryEntity(
     val quarterId: String,
     val subject: String,
     val gradesCommaSeparated: String,
+    val rawMarksJoined: String = "",
     val averageGrade: Double,
     val predictedGrade: Int,
     val isAttested: Boolean,

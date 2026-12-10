@@ -1,0 +1,158 @@
+<resources>
+    <string name="app_name">Школяр</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Галоўная</string>
+    <string name="tab_diary">Дзённік</string>
+    <string name="tab_report">Табель</string>
+    <string name="tab_subjects">Прадметы</string>
+    <string name="tab_profile">Профіль</string>
+
+    <!-- Login -->
+    <string name="login_subtitle">Натыўны кліент электроннага дзённіка</string>
+    <string name="login_card_title">Уваход у акаўнт</string>
+    <string name="login_username_label">Лагін schools.by</string>
+    <string name="login_password_label">Пароль</string>
+    <string name="login_button">Увайсці</string>
+    <string name="login_forgot_password">Забыліся пароль?</string>
+    <string name="login_empty_fields">Увядзіце лагін і пароль</string>
+    <string name="login_security_note">Даныя шыфруюцца апаратна праз Android Keystore і захоўваюцца толькі на прыладзе.</string>
+    <string name="forgot_title">Аднаўленне пароля</string>
+    <string name="forgot_step_email">Калі да вашага акаўнта прывязана электронная пошта, перайдзіце на старонку скіду schools.by і ўвядзіце e-mail — лагін і спасылка прыйдуць у лісце.</string>
+    <string name="forgot_step_no_email">Калі пошта не прывязана або доступ страчаны, звярніцеся да класнага кіраўніка або адміністратара школы па новы запрашальны код.</string>
+    <string name="forgot_open_site">Адкрыць у браўзеры</string>
+    <string name="forgot_open_in_app">Адкрыць прама ў дадатку</string>
+    <string name="login_pill_forecast">Прагноз чвэрці і года</string>
+    <string name="login_pill_double">Падвойныя 9/7</string>
+    <string name="login_pill_calendar">Каляндар РБ</string>
+    <string name="common_close">Закрыць</string>
+    <string name="common_cancel">Адмена</string>
+    <string name="common_refresh">Абнавіць</string>
+    <string name="common_done">Гатова</string>
+    <string name="common_reset">Скінуць</string>
+    <string name="common_save">Захаваць</string>
+
+    <!-- Home -->
+    <string name="home_greeting_morning">Добрай раніцы</string>
+    <string name="home_greeting_day">Добры дзень</string>
+    <string name="home_greeting_evening">Добры вечар</string>
+    <string name="home_quarter_gpa">Сярэдні бал чвэрці</string>
+    <string name="home_today_title">Сёння</string>
+    <string name="home_tomorrow_title">Д/З на заўтра</string>
+    <string name="home_marks_title">Усе адзнакі чвэрці</string>
+    <string name="home_mark_new">Новая</string>
+    <string name="home_mark_read_all">Прачытана</string>
+    <string name="home_marks_show_rest">Астатнія адзнакі (%1$d)</string>
+    <string name="home_marks_show_all">Усе адзнакі чвэрці (%1$d)</string>
+    <string name="home_marks_hide">Згарнуць</string>
+    <string name="home_no_lessons_today">На сёння ўрокаў у раскладзе няма</string>
+    <string name="home_no_hw_tomorrow">На бліжэйшы навучальны дзень заданняў пакуль няма</string>
+    <string name="home_no_marks_yet">Адзнакі за бягучую чвэрць яшчэ не выстаўлены</string>
+    <string name="home_hw_progress">Выканана %1$d з %2$d ДЗ</string>
+    <string name="home_at_risk_title">Рызыка неатэстацыі (Н/А)</string>
+    <string name="home_at_risk_subtitle">Па правілах РБ для атэстацыі за чвэрць патрэбна мінімум 3 адзнакі:</string>
+    <string name="home_news_btn">Навіны</string>
+    <string name="home_messages_btn">Паведамленні</string>
+    <string name="home_updated_ago">Абноўлена: %1$s</string>
+    <string name="home_offline_cache">Афлайн-кэш</string>
+
+    <!-- Belarus Calendar -->
+    <string name="cal_quarter_label">%1$d чвэрць</string>
+    <string name="cal_days_to_quarter_end">Да канца %1$d чвэрці: %2$d дз.</string>
+    <string name="cal_holiday_autumn">Восеньскія канікулы</string>
+    <string name="cal_holiday_winter">Зімовыя канікулы</string>
+    <string name="cal_holiday_spring">Вясеннія канікулы</string>
+    <string name="cal_holiday_extra_winter">Дад. зімовыя канікулы (1–2 кл.)</string>
+    <string name="cal_holiday_summer">Летнія канікулы</string>
+    <string name="cal_days_to_new_quarter">Да пачатку %1$d чвэрці: %2$d дз.</string>
+    <string name="cal_exams_9_11">Выпускныя экзамены (%1$d кл.) • да лета %2$d дз.</string>
+    <string name="cal_camp_10_title">Вучэбна-палявыя зборы / Медпрактыка (10 кл.)</string>
+    <string name="cal_camp_10_desc">Абавязковы этап ДПЮ (10 дзён) да %1$s • без збораў перавод у 11 клас не афармляецца</string>
+    <string name="cal_camp_10_upcoming">У 10 кл. пасля 25 мая — абавязковыя зборы / медпрактыка (ДПЮ), канікулы з 6 чэрвеня</string>
+    <string name="cal_grad_25_may">Для %1$d класа навучальны год завяршаецца 25 мая</string>
+
+    <!-- Diary Week -->
+    <string name="diary_title">Дзённік</string>
+    <string name="diary_prev_week">Папяр. тыдзень</string>
+    <string name="diary_next_week">Наст. тыдзень</string>
+    <string name="diary_current_week">Бягучы тыдзень</string>
+    <string name="diary_back_to_current">Да бягучага</string>
+    <string name="diary_no_lessons">На гэтым тыдні заняткаў няма</string>
+    <string name="diary_loading">Загрузка раскладу...</string>
+    <string name="diary_upcoming_tests">Бліжэйшыя кантрольныя:</string>
+    <string name="diary_test_badge">Кантрольная / праверачная</string>
+    <string name="diary_signed">Дзённік падпісаны</string>
+    <string name="diary_not_signed">Не падпісаны</string>
+    <string name="diary_absences">Пропускі: %1$d (без паваж.: %2$d)</string>
+    <string name="diary_attachment">Укладанне</string>
+    <string name="diary_link">Спасылка</string>
+
+    <!-- Term Marks -->
+    <string name="report_title">Табель</string>
+    <string name="report_subtitle">Чвэрцевыя, прагноз і год</string>
+    <string name="report_avg">Сярэдні бал</string>
+    <string name="report_subjects_count">Прадметаў: %1$d</string>
+    <string name="report_q1">I чвэрць</string>
+    <string name="report_q2">II чвэрць</string>
+    <string name="report_q3">III чвэрць</string>
+    <string name="report_q4">IV чвэрць</string>
+    <string name="report_year">Год</string>
+    <string name="report_year_forecast">Год (прагноз)</string>
+    <string name="report_exam">Экзамен</string>
+    <string name="report_final">Вынік</string>
+    <string name="report_forecast_hint">Прагноз</string>
+    <string name="report_forecast_legend">Пункцір — прагноз</string>
+    <string name="report_dpy_camp_note">10 кл.: гадавая адзнака па ДПЮ залежыць ад праходжання збораў/практыкі</string>
+    <string name="report_empty">Даныя табеля пакуль недаступныя</string>
+
+    <!-- Subjects & Simulator -->
+    <string name="subjects_title">Прадметы і Прагноз</string>
+    <string name="subjects_sync_all">Сінхранізаваць усю чвэрць</string>
+    <string name="subjects_syncing_weeks">Загрузка тыдняў чвэрці...</string>
+    <string name="subjects_attested">Атэставаны</string>
+    <string name="subjects_need_marks">Да атэстацыі: яшчэ %1$d адзн.</string>
+    <string name="subjects_borderline">Памежны бал</string>
+    <string name="subjects_open_simulator">Рэжым прагназавання</string>
+    <string name="subjects_sort_alpha">А–Я</string>
+    <string name="subjects_sort_gpa_asc">Ніжэйшы бал</string>
+    <string name="subjects_sort_risk">Рызыка Н/А</string>
+    <string name="sim_title">Прагноз: %1$s</string>
+    <string name="sim_was">Было</string>
+    <string name="sim_becomes">Стане</string>
+    <string name="sim_outcome">Вынік: %1$s</string>
+    <string name="sim_tap_to_toggle">Націсніце на адзнаку, каб часова прыбраць або вярнуць яе ў разлік:</string>
+    <string name="sim_add_mark">Дадаць адзнаку:</string>
+    <string name="sim_goal_title">Мэта: %1$d</string>
+    <string name="sim_goal_achieved">Ужо дасягнута!</string>
+
+    <!-- Profile & Settings -->
+    <string name="profile_title">Профіль і Налады</string>
+    <string name="profile_student_fallback">Навучэнец</string>
+    <string name="profile_class_unknown">Клас не пазначаны</string>
+    <string name="profile_id_label">ID: %1$s</string>
+    <string name="settings_appearance">Афармленне і стыль</string>
+    <string name="settings_preview">Папярэдні прагляд</string>
+    <string name="settings_theme">Тэма</string>
+    <string name="theme_system">Аўта</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Цёмная</string>
+    <string name="settings_accent">Асноўны колер</string>
+    <string name="settings_mark_style">Стыль адзнак</string>
+    <string name="mark_style_glass">Шкло</string>
+    <string name="mark_style_vivid">Яркі</string>
+    <string name="mark_style_ring">Контур</string>
+    <string name="mark_style_classic">Плітка</string>
+    <string name="settings_power_saving">Рэжым энергазберажэння</string>
+    <string name="settings_power_saving_desc">Адключае эфекты шкла, анімацыі і зніжае частату фону</string>
+    <string name="settings_language">Мова дадатку</string>
+    <string name="settings_sync">Фонавая сінхранізацыя</string>
+    <string name="settings_sync_desc">Праверка новых адзнак у фоне</string>
+    <string name="settings_test_notif">Тэставае паведамленне</string>
+    <string name="settings_community">Супольнасць і дапамога</string>
+    <string name="settings_tg_channel">Telegram-канал абнаўленняў</string>
+    <string name="settings_tg_bug">Паведаміць пра памылку</string>
+    <string name="settings_tg_bug_copied">Даныя прылады скапіраваны, адкрываем Telegram…</string>
+    <string name="settings_security_aes">Сесія абаронена Android Keystore (AES-256-GCM)</string>
+    <string name="settings_logout">Выйсці з акаўнта</string>
+    <string name="settings_logout_confirm">Вы сапраўды хочаце выйсці з акаўнта? Лакальны кэш будзе ачышчаны.</string>
+</resources>

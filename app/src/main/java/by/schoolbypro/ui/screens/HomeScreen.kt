@@ -1,0 +1,1031 @@
+package by.schoolbypro.ui.screens
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import by.schoolbypro.R
+import by.schoolbypro.data.model.Lesson
+import by.schoolbypro.domain.BelarusSchoolCalendar
+import by.schoolbypro.domain.model.DayWithLessons
+import by.schoolbypro.domain.model.QuarterMarkFeedItem
+import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.components.openExternalUrl
+import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.getGradeColor
+import by.schoolbypro.ui.viewmodel.HomeViewModel
+import java.text.SimpleDateFormat
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    onOpenNews: () -> Unit,
+    onOpenDiary: () -> Unit = {},
+    onOpenSubjects: () -> Unit = {}
+) {
+    val state by viewModel.uiState.collectAsState()
+    val appearance = LocalAppearance.current
+    var allMarksExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val greetingRes = remember {
+        when (LocalTime.now().hour) {
+            in 5..11 -> R.string.home_greeting_morning
+            in 12..17 -> R.string.home_greeting_day
+            else -> R.string.home_greeting_evening
+        }
+    }
+
+    val newMarks = remember(state.quarterMarksFeed) {
+        state.quarterMarksFeed.filter { it.isNew }
+    }
+    val otherMarks = remember(state.quarterMarksFeed) {
+        state.quarterMarksFeed.filter { !it.isNew }
+    }
+
+    val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .widthIn(max = 640.dp)
+                .align(Alignment.TopCenter),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = 108.dp + navBottomPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Editorial Header
+            item(key = "header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        val name = state.studentName?.takeIf { it.isNotBlank() }
+                        Text(
+                            text = if (name != null) "${stringResource(greetingRes)}, $name" else stringResource(greetingRes),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        val syncText = if (state.lastSyncTimestamp > 0L) {
+                            val formatted = remember(state.lastSyncTimestamp) {
+                                SimpleDateFormat("HH:mm, dd.MM", Locale.getDefault()).format(Date(state.lastSyncTimestamp))
+                            }
+                            stringResource(R.string.home_updated_ago, formatted)
+                        } else {
+                            stringResource(R.string.home_offline_cache)
+                        }
+                        val classBadge = state.className?.takeIf { it.isNotBlank() }
+                        Text(
+                            text = if (classBadge != null) "$classBadge • $syncText" else syncText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            IconButton(
+                                onClick = onOpenNews,
+                                modifier = Modifier.testTag("home_news_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Newspaper,
+                                    contentDescription = stringResource(R.string.home_news_btn),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (state.isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                IconButton(
+                                    onClick = { viewModel.refresh(force = true) },
+                                    modifier = Modifier.testTag("home_refresh_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = stringResource(R.string.common_refresh),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.syncError != null) {
+                item(key = "sync_error") {
+                    GlassCard(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                    ) {
+                        Text(
+                            text = state.syncError ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            }
+
+            // Belarus Calendar Countdown & Quarter Status
+            item(key = "calendar_status") {
+                CalendarStatusCard(status = state.calendarStatus)
+            }
+
+            // Quarter GPA Card (tappable to Subjects & Forecast)
+            item(key = "gpa_card") {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenSubjects
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.home_quarter_gpa),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (state.overallAverage > 0.0) {
+                                    String.format(Locale.US, "%.2f", state.overallAverage)
+                                } else {
+                                    "—"
+                                },
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontFamily = PlusJakartaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (state.overallAverage > 0.0) {
+                                val rounded = state.overallAverage.roundToInt().coerceIn(1, 10)
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(getGradeColor(rounded)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "$rounded",
+                                        color = Color.White,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 19.sp
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.tab_subjects),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.atRiskSubjects.isNotEmpty()) {
+                item(key = "at_risk_card") {
+                    GlassCard(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.home_at_risk_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.home_at_risk_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            state.atRiskSubjects.forEach { subject ->
+                                Text(
+                                    text = "• ${subject.subject}: ${subject.grades.size}/3",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Today's Schedule + Marks posted today
+            item(key = "today_header") {
+                SectionHeader(
+                    title = stringResource(R.string.home_today_title),
+                    subtitle = state.todayDay?.label,
+                    onClick = onOpenDiary
+                )
+            }
+
+            val todayDay = state.todayDay
+            if (todayDay == null || todayDay.lessons.isEmpty()) {
+                item(key = "today_empty") {
+                    GlassCard {
+                        Text(
+                            text = stringResource(R.string.home_no_lessons_today),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                item(key = "today_schedule") {
+                    HomeDayScheduleCard(
+                        day = todayDay,
+                        completedKeys = state.completedHomeworkKeys,
+                        onToggleHomework = { viewModel.toggleHomeworkCompleted(it) },
+                        testTagPrefix = "home_today"
+                    )
+                }
+            }
+
+            // Tomorrow's Homework
+            item(key = "tomorrow_header") {
+                SectionHeader(
+                    title = stringResource(R.string.home_tomorrow_title),
+                    subtitle = state.tomorrowDay?.label,
+                    onClick = onOpenDiary
+                )
+            }
+
+            val tomorrowDay = state.tomorrowDay
+            if (tomorrowDay == null || tomorrowDay.lessons.isEmpty()) {
+                item(key = "tomorrow_empty") {
+                    GlassCard {
+                        Text(
+                            text = stringResource(R.string.home_no_hw_tomorrow),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                item(key = "tomorrow_schedule") {
+                    HomeDayScheduleCard(
+                        day = tomorrowDay,
+                        completedKeys = state.completedHomeworkKeys,
+                        onToggleHomework = { viewModel.toggleHomeworkCompleted(it) },
+                        testTagPrefix = "home_tomorrow"
+                    )
+                }
+            }
+
+            // Marks Section Header
+            item(key = "marks_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.home_marks_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        if (state.unseenNewMarksCount > 0) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "+${state.unseenNewMarksCount}",
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.unseenNewMarksCount > 0) {
+                        TextButton(
+                            onClick = { viewModel.markAllMarksSeen() },
+                            modifier = Modifier.testTag("home_mark_all_read_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DoneAll,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.home_mark_read_all), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            if (state.quarterMarksFeed.isEmpty()) {
+                item(key = "marks_empty") {
+                    GlassCard {
+                        Text(
+                            text = stringResource(R.string.home_no_marks_yet),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                // New marks always shown on top right away
+                if (newMarks.isNotEmpty()) {
+                    items(
+                        items = newMarks,
+                        key = { it.key }
+                    ) { markItem ->
+                        QuarterMarkFeedRow(
+                            item = markItem,
+                            modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
+                            onClick = { viewModel.markSingleMarkSeen(markItem.key) }
+                        )
+                    }
+                }
+
+                // Remaining marks inside an expandable frosted dropdown
+                if (otherMarks.isNotEmpty()) {
+                    item(key = "marks_dropdown_toggle") {
+                        val chevronRotation by animateFloatAsState(
+                            targetValue = if (allMarksExpanded) 180f else 0f,
+                            animationSpec = if (appearance.powerSavingMode) tween(0) else spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "marks_dropdown_chevron"
+                        )
+                        GlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_marks_dropdown_toggle"),
+                            cornerRadius = 18.dp,
+                            onClick = { allMarksExpanded = !allMarksExpanded }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when {
+                                            allMarksExpanded -> stringResource(R.string.home_marks_hide)
+                                            newMarks.isNotEmpty() -> stringResource(R.string.home_marks_show_rest, otherMarks.size)
+                                            else -> stringResource(R.string.home_marks_show_all, otherMarks.size)
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (!allMarksExpanded) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            otherMarks.take(5).forEach { preview ->
+                                                MarkBadge(markText = preview.markDisplay, sizeDp = 28.dp)
+                                            }
+                                        }
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
+                                )
+                            }
+                        }
+                    }
+
+                    if (allMarksExpanded) {
+                        items(
+                            items = otherMarks,
+                            key = { it.key }
+                        ) { markItem ->
+                            QuarterMarkFeedRow(
+                                item = markItem,
+                                modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
+                                onClick = {
+                                    if (markItem.isNew) {
+                                        viewModel.markSingleMarkSeen(markItem.key)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(12.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatus) {
+    val appearance = LocalAppearance.current
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("dd.MM") }
+    val holidayName = when (status.holidayType) {
+        BelarusSchoolCalendar.HolidayType.AUTUMN -> stringResource(R.string.cal_holiday_autumn)
+        BelarusSchoolCalendar.HolidayType.WINTER -> stringResource(R.string.cal_holiday_winter)
+        BelarusSchoolCalendar.HolidayType.SPRING -> stringResource(R.string.cal_holiday_spring)
+        BelarusSchoolCalendar.HolidayType.EXTRA_WINTER -> stringResource(R.string.cal_holiday_extra_winter)
+        BelarusSchoolCalendar.HolidayType.SUMMER -> stringResource(R.string.cal_holiday_summer)
+        null -> ""
+    }
+
+    val headline = when (status.phase) {
+        BelarusSchoolCalendar.AcademicPhase.QUARTER ->
+            stringResource(R.string.cal_quarter_label, status.quarterNumber ?: 1)
+        BelarusSchoolCalendar.AcademicPhase.HOLIDAYS,
+        BelarusSchoolCalendar.AcademicPhase.EXTRA_WINTER_BREAK_1_2,
+        BelarusSchoolCalendar.AcademicPhase.SUMMER_HOLIDAYS -> holidayName
+        BelarusSchoolCalendar.AcademicPhase.EXAMS_9_11 ->
+            stringResource(R.string.cal_exams_9_11, status.gradeLevel ?: 9, status.daysRemaining)
+        BelarusSchoolCalendar.AcademicPhase.FIELD_CAMP_10 ->
+            stringResource(R.string.cal_camp_10_title)
+    }
+
+    val subline = when (status.phase) {
+        BelarusSchoolCalendar.AcademicPhase.QUARTER ->
+            stringResource(R.string.cal_days_to_quarter_end, status.quarterNumber ?: 1, status.daysRemaining)
+        BelarusSchoolCalendar.AcademicPhase.HOLIDAYS,
+        BelarusSchoolCalendar.AcademicPhase.EXTRA_WINTER_BREAK_1_2,
+        BelarusSchoolCalendar.AcademicPhase.SUMMER_HOLIDAYS ->
+            stringResource(R.string.cal_days_to_new_quarter, status.nextQuarterNumber ?: 1, status.daysRemaining)
+        BelarusSchoolCalendar.AcademicPhase.EXAMS_9_11 ->
+            "${status.phaseStart.format(dateFormatter)} – ${status.phaseEnd.format(dateFormatter)}"
+        BelarusSchoolCalendar.AcademicPhase.FIELD_CAMP_10 ->
+            stringResource(R.string.cal_camp_10_desc, status.phaseEnd.format(dateFormatter))
+    }
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = status.progressFraction,
+        animationSpec = if (appearance.powerSavingMode) tween(0) else tween(450),
+        label = "calendar_progress"
+    )
+
+    GlassCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (status.phase == BelarusSchoolCalendar.AcademicPhase.FIELD_CAMP_10 ||
+                                status.phase == BelarusSchoolCalendar.AcademicPhase.EXAMS_9_11
+                            ) Icons.Default.School else Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = subline,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${status.phaseStart.format(dateFormatter)}–${status.phaseEnd.format(dateFormatter)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+            )
+
+            // Special grade-aware RB reminders in Q4
+            if (status.phase == BelarusSchoolCalendar.AcademicPhase.QUARTER && status.quarterNumber == 4) {
+                val grade = status.gradeLevel
+                if (grade == 9 || grade == 11) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.cal_grad_25_may, grade),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                } else if (grade == 10) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.cal_camp_10_upcoming),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeDayScheduleCard(
+    day: DayWithLessons,
+    completedKeys: Set<String>,
+    onToggleHomework: (String) -> Unit,
+    testTagPrefix: String
+) {
+    val appearance = LocalAppearance.current
+    val hwLessons = remember(day.lessons) { day.lessons.filter { !it.homework.isNullOrBlank() } }
+    val doneCount = remember(hwLessons, completedKeys) {
+        hwLessons.count { completedKeys.contains("${day.dayId}_${it.number}_${it.subject}") }
+    }
+
+    GlassCard(
+        modifier = Modifier.then(
+            if (appearance.powerSavingMode) Modifier
+            else Modifier.animateContentSize(
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            )
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            if (hwLessons.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.home_hw_progress, doneCount, hwLessons.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+
+            day.lessons.forEachIndexed { index, lesson ->
+                val hwKey = "${day.dayId}_${lesson.number}_${lesson.subject}"
+                val isCompleted = completedKeys.contains(hwKey)
+                HomeLessonRow(
+                    lesson = lesson,
+                    isCompleted = isCompleted,
+                    onToggleHomework = { onToggleHomework(hwKey) },
+                    checkboxTag = "${testTagPrefix}_hw_checkbox_${index}"
+                )
+                if (index < day.lessons.lastIndex) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeLessonRow(
+    lesson: Lesson,
+    isCompleted: Boolean,
+    onToggleHomework: () -> Unit,
+    checkboxTag: String
+) {
+    val context = LocalContext.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "${lesson.number ?: "•"}",
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = lesson.subject,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            if (!lesson.homework.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(13.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = lesson.homework ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (isCompleted) 0.5f else 0.9f
+                        ),
+                        textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    )
+                }
+            }
+
+            if (lesson.hasAttachment || lesson.homeworkLinks.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (lesson.homeworkLinks.isNotEmpty()) {
+                        lesson.homeworkLinks.forEachIndexed { idx, link ->
+                            val isAttachment = link.contains("attachment", ignoreCase = true) ||
+                                link.contains("download", ignoreCase = true)
+                            val label = if (isAttachment) {
+                                stringResource(R.string.diary_attachment) + if (lesson.homeworkLinks.size > 1) " #${idx + 1}" else ""
+                            } else {
+                                stringResource(R.string.diary_link) + if (lesson.homeworkLinks.size > 1) " #${idx + 1}" else ""
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .clickable {
+                                        openExternalUrl(context, link)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    } else if (lesson.hasAttachment) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.diary_attachment),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (lesson.looksLikeUpcomingTest) {
+                Spacer(modifier = Modifier.height(5.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.diary_test_badge),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+
+        if (!lesson.homework.isNullOrBlank()) {
+            Checkbox(
+                checked = isCompleted,
+                onCheckedChange = { onToggleHomework() },
+                modifier = Modifier.testTag(checkboxTag)
+            )
+        }
+
+        val markDisplay = lesson.mark ?: lesson.grade?.toString()
+        if (!markDisplay.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(4.dp))
+            MarkBadge(markText = markDisplay)
+        } else if (lesson.isAbsent) {
+            Spacer(modifier = Modifier.width(4.dp))
+            MarkBadge(markText = "Н")
+        }
+    }
+}
+
+@Composable
+private fun QuarterMarkFeedRow(
+    item: QuarterMarkFeedItem,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    GlassCard(
+        modifier = modifier,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MarkBadge(
+                markText = item.markDisplay,
+                isNew = item.isNew,
+                sizeDp = 38.dp
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.subject,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                val dateCaption = item.dayLabel ?: item.dateIso
+                if (!dateCaption.isNullOrBlank()) {
+                    Text(
+                        text = dateCaption,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (item.isNew) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_mark_new),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+    }
+}

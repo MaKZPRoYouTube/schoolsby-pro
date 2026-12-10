@@ -55,16 +55,22 @@ class DiarySyncWorker(
         private const val WORK_NAME = "schools_by_periodic_diary_sync"
 
         fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 30) {
+            val storage = EncryptedSessionStorage(context)
+            val effectiveInterval = if (storage.isPowerSavingEnabled()) {
+                maxOf(60L, intervalMinutes)
+            } else {
+                intervalMinutes.coerceAtLeast(15)
+            }
+
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
                 .setRequiresStorageNotLow(true)
                 .build()
 
-            val syncInterval = intervalMinutes.coerceAtLeast(15)
-            val flexInterval = (syncInterval / 2).coerceAtLeast(5)
+            val flexInterval = (effectiveInterval / 2).coerceAtLeast(5)
             val syncRequest = PeriodicWorkRequestBuilder<DiarySyncWorker>(
-                syncInterval,
+                effectiveInterval,
                 TimeUnit.MINUTES,
                 flexInterval,
                 TimeUnit.MINUTES

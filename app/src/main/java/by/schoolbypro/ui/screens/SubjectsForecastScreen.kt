@@ -1,0 +1,884 @@
+package by.schoolbypro.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import by.schoolbypro.R
+import by.schoolbypro.data.model.QuarterTab
+import by.schoolbypro.domain.model.SubjectSummary
+import by.schoolbypro.forecast.GradeForecastCalculator
+import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.MarkStyle
+import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.StatusPositive
+import by.schoolbypro.ui.theme.getGradeColor
+import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
+import by.schoolbypro.ui.viewmodel.SubjectSortMode
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SubjectsForecastScreen(
+    viewModel: AnalyticsViewModel
+) {
+    val state by viewModel.uiState.collectAsState()
+    val appearance = LocalAppearance.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val sortedSummaries = remember(state.summaries, state.sortMode) {
+        when (state.sortMode) {
+            SubjectSortMode.ALPHABET -> state.summaries.sortedBy { it.subject }
+            SubjectSortMode.GPA_ASC -> state.summaries.sortedWith(
+                compareBy<SubjectSummary> { it.averageGrade <= 0.0 }.thenBy { it.averageGrade }
+            )
+            SubjectSortMode.AT_RISK -> state.summaries.sortedWith(
+                compareBy<SubjectSummary> { it.isAttested }.thenByDescending { it.marksNeededForAttestation }
+            )
+        }
+    }
+
+    val visibleAtRiskSubjects = remember(state.atRiskSubjects) {
+        state.atRiskSubjects.filter { !it.isAttested && it.grades.isNotEmpty() }
+    }
+
+    val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            LiquidGlassTopBar(modifier = Modifier.statusBarsPadding()) {
+                Text(
+                    text = stringResource(R.string.subjects_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontFamily = PlusJakartaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+
+                // Quarter selector
+                val defaultQuarters = listOf(
+                    QuarterTab("1", stringResource(R.string.cal_quarter_label, 1), isCurrent = true),
+                    QuarterTab("2", stringResource(R.string.cal_quarter_label, 2), isCurrent = false),
+                    QuarterTab("3", stringResource(R.string.cal_quarter_label, 3), isCurrent = false),
+                    QuarterTab("4", stringResource(R.string.cal_quarter_label, 4), isCurrent = false)
+                )
+                val quartersToDisplay = state.quarters.ifEmpty { defaultQuarters }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quartersToDisplay.forEach { quarter ->
+                        val selected = quarter.id == state.selectedQuarterId ||
+                            (state.selectedQuarterId == null && quarter.isCurrent)
+                        FilterChip(
+                            selected = selected,
+                            onClick = { viewModel.selectQuarter(quarter.id) },
+                            label = {
+                                Text(
+                                    text = quarter.label,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("subjects_quarter_${quarter.id}")
+                        )
+                    }
+                }
+
+                // Sort chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = state.sortMode == SubjectSortMode.ALPHABET,
+                        onClick = { viewModel.setSortMode(SubjectSortMode.ALPHABET) },
+                        label = { Text(stringResource(R.string.subjects_sort_alpha), fontSize = 12.sp) },
+                        shape = RoundedCornerShape(50)
+                    )
+                    FilterChip(
+                        selected = state.sortMode == SubjectSortMode.GPA_ASC,
+                        onClick = { viewModel.setSortMode(SubjectSortMode.GPA_ASC) },
+                        label = { Text(stringResource(R.string.subjects_sort_gpa_asc), fontSize = 12.sp) },
+                        shape = RoundedCornerShape(50)
+                    )
+                    FilterChip(
+                        selected = state.sortMode == SubjectSortMode.AT_RISK,
+                        onClick = { viewModel.setSortMode(SubjectSortMode.AT_RISK) },
+                        label = { Text(stringResource(R.string.subjects_sort_risk), fontSize = 12.sp) },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = 108.dp + navBottomPadding
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Overall Quarter Average Card
+                item(key = "gpa_hero") {
+                    GlassCard(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.home_quarter_gpa),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (state.overallAverage > 0.0) {
+                                        String.format(Locale.US, "%.2f", state.overallAverage)
+                                    } else {
+                                        "—"
+                                    },
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.report_subjects_count, sortedSummaries.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (state.isSyncingWeeks) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.subjects_syncing_weeks),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { viewModel.syncAllWeeks() },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.testTag("subjects_sync_all_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.subjects_sync_all),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (state.overallAverage > 0.0) {
+                                val rounded = state.overallAverage.roundToInt().coerceIn(1, 10)
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(getGradeColor(rounded)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "$rounded",
+                                        color = Color.White,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 22.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Non-Attestation Radar
+                if (visibleAtRiskSubjects.isNotEmpty()) {
+                    item(key = "at_risk_radar") {
+                        GlassCard(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.WarningAmber,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.home_at_risk_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.home_at_risk_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                visibleAtRiskSubjects.forEach { item ->
+                                    Text(
+                                        text = "• ${item.subject}: ${item.grades.size}/3",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Subject cards
+                itemsIndexed(
+                    items = sortedSummaries,
+                    key = { index, s -> "${index}_${s.subject}" }
+                ) { _, summary ->
+                    SubjectForecastCard(
+                        summary = summary,
+                        modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
+                        onSimulateClick = { viewModel.startSimulation(summary) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (state.simulationSubject != null) {
+        ModalBottomSheet(
+            onDismissRequest = { viewModel.closeSimulation() },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            SubjectForecastSheet(
+                subject = state.simulationSubject!!,
+                disabledIndices = state.disabledOriginalIndices,
+                addedGrades = state.addedSimulatedGrades,
+                simulatedAverage = state.simulatedAverage,
+                simulatedPredictedMark = state.simulatedPredictedMark,
+                simulatedIsAttested = state.simulatedIsAttested,
+                simulatedMarksNeeded = state.simulatedMarksNeeded,
+                onToggleOriginal = { viewModel.toggleOriginalGrade(it) },
+                onAddGrade = { viewModel.addSimulatedGrade(it) },
+                onRemoveAdded = { viewModel.removeAddedSimulatedGrade(it) },
+                onApplyGoal = { viewModel.applyGoalMarks(it) },
+                onReset = { viewModel.resetSimulation() },
+                onClose = { viewModel.closeSimulation() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubjectForecastCard(
+    summary: SubjectSummary,
+    modifier: Modifier = Modifier,
+    onSimulateClick: () -> Unit
+) {
+    val displayAverage = summary.averageGrade
+    val displayPredicted = summary.predictedGrade
+    val displayIsAttested = summary.isAttested
+    val displayMarksNeeded = summary.marksNeededForAttestation
+    val isBorderline = remember(displayAverage) {
+        GradeForecastCalculator.isBorderlineAverage(displayAverage)
+    }
+    val displayTokens = remember(summary.rawMarks, summary.grades) {
+        if (summary.rawMarks.isNotEmpty()) summary.rawMarks else summary.grades.map { it.toString() }
+    }
+
+    GlassCard(
+        modifier = modifier,
+        onClick = onSimulateClick
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = summary.subject,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = PlusJakartaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (displayPredicted > 0) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (displayIsAttested) {
+                                stringResource(R.string.report_forecast_hint)
+                            } else {
+                                "${stringResource(R.string.report_forecast_hint)} (Н/А)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (displayIsAttested) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                        )
+                        MarkBadge(
+                            markText = "$displayPredicted",
+                            isForecast = true,
+                            sizeDp = 32.dp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = String.format(Locale.US, "%.2f", displayAverage),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                if (displayIsAttested) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = StatusPositive,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.subjects_attested),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StatusPositive
+                        )
+                    }
+                } else if (summary.grades.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.subjects_need_marks, displayMarksNeeded),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (isBorderline && summary.grades.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.subjects_borderline),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (displayTokens.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(displayTokens) { token ->
+                        MarkBadge(markText = token, sizeDp = 32.dp)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onSimulateClick,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("simulate_button_${summary.subject}")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Calculate,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.subjects_open_simulator), fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SubjectForecastSheet(
+    subject: SubjectSummary,
+    disabledIndices: Set<Int>,
+    addedGrades: List<Int>,
+    simulatedAverage: Double,
+    simulatedPredictedMark: Int,
+    simulatedIsAttested: Boolean,
+    simulatedMarksNeeded: Int,
+    onToggleOriginal: (Int) -> Unit,
+    onAddGrade: (Int) -> Unit,
+    onRemoveAdded: (Int) -> Unit,
+    onApplyGoal: (Int) -> Unit,
+    onReset: () -> Unit,
+    onClose: () -> Unit
+) {
+    val appearance = LocalAppearance.current
+    val style = appearance.markStyle
+
+    val outcomeColor by animateColorAsState(
+        targetValue = if (simulatedIsAttested && simulatedPredictedMark > 0) {
+            getGradeColor(simulatedPredictedMark)
+        } else {
+            MaterialTheme.colorScheme.error
+        },
+        animationSpec = tween(if (appearance.powerSavingMode) 0 else 200),
+        label = "sim_outcome_color"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .then(
+                if (appearance.powerSavingMode) Modifier
+                else Modifier.animateContentSize(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                )
+            )
+    ) {
+        Text(
+            text = stringResource(R.string.sim_title, subject.subject),
+            style = MaterialTheme.typography.titleLarge,
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Before vs After comparison card
+        GlassCard(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(R.string.sim_was),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%.2f", subject.averageGrade),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val origMark = if (subject.isAttested) "${subject.predictedGrade}" else "${subject.predictedGrade} (Н/А)"
+                    Text(
+                        text = stringResource(R.string.sim_outcome, origMark),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(48.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(R.string.sim_becomes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (simulatedAverage > 0.0) String.format(Locale.US, "%.2f", simulatedAverage) else "—",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (simulatedAverage > 0.0 && subject.averageGrade > 0.0) {
+                        val delta = simulatedAverage - subject.averageGrade
+                        if (kotlin.math.abs(delta) >= 0.005) {
+                            val sign = if (delta > 0) "+" else ""
+                            val deltaColor = if (delta > 0) StatusPositive else MaterialTheme.colorScheme.error
+                            Text(
+                                text = "$sign${String.format(Locale.US, "%.2f", delta)}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = deltaColor
+                            )
+                        }
+                    }
+                    val simLabel = when {
+                        simulatedPredictedMark == 0 -> "Н/А"
+                        simulatedIsAttested -> "$simulatedPredictedMark"
+                        else -> "$simulatedPredictedMark (Н/А: -$simulatedMarksNeeded)"
+                    }
+                    Text(
+                        text = stringResource(R.string.sim_outcome, simLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = outcomeColor
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Toggleable original marks + added virtual marks using the user's selected MarkStyle
+        Text(
+            text = stringResource(R.string.sim_tap_to_toggle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            subject.grades.forEachIndexed { index, grade ->
+                val isDisabled = disabledIndices.contains(index)
+                MarkBadge(
+                    markText = "$grade",
+                    isCrossedOut = isDisabled,
+                    sizeDp = 40.dp,
+                    modifier = Modifier
+                        .clickable { onToggleOriginal(index) }
+                        .testTag("sim_orig_mark_$index")
+                )
+            }
+
+            addedGrades.forEachIndexed { addedIdx, grade ->
+                MarkBadge(
+                    markText = "+$grade",
+                    isAddedHighlight = true,
+                    sizeDp = 40.dp,
+                    modifier = Modifier
+                        .clickable { onRemoveAdded(addedIdx) }
+                        .testTag("sim_added_mark_$addedIdx")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Quick target goals
+        val nextTarget = (subject.predictedGrade + 1).coerceIn(4, 10)
+        val targets = listOf(nextTarget, 10).distinct()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            targets.forEach { target ->
+                val advice = GradeForecastCalculator.calculateRequiredMarks(
+                    subject.grades.filterIndexed { i, _ -> !disabledIndices.contains(i) } + addedGrades,
+                    targetMark = target,
+                    gradeToGet = 10
+                )
+                OutlinedButton(
+                    onClick = { onApplyGoal(target) },
+                    enabled = advice != null && advice.marksCountNeeded > 0,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    val text = if (advice != null && advice.marksCountNeeded == 0) {
+                        "${stringResource(R.string.sim_goal_title, target)} ✓"
+                    } else if (advice != null) {
+                        "${stringResource(R.string.sim_goal_title, target)} (+${advice.marksCountNeeded}×10)"
+                    } else {
+                        stringResource(R.string.sim_goal_title, target)
+                    }
+                    Text(text, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Single-mark add palette matching selected MarkStyle
+        Text(
+            text = stringResource(R.string.sim_add_mark),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val paletteShape = remember(style) {
+            when (style) {
+                MarkStyle.GLASS_SQUIRCLE -> RoundedCornerShape(12.dp)
+                MarkStyle.VIVID_PILL -> RoundedCornerShape(50)
+                MarkStyle.MINIMAL_RING -> CircleShape
+                MarkStyle.CLASSIC_TILE -> RoundedCornerShape(8.dp)
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(10, 9, 8, 7, 6).forEach { mark ->
+                SimMarkAddButton(
+                    mark = mark,
+                    style = style,
+                    shape = paletteShape,
+                    isDark = appearance.isDark,
+                    onClick = { onAddGrade(mark) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("sim_add_$mark")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(5, 4, 3, 2, 1).forEach { mark ->
+                SimMarkAddButton(
+                    mark = mark,
+                    style = style,
+                    shape = paletteShape,
+                    isDark = appearance.isDark,
+                    onClick = { onAddGrade(mark) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("sim_add_$mark")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = onReset,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("sim_reset_button"),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.common_reset))
+            }
+
+            Button(
+                onClick = onClose,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("sim_done_button"),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.common_done))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun SimMarkAddButton(
+    mark: Int,
+    style: MarkStyle,
+    shape: androidx.compose.ui.graphics.Shape,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val gradeColor = getGradeColor(mark)
+    val bgColor = when (style) {
+        MarkStyle.GLASS_SQUIRCLE -> gradeColor.copy(alpha = if (isDark) 0.24f else 0.15f)
+        MarkStyle.VIVID_PILL -> gradeColor
+        MarkStyle.MINIMAL_RING -> MaterialTheme.colorScheme.surface
+        MarkStyle.CLASSIC_TILE -> gradeColor.copy(alpha = 0.92f)
+    }
+    val textColor = when (style) {
+        MarkStyle.GLASS_SQUIRCLE, MarkStyle.MINIMAL_RING -> gradeColor
+        MarkStyle.VIVID_PILL, MarkStyle.CLASSIC_TILE -> Color.White
+    }
+    val borderWidth = when (style) {
+        MarkStyle.MINIMAL_RING -> 1.75.dp
+        MarkStyle.GLASS_SQUIRCLE -> 1.dp
+        else -> 0.dp
+    }
+
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(shape)
+            .background(bgColor)
+            .then(
+                if (borderWidth > 0.dp) {
+                    Modifier.border(
+                        borderWidth,
+                        gradeColor.copy(alpha = if (style == MarkStyle.GLASS_SQUIRCLE) 0.55f else 1f),
+                        shape
+                    )
+                } else Modifier
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "$mark",
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            color = textColor
+        )
+    }
+}

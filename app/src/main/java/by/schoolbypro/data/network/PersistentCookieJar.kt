@@ -78,7 +78,9 @@ class PersistentCookieJar(
         val matchedCookies = mutableListOf<Cookie>()
         val currentTime = System.currentTimeMillis()
 
-        restoreFromStorage()
+        if (cookieStore.isEmpty()) {
+            restoreFromStorage()
+        }
 
         for (list in cookieStore.values) {
             val safeList = synchronized(list) {

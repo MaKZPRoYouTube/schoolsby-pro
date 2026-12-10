@@ -1,89 +1,207 @@
 package by.schoolbypro.ui
 
 import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.content.res.AssetManager
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoGraph
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Newspaper
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
-import by.schoolbypro.ui.screens.AnalyticsScreen
+import by.schoolbypro.ui.components.AmbientBackdrop
+import by.schoolbypro.ui.components.LiquidGlassBottomBar
+import by.schoolbypro.ui.components.LiquidNavItem
 import by.schoolbypro.ui.screens.DiaryScreen
+import by.schoolbypro.ui.screens.HomeScreen
 import by.schoolbypro.ui.screens.LoginScreen
-import by.schoolbypro.ui.screens.MessagesScreen
 import by.schoolbypro.ui.screens.NewsScreen
-import by.schoolbypro.ui.screens.SettingsScreen
+import by.schoolbypro.ui.screens.ProfileSettingsScreen
+import by.schoolbypro.ui.screens.ReportCardScreen
+import by.schoolbypro.ui.screens.SubjectsForecastScreen
+import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.SchoolByTheme
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
-import by.schoolbypro.ui.viewmodel.MessagesViewModel
+import by.schoolbypro.ui.viewmodel.HomeViewModel
 import by.schoolbypro.ui.viewmodel.NewsViewModel
+import by.schoolbypro.ui.viewmodel.SettingsViewModel
+import java.util.Locale
 
-enum class NavigationTab(val label: String, val icon: ImageVector) {
-    DIARY("Дневник", Icons.Default.DateRange),
-    ANALYTICS("Аналитика", Icons.Default.AutoGraph),
-    NEWS("Лента", Icons.Default.Newspaper),
-    MESSAGES("Сообщения", Icons.Default.ChatBubbleOutline),
-    SETTINGS("Настройки", Icons.Default.Settings)
+enum class NavigationTab(
+    @StringRes val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+) {
+    HOME(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+    DIARY(R.string.tab_diary, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_diary"),
+    REPORT(R.string.tab_report, Icons.Filled.TableChart, Icons.Outlined.TableChart, "nav_report"),
+    SUBJECTS(R.string.tab_subjects, Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_subjects"),
+    PROFILE(R.string.tab_profile, Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
+}
+
+private class LocalizedActivityContextWrapper(
+    base: Context,
+    private val localizedResources: Resources
+) : ContextWrapper(base) {
+    override fun getResources(): Resources = localizedResources
+    override fun getAssets(): AssetManager = localizedResources.assets
 }
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
 
         val app = application as SchoolByApplication
         val repository = app.repository
+        val sessionStorage = app.sessionStorage
 
         setContent {
-            SchoolByTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+            val settingsViewModel: SettingsViewModel = viewModel {
+                SettingsViewModel(sessionStorage, repository)
+            }
+            val settingsState by settingsViewModel.uiState.collectAsState()
+
+            val baseConfig = LocalConfiguration.current
+            val localizedConfig = remember(settingsState.languageCode, baseConfig) {
+                val locale = Locale(settingsState.languageCode)
+                Locale.setDefault(locale)
+                Configuration(baseConfig).apply {
+                    setLocale(locale)
+                }
+            }
+            val localizedContext = remember(settingsState.languageCode, localizedConfig) {
+                val resContext = this@MainActivity.createConfigurationContext(localizedConfig)
+                LocalizedActivityContextWrapper(this@MainActivity, resContext.resources)
+            }
+
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOnBackPressedDispatcherOwner provides this@MainActivity
+            ) {
+                SchoolByTheme(
+                    themeMode = settingsState.themeMode,
+                    accentPalette = settingsState.accentPalette,
+                    markStyle = settingsState.markStyle,
+                    powerSavingMode = settingsState.powerSavingMode,
+                    languageCode = settingsState.languageCode
                 ) {
+                    val appearance = LocalAppearance.current
+                    LaunchedEffect(appearance.isDark) {
+                        val barStyle = if (appearance.isDark) {
+                            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                        }
+                        this@MainActivity.enableEdgeToEdge(
+                            statusBarStyle = barStyle,
+                            navigationBarStyle = barStyle
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            this@MainActivity.window.isNavigationBarContrastEnforced = false
+                            this@MainActivity.window.isStatusBarContrastEnforced = false
+                        }
+                    }
+
                     val authViewModel: AuthViewModel = viewModel { AuthViewModel(repository) }
                     val authState by authViewModel.uiState.collectAsState()
 
-                    if (!authState.isLoggedIn) {
-                        LoginScreen(
-                            viewModel = authViewModel,
-                            onLoginSuccess = {}
-                        )
-                    } else {
-                        MainAppContent(
-                            authViewModel = authViewModel,
-                            onLoggedOut = {}
-                        )
+                    LaunchedEffect(authState.isLoggedIn) {
+                        settingsViewModel.reloadProfile()
+                    }
+
+                    AnimatedContent(
+                        targetState = authState.isLoggedIn,
+                        transitionSpec = {
+                            if (appearance.powerSavingMode) {
+                                ContentTransform(EnterTransition.None, ExitTransition.None)
+                            } else {
+                                fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                            }
+                        },
+                        label = "auth_root_transition"
+                    ) { loggedIn ->
+                        if (!loggedIn) {
+                            LoginScreen(
+                                viewModel = authViewModel,
+                                settingsViewModel = settingsViewModel,
+                                onLoginSuccess = { settingsViewModel.reloadProfile() }
+                            )
+                        } else {
+                            MainAppContent(
+                                authViewModel = authViewModel,
+                                settingsViewModel = settingsViewModel,
+                                onLoggedOut = { settingsViewModel.reloadProfile() }
+                            )
+                        }
                     }
                 }
             }
@@ -94,64 +212,127 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppContent(
     authViewModel: AuthViewModel,
+    settingsViewModel: SettingsViewModel,
     onLoggedOut: () -> Unit
 ) {
     val context = LocalContext.current
+    val appearance = LocalAppearance.current
     val repository = SchoolByApplication.instance.repository
-    var currentTab by remember { mutableStateOf(NavigationTab.DIARY) }
+    var currentTab by remember { mutableStateOf(NavigationTab.HOME) }
+    var showNewsOverlay by remember { mutableStateOf(false) }
+
+    val visitedTabs = remember { mutableStateListOf(NavigationTab.HOME) }
+    LaunchedEffect(currentTab) {
+        if (!visitedTabs.contains(currentTab)) {
+            visitedTabs.add(currentTab)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* Permission response handled */ }
+    ) { }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            runCatching {
+                if (ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
         }
     }
 
+    val homeViewModel: HomeViewModel = viewModel { HomeViewModel(repository) }
     val diaryViewModel: DiaryViewModel = viewModel { DiaryViewModel(repository) }
     val analyticsViewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel(repository) }
-    val newsViewModel: NewsViewModel = viewModel { NewsViewModel(repository) }
-    val messagesViewModel: MessagesViewModel = viewModel { MessagesViewModel(repository) }
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                NavigationTab.values().forEach { tab ->
-                    NavigationBarItem(
-                        selected = currentTab == tab,
-                        onClick = { currentTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) }
-                    )
+    if (showNewsOverlay) {
+        BackHandler { showNewsOverlay = false }
+        val newsViewModel: NewsViewModel = viewModel { NewsViewModel(repository) }
+        NewsScreen(
+            viewModel = newsViewModel,
+            onBack = { showNewsOverlay = false }
+        )
+        return
+    }
+
+    val navLabels = NavigationTab.entries.map { tab ->
+        LiquidNavItem(
+            label = stringResource(tab.labelRes),
+            selectedIcon = tab.selectedIcon,
+            unselectedIcon = tab.unselectedIcon,
+            testTag = tab.testTag
+        )
+    }
+
+    AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            visitedTabs.forEach { tab ->
+                val isSelected = tab == currentTab
+                val alpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = tween(if (appearance.powerSavingMode) 0 else 150),
+                    label = "tab_alpha_${tab.name}"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(if (isSelected) 1f else 0f)
+                        .layout { measurable, constraints ->
+                            if (!isSelected && alpha == 0f) {
+                                layout(0, 0) {}
+                            } else {
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
+                        }
+                        .graphicsLayer {
+                            this.alpha = alpha
+                            if (!appearance.powerSavingMode && !isSelected) {
+                                val dir = if (tab.ordinal >= currentTab.ordinal) 1f else -1f
+                                translationX = (1f - alpha) * 24f * dir
+                            } else {
+                                translationX = 0f
+                            }
+                        }
+                ) {
+                    when (tab) {
+                        NavigationTab.HOME -> HomeScreen(
+                            viewModel = homeViewModel,
+                            onOpenNews = { showNewsOverlay = true },
+                            onOpenDiary = { currentTab = NavigationTab.DIARY },
+                            onOpenSubjects = { currentTab = NavigationTab.SUBJECTS }
+                        )
+                        NavigationTab.DIARY -> DiaryScreen(viewModel = diaryViewModel)
+                        NavigationTab.REPORT -> ReportCardScreen(viewModel = analyticsViewModel)
+                        NavigationTab.SUBJECTS -> SubjectsForecastScreen(viewModel = analyticsViewModel)
+                        NavigationTab.PROFILE -> ProfileSettingsScreen(
+                            authViewModel = authViewModel,
+                            settingsViewModel = settingsViewModel,
+                            onOpenNews = { showNewsOverlay = true },
+                            onLoggedOut = onLoggedOut
+                        )
+                    }
                 }
             }
-        }
-    ) { padding ->
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            when (currentTab) {
-                NavigationTab.DIARY -> DiaryScreen(viewModel = diaryViewModel)
-                NavigationTab.ANALYTICS -> AnalyticsScreen(viewModel = analyticsViewModel)
-                NavigationTab.NEWS -> NewsScreen(viewModel = newsViewModel)
-                NavigationTab.MESSAGES -> MessagesScreen(viewModel = messagesViewModel)
-                NavigationTab.SETTINGS -> SettingsScreen(
-                    authViewModel = authViewModel,
-                    onLoggedOut = onLoggedOut
-                )
-            }
+
+            LiquidGlassBottomBar(
+                items = navLabels,
+                selectedIndex = currentTab.ordinal,
+                onSelect = { index ->
+                    currentTab = NavigationTab.entries[index]
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(10f)
+            )
         }
     }
 }

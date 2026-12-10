@@ -4,7 +4,14 @@ data class LoginResult(
     val subdomain: String,
     val pupilId: String,
     val pupilName: String?,
-    val schoolName: String?
+    val schoolName: String?,
+    val className: String? = null
+)
+
+data class PupilProfile(
+    val pupilName: String?,
+    val schoolName: String?,
+    val className: String?
 )
 
 data class NewsItem(

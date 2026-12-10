@@ -4,6 +4,7 @@ import by.schoolbypro.data.model.DiaryContainer
 import by.schoolbypro.data.model.LoginResult
 import by.schoolbypro.data.model.MessageDialog
 import by.schoolbypro.data.model.NewsItem
+import by.schoolbypro.data.model.PupilProfile
 import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
@@ -13,6 +14,7 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import java.io.IOException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -24,6 +26,7 @@ import javax.net.ssl.X509TrustManager
 
 interface SchoolsByRemoteDataSource {
     suspend fun login(username: String, password: String): Result<LoginResult>
+    suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile>
     suspend fun getDiaryContainer(subdomain: String, pupilId: String): Result<DiaryContainer>
     suspend fun getDiaryWeek(
         subdomain: String,
@@ -45,8 +48,9 @@ class SchoolsByRemoteDataSourceImpl(
         private const val BASE_URL = "https://schools.by"
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
-        private val PUPIL_URL_REGEX = Regex("https?://([a-zA-Z0-9_\\-]+)\\.schools\\.by/pupil/(\\d+)")
-        private val PUPIL_HREF_REGEX = Regex("/pupil/(\\d+)")
+        private val PUPIL_URL_REGEX = Regex("https?://([a-zA-Z0-9_\\-]+)\\.schools\\.by/(?:m/)?pupil/(\\d+)")
+        private val PUPIL_HREF_REGEX = Regex("/(?:m/)?pupil/(\\d+)")
+        private val CLASS_REGEX = Regex("\\b(1[01]|[1-9])\\s*[«\"']?([А-ЯA-ZЁІЎа-яa-zёіў])[»\"']?")
 
         fun Request.Builder.withBrowserHeaders(referer: String? = null): Request.Builder {
             header("User-Agent", USER_AGENT)
@@ -68,7 +72,6 @@ class SchoolsByRemoteDataSourceImpl(
     override suspend fun login(username: String, password: String): Result<LoginResult> =
         withContext(Dispatchers.IO) {
             try {
-                // Step 1: GET login page to obtain initial CSRF token and hidden form fields
                 val getLoginRequest = Request.Builder()
                     .url("$BASE_URL/login")
                     .header("User-Agent", USER_AGENT)
@@ -80,7 +83,6 @@ class SchoolsByRemoteDataSourceImpl(
 
                 val doc = Jsoup.parse(loginHtml)
 
-                // Step 2: Build POST body with all hidden inputs (including csrf and anti-bot fields)
                 val formBuilder = FormBody.Builder()
                 var hasCsrf = false
 
@@ -103,8 +105,15 @@ class SchoolsByRemoteDataSourceImpl(
                 formBuilder.add("password", password)
                 val formBody = formBuilder.build()
 
+                val rawAction = doc.selectFirst("form[action*='login'], form")?.attr("action")?.trim().orEmpty()
+                val postUrl = when {
+                    rawAction.startsWith("http://") || rawAction.startsWith("https://") -> rawAction
+                    rawAction.startsWith("/") -> "$BASE_URL$rawAction"
+                    else -> "$BASE_URL/login"
+                }
+
                 val postRequest = Request.Builder()
-                    .url("$BASE_URL/login")
+                    .url(postUrl)
                     .header("User-Agent", USER_AGENT)
                     .header("Referer", "$BASE_URL/login")
                     .header("Origin", BASE_URL)
@@ -121,21 +130,16 @@ class SchoolsByRemoteDataSourceImpl(
                     return@withContext Result.failure(IOException("HTTP error $statusCode during login"))
                 }
 
-                android.util.Log.d("SchoolsByAuth", "Login response URL: $responseUrl, status: $statusCode")
-
                 if (responseUrl.contains("/captcha/") || responseBody.contains("captcha_response") || responseBody.contains("captcha_wrapper")) {
-                    android.util.Log.w("SchoolsByAuth", "Captcha required during login")
                     return@withContext Result.failure(IOException("schools.by запросил капчу (проверку на человека)"))
                 }
 
-                // 1. Direct match on final response URL
                 val directMatch = PUPIL_URL_REGEX.find(responseUrl)
                 var subdomain = directMatch?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
                 var pupilId = directMatch?.groupValues?.get(2)?.takeIf { it.isNotBlank() }
 
                 val responseDoc = Jsoup.parse(responseBody)
 
-                // 2. Search for any full URL matching https://<subdomain>.schools.by/pupil/<id> anywhere in body
                 if (subdomain == null || pupilId == null) {
                     val bodyMatch = PUPIL_URL_REGEX.find(responseBody)
                     if (bodyMatch != null) {
@@ -144,7 +148,6 @@ class SchoolsByRemoteDataSourceImpl(
                     }
                 }
 
-                // 3. Search for any <a> tag with href containing /pupil/
                 if (subdomain == null || pupilId == null) {
                     val pupilAnchor = responseDoc.select("a[href*=/pupil/]").firstOrNull()
                     val href = pupilAnchor?.attr("href").orEmpty()
@@ -157,7 +160,6 @@ class SchoolsByRemoteDataSourceImpl(
                     }
                 }
 
-                // 4. If we found pupilId but not subdomain, find subdomain from school links or base
                 if (subdomain == null) {
                     val schoolLink = responseDoc.select("a[href*=.schools.by]").map { it.attr("href") }
                         .firstOrNull { it.contains(".schools.by") && !it.contains("://schools.by") }
@@ -167,7 +169,6 @@ class SchoolsByRemoteDataSourceImpl(
                     }
                 }
 
-                // 5. If responseUrl is on a subdomain (e.g. gymn27minsk.schools.by)
                 if (subdomain == null) {
                     val host = response.request.url.host
                     if (host.endsWith(".schools.by") && host != "schools.by") {
@@ -175,33 +176,105 @@ class SchoolsByRemoteDataSourceImpl(
                     }
                 }
 
-                android.util.Log.d("SchoolsByAuth", "Extracted profile: subdomain=$subdomain, pupilId=$pupilId")
-
                 if (subdomain.isNullOrBlank() || pupilId.isNullOrBlank()) {
-                    // Check for invalid password error message in HTML
                     val errorMsg = responseDoc.select(".errorlist, .alert-danger, .error_msg").text()
                     if (errorMsg.isNotBlank()) {
                         return@withContext Result.failure(IOException("Ошибка авторизации: $errorMsg"))
                     }
-                    android.util.Log.e("SchoolsByAuth", "Failed to extract pupil. Response title: ${responseDoc.title()}, URL: $responseUrl")
                     return@withContext Result.failure(IOException("Не удалось обнаружить профиль учащегося после входа"))
                 }
 
-                val pupilName = responseDoc.select(".profile_name, .user_name, .fio, h1").firstOrNull()?.text()?.trim()
-                val schoolName = responseDoc.select(".school_name, .site_title").firstOrNull()?.text()?.trim()
+                val initialProfile = extractProfileFromDoc(responseDoc)
+                val fetchedProfile = if (initialProfile.className.isNullOrBlank() || initialProfile.schoolName.isNullOrBlank()) {
+                    fetchPupilProfileInternal(subdomain, pupilId)
+                } else {
+                    null
+                }
 
                 Result.success(
                     LoginResult(
                         subdomain = subdomain,
                         pupilId = pupilId,
-                        pupilName = pupilName,
-                        schoolName = schoolName
+                        pupilName = fetchedProfile?.pupilName ?: initialProfile.pupilName,
+                        schoolName = fetchedProfile?.schoolName ?: initialProfile.schoolName,
+                        className = fetchedProfile?.className ?: initialProfile.className
                     )
                 )
             } catch (e: Exception) {
                 Result.failure(e)
             }
         }
+
+    override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> =
+        withContext(Dispatchers.IO) {
+            try {
+                val profile = fetchPupilProfileInternal(subdomain, pupilId)
+                    ?: return@withContext Result.failure(IOException("Не удалось загрузить профиль"))
+                Result.success(profile)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    private fun fetchPupilProfileInternal(subdomain: String, pupilId: String): PupilProfile? {
+        return runCatching {
+            val url = "https://$subdomain.schools.by/pupil/$pupilId"
+            val request = Request.Builder()
+                .url(url)
+                .withBrowserHeaders(referer = "https://$subdomain.schools.by/")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val html = response.body?.string().orEmpty()
+                if (response.request.url.toString().contains("/captcha/")) return null
+                extractProfileFromDoc(Jsoup.parse(html))
+            }
+        }.getOrNull()
+    }
+
+    private fun extractProfileFromDoc(doc: Document): PupilProfile {
+        val pupilName = doc.select(
+            ".profile_name, .user_name, .fio, .title_box h1, .pupil_info h1, h1"
+        ).firstOrNull()?.text()?.trim()?.takeIf { it.isNotBlank() && !it.contains("Вход", ignoreCase = true) }
+
+        val schoolName = doc.select(
+            ".school_name, .site_title, .header_school_name, .school_title, .b-school-title"
+        ).firstOrNull()?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst("meta[property=og:site_name]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }
+
+        // Try dedicated class links/badges first, then contextual text
+        val classLinkText = doc.select("a[href*='/class/'], .class_name, .pupil_class, .class_title, .b-class-name")
+            .firstOrNull()?.text()?.trim()
+        val classFromLink = classLinkText?.let { extractClassToken(it) } ?: classLinkText?.takeIf { it.isNotBlank() && it.length <= 12 }
+
+        val classFromContext = if (classFromLink.isNullOrBlank()) {
+            val candidateText = doc.select(".profile_info, .pupil_info, .info_block, .pp_info, .title_box, .breadcrumbs, main, body")
+                .firstOrNull()?.text().orEmpty()
+            val labeledMatch = Regex("(?:Класс|Клас|учащ(?:ийся|аяся))[:\\s—-]*((?:1[01]|[1-9])\\s*[«\"']?[А-ЯA-ZЁІЎа-яa-zёіў][»\"']?)", RegexOption.IGNORE_CASE)
+                .find(candidateText)
+            labeledMatch?.groupValues?.get(1)?.trim()
+                ?: extractClassToken(doc.select(".title_box, .breadcrumbs, .pupil_info").text())
+        } else null
+
+        val normalizedClass = (classFromLink ?: classFromContext)?.let { normalizeClassName(it) }
+
+        return PupilProfile(
+            pupilName = pupilName,
+            schoolName = schoolName,
+            className = normalizedClass
+        )
+    }
+
+    private fun extractClassToken(text: String): String? {
+        val match = CLASS_REGEX.find(text) ?: return null
+        val num = match.groupValues[1]
+        val letter = match.groupValues[2].uppercase()
+        return "$num «$letter»"
+    }
+
+    private fun normalizeClassName(raw: String): String {
+        return extractClassToken(raw) ?: raw.trim()
+    }
 
     override suspend fun getDiaryContainer(
         subdomain: String,
@@ -218,23 +291,17 @@ class SchoolsByRemoteDataSourceImpl(
 
             client.newCall(request).execute().use { response ->
                 val finalUrl = response.request.url.toString()
-                android.util.Log.d("SchoolsByDiary", "getDiaryContainer response URL: $finalUrl, code: ${response.code}")
-
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(IOException("HTTP error ${response.code} fetching diary container"))
                 }
                 val html = response.body?.string().orEmpty()
                 if (finalUrl.contains("/captcha/")) {
-                    android.util.Log.w("SchoolsByDiary", "Captcha detected on schools.by")
                     return@withContext Result.failure(IOException("schools.by запросил капчу (проверку на человека)"))
                 }
                 val container = DiaryContainerParser.parse(html, finalUrl)
-                val currentTab = container.quarters.find { it.isCurrent }
-                android.util.Log.d("SchoolsByDiary", "Parsed quarters: ${container.quarters.size}, current: ${currentTab?.label} (id=${currentTab?.id})")
                 Result.success(container)
             }
         } catch (e: Exception) {
-            android.util.Log.e("SchoolsByDiary", "Error in getDiaryContainer: ${e.message}")
             Result.failure(e)
         }
     }
@@ -258,22 +325,17 @@ class SchoolsByRemoteDataSourceImpl(
 
             client.newCall(request).execute().use { response ->
                 val finalUrl = response.request.url.toString()
-                android.util.Log.d("SchoolsByDiary", "getDiaryWeek response URL: $finalUrl, code: ${response.code}")
-
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(IOException("HTTP error ${response.code} fetching diary week"))
                 }
                 val html = response.body?.string().orEmpty()
                 if (finalUrl.contains("/captcha/")) {
-                    android.util.Log.w("SchoolsByDiary", "Captcha detected on diary week")
                     return@withContext Result.failure(IOException("schools.by запросил капчу"))
                 }
                 val week = DiaryWeekParser.parse(html)
-                android.util.Log.d("SchoolsByDiary", "Parsed days: ${week.days.size}")
                 Result.success(week)
             }
         } catch (e: Exception) {
-            android.util.Log.e("SchoolsByDiary", "Error in getDiaryWeek: ${e.message}")
             Result.failure(e)
         }
     }
@@ -295,7 +357,6 @@ class SchoolsByRemoteDataSourceImpl(
                     val doc = Jsoup.parse(html)
                     val items = mutableListOf<NewsItem>()
 
-                    // .sch_news_item is the official schools.by news element class
                     doc.select(".sch_news_item, .news_item, article.news, div.news_block, .b-news-item").forEachIndexed { index, el ->
                         val titleEl = el.selectFirst(".title a, h2 a, h3 a, .news_title") ?: el.selectFirst("a[href*='/news/']")
                         val title = titleEl?.text()?.trim() ?: el.selectFirst("h2, h3")?.text()?.trim() ?: "Новость"
@@ -327,7 +388,6 @@ class SchoolsByRemoteDataSourceImpl(
 
                 client.newCall(request).execute().use { response ->
                     if (response.code == 404) {
-                        // Unpaid accounts or schools without active message forum return 404
                         return@withContext Result.success(emptyList())
                     }
                     if (!response.isSuccessful) {
@@ -377,14 +437,11 @@ class SchoolsByRemoteDataSourceImpl(
                 .build()
 
             client.newCall(request).execute().use { response ->
-                val finalUrl = response.request.url.toString()
-                android.util.Log.d("SchoolsByDiary", "getDiaryLastPage response URL: $finalUrl, code: ${response.code}")
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(IOException("HTTP ${response.code} fetching last page"))
                 }
                 val html = response.body?.string().orEmpty()
                 val marks = by.schoolbypro.data.parser.TermMarksParser.parse(html)
-                android.util.Log.d("SchoolsByDiary", "Parsed term marks: ${marks.size}")
                 Result.success(marks)
             }
         } catch (e: Exception) {
@@ -392,7 +449,6 @@ class SchoolsByRemoteDataSourceImpl(
         }
     }
 }
-
 
 private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar): OkHttpClient {
     val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
@@ -416,4 +472,3 @@ private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar): OkHttpCli
         .followSslRedirects(true)
         .build()
 }
-

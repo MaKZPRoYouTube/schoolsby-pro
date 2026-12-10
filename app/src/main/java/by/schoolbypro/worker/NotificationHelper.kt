@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import by.schoolbypro.R
 import by.schoolbypro.domain.model.NewMarkEvent
 
 object NotificationHelper {
@@ -44,16 +43,16 @@ object NotificationHelper {
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val title = if (newMarks.size == 1) {
-            "Новая отметка: ${newMarks.first().subject} — ${newMarks.first().grade}!"
+            "Новая отметка: ${newMarks.first().subject} — ${newMarks.first().markDisplay}!"
         } else {
             "Выставлено новых отметок: ${newMarks.size}"
         }
 
         val text = if (newMarks.size == 1) {
             val mark = newMarks.first()
-            "${mark.dayLabel ?: "Сегодня"}: ${mark.grade} по предмету ${mark.subject}"
+            "${mark.dayLabel ?: "Сегодня"}: ${mark.markDisplay} по предмету ${mark.subject}"
         } else {
-            newMarks.joinToString(", ") { "${it.subject}: ${it.grade}" }
+            newMarks.joinToString(", ") { "${it.subject}: ${it.markDisplay}" }
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -74,7 +73,8 @@ object NotificationHelper {
             NewMarkEvent(
                 subject = "Математика",
                 grade = 10,
-                dayLabel = "Сегодня"
+                dayLabel = "Сегодня",
+                markDisplay = "10"
             )
         )
         showNewMarksNotification(context, testMarks)

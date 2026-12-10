@@ -101,7 +101,7 @@ fun CaptchaDialog(
                 ) {
                     AndroidView(
                         factory = { context ->
-                            WebView(context).apply {
+                            WebView(context.findActivity() ?: context).apply {
                                 val cookieManager = CookieManager.getInstance()
                                 cookieManager.setAcceptCookie(true)
 

@@ -8,7 +8,6 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -26,6 +25,9 @@ interface DiaryDao {
     @Query("SELECT * FROM days WHERE quarterId = :quarterId AND weekId = CASE WHEN :weekId IS NOT NULL AND :weekId != '' THEN :weekId ELSE (SELECT weekId FROM days WHERE quarterId = :quarterId ORDER BY id DESC LIMIT 1) END ORDER BY orderIndex ASC")
     fun getDaysForQuarter(quarterId: String, weekId: String? = null): Flow<List<DayEntryEntity>>
 
+    @Query("SELECT * FROM days WHERE quarterId = :quarterId ORDER BY weekId ASC, orderIndex ASC")
+    fun getAllDaysForQuarter(quarterId: String): Flow<List<DayEntryEntity>>
+
     @Query("SELECT DISTINCT weekId FROM days WHERE quarterId = :quarterId AND weekId != ''")
     suspend fun getLoadedWeekIds(quarterId: String): List<String>
 
@@ -35,10 +37,10 @@ interface DiaryDao {
     @Query("SELECT * FROM lessons WHERE dayId = :dayId ORDER BY number ASC")
     fun getLessonsForDay(dayId: String): Flow<List<LessonEntity>>
 
-    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId")
+    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId ORDER BY dayId ASC, number ASC")
     fun getAllLessonsForQuarter(quarterId: String): Flow<List<LessonEntity>>
 
-    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND grade IS NOT NULL")
+    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND (grade IS NOT NULL OR (mark IS NOT NULL AND mark != ''))")
     suspend fun getAllGradedLessons(quarterId: String): List<LessonEntity>
 
     @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND looksLikeUpcomingTest = 1")
@@ -111,7 +113,7 @@ interface TermMarkDao {
         NewsEntity::class,
         TermMarkEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
