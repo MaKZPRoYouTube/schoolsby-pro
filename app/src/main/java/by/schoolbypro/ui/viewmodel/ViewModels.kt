@@ -409,6 +409,8 @@ class DiaryViewModel(
     val uiState: StateFlow<DiaryUiState> = _uiState.asStateFlow()
 
     private var quarterDataJob: Job? = null
+    private var syncJob: Job? = null
+    private var activeSyncTarget: Pair<String?, LocalDate?>? = null
     private var userSelectedQuarterExplicitly = false
 
     init {
@@ -465,7 +467,14 @@ class DiaryViewModel(
         _uiState.value = _uiState.value.copy(
             selectedQuarterId = quarterId,
             currentWeekDate = null,
-            currentWeekKey = null
+            currentWeekKey = null,
+            syncError = null,
+            prevWeekDate = null,
+            nextWeekDate = null,
+            missedLessons = null,
+            missedUnexcused = null,
+            isSigned = false,
+            hasWeekMetadata = false
         )
         observeQuarterData(quarterId, null)
         sync(quarterId = quarterId, weekDate = null, force = false)
@@ -494,10 +503,17 @@ class DiaryViewModel(
         _uiState.value = _uiState.value.copy(completedHomeworkKeys = updated)
     }
 
-    fun sync(quarterId: String? = null, weekDate: LocalDate? = null, force: Boolean = false) {
-        if (_uiState.value.isSyncing) return
-        viewModelScope.launch {
-            val targetQuarterId = quarterId ?: _uiState.value.selectedQuarterId
+    fun sync(
+        quarterId: String? = null,
+        weekDate: LocalDate? = _uiState.value.currentWeekDate,
+        force: Boolean = false
+    ) {
+        val targetQuarterId = quarterId ?: _uiState.value.selectedQuarterId
+        val target = targetQuarterId to weekDate
+        if (_uiState.value.isSyncing && !force && activeSyncTarget == target) return
+        syncJob?.cancel()
+        activeSyncTarget = target
+        syncJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isSyncing = true,
                 syncError = null,
@@ -505,8 +521,9 @@ class DiaryViewModel(
                 selectedQuarterId = targetQuarterId
             )
             val result = repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
+            if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
-                val err = result.exceptionOrNull()?.message.orEmpty()
+                val err = result.exceptionOrNull()?.message.orEmpty().ifBlank { "Ошибка загрузки" }
                 val isCaptcha = err.contains("капч", ignoreCase = true)
                 val sub = repository.getSubdomain() ?: "schools"
                 _uiState.value = _uiState.value.copy(
@@ -522,6 +539,7 @@ class DiaryViewModel(
                     showCaptchaDialog = false
                 )
             }
+            activeSyncTarget = null
         }
     }
 
