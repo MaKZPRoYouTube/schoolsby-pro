@@ -1,6 +1,7 @@
 package by.schoolbypro.worker
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -53,16 +54,27 @@ class DiarySyncWorker(
     companion object {
         private const val WORK_NAME = "schools_by_periodic_diary_sync"
 
-        fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 15) {
+        fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 30) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
+                .setRequiresStorageNotLow(true)
                 .build()
 
+            val syncInterval = intervalMinutes.coerceAtLeast(15)
+            val flexInterval = (syncInterval / 2).coerceAtLeast(5)
             val syncRequest = PeriodicWorkRequestBuilder<DiarySyncWorker>(
-                intervalMinutes.coerceAtLeast(15),
+                syncInterval,
+                TimeUnit.MINUTES,
+                flexInterval,
                 TimeUnit.MINUTES
-            ).setConstraints(constraints)
+            )
+                .setConstraints(constraints)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    15,
+                    TimeUnit.MINUTES
+                )
                 .build()
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
