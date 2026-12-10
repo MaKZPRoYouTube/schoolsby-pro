@@ -38,10 +38,36 @@ object GradeForecastCalculator {
         val marksCountNeeded: Int,
     )
 
+    fun expandSingleMark(grade: Int): List<Int> {
+        if (grade <= 10) return listOf(grade)
+        val s = grade.toString()
+        val result = mutableListOf<Int>()
+        var i = 0
+        while (i < s.length) {
+            if (i + 1 < s.length && s[i] == '1' && s[i + 1] == '0') {
+                result.add(10)
+                i += 2
+            } else {
+                val digit = s[i].digitToIntOrNull()
+                if (digit != null && digit in 1..9) {
+                    result.add(digit)
+                }
+                i += 1
+            }
+        }
+        return if (result.isNotEmpty()) result else listOf(grade)
+    }
+
+    fun expandMarks(grades: List<Int>): List<Int> {
+        if (grades.all { it <= 10 }) return grades
+        return grades.flatMap { expandSingleMark(it) }
+    }
+
     fun predict(periodGrades: List<Int>): Forecast? {
         if (periodGrades.isEmpty()) return null
-        val average = periodGrades.average()
-        val count = periodGrades.size
+        val expandedGrades = expandMarks(periodGrades)
+        val average = expandedGrades.average()
+        val count = expandedGrades.size
         return Forecast(
             average = average,
             roundedMark = average.roundToInt().coerceIn(1, 10),
@@ -77,9 +103,10 @@ object GradeForecastCalculator {
         targetMark: Int,
         gradeToGet: Int = 10,
     ): RequiredMarksAdvice? {
+        val expandedGrades = expandMarks(periodGrades)
         val targetThreshold = targetMark - 0.5
-        val n = periodGrades.size
-        val sum = periodGrades.sum()
+        val n = expandedGrades.size
+        val sum = expandedGrades.sum()
 
         // If target is already achieved:
         if (n > 0 && (sum.toDouble() / n) >= targetThreshold) {

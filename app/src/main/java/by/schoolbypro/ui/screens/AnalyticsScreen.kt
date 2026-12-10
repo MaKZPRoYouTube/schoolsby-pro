@@ -142,6 +142,26 @@ fun AnalyticsScreen(
                     }
                 }
 
+                val hasUnexpandedMarks = remember(state.summaries) {
+                    state.summaries.any { summary -> summary.grades.any { it > 10 } }
+                }
+                val displayOverallAverage = remember(state.summaries, state.overallAverage, hasUnexpandedMarks) {
+                    if (!hasUnexpandedMarks) {
+                        state.overallAverage
+                    } else {
+                        val subjectAverages = state.summaries.mapNotNull { summary ->
+                            val expanded = GradeForecastCalculator.expandMarks(summary.grades)
+                            if (expanded.isNotEmpty()) expanded.average() else null
+                        }
+                        if (subjectAverages.isNotEmpty()) subjectAverages.average() else state.overallAverage
+                    }
+                }
+                val visibleAtRiskSubjects = remember(state.atRiskSubjects) {
+                    state.atRiskSubjects.filter { item ->
+                        GradeForecastCalculator.expandMarks(item.grades).size < GradeForecastCalculator.MIN_MARKS_FOR_ATTESTATION
+                    }
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -151,7 +171,7 @@ fun AnalyticsScreen(
                     // Overall Average Hero Card
                     item {
                         OverallAverageCard(
-                            overallAverage = state.overallAverage,
+                            overallAverage = displayOverallAverage,
                             subjectsCount = state.summaries.size,
                             isSyncingWeeks = state.isSyncingWeeks,
                             onSyncWeeksClick = { viewModel.syncAllWeeks() }
@@ -159,9 +179,9 @@ fun AnalyticsScreen(
                     }
 
                     // Attestation Radar Alert
-                    if (state.atRiskSubjects.isNotEmpty()) {
+                    if (visibleAtRiskSubjects.isNotEmpty()) {
                         item {
-                            AttestationRadarAlertCard(atRiskSubjects = state.atRiskSubjects)
+                            AttestationRadarAlertCard(atRiskSubjects = visibleAtRiskSubjects)
                         }
                     }
 
@@ -327,12 +347,16 @@ fun AttestationRadarAlertCard(atRiskSubjects: List<SubjectSummary>) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             atRiskSubjects.forEach { item ->
-                Text(
-                    text = "• ${item.subject}: получено ${item.grades.size}/3 (нужно ещё ${item.marksNeededForAttestation})",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.error
-                )
+                val marksCount = GradeForecastCalculator.expandMarks(item.grades).size
+                val marksNeeded = maxOf(0, GradeForecastCalculator.MIN_MARKS_FOR_ATTESTATION - marksCount)
+                if (marksNeeded > 0) {
+                    Text(
+                        text = "• ${item.subject}: получено $marksCount/3 (нужно ещё $marksNeeded)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
@@ -343,6 +367,19 @@ fun SubjectAnalyticsCard(
     summary: SubjectSummary,
     onSimulateClick: () -> Unit
 ) {
+    val expandedGrades = remember(summary.grades) {
+        GradeForecastCalculator.expandMarks(summary.grades)
+    }
+    val expandedForecast = remember(expandedGrades, summary.grades) {
+        if (expandedGrades.size != summary.grades.size) {
+            GradeForecastCalculator.predict(expandedGrades)
+        } else null
+    }
+    val displayAverage = expandedForecast?.average ?: summary.averageGrade
+    val displayPredicted = expandedForecast?.roundedMark ?: summary.predictedGrade
+    val displayIsAttested = expandedForecast?.isAttested ?: summary.isAttested
+    val displayMarksNeeded = expandedForecast?.marksNeededForAttestation ?: summary.marksNeededForAttestation
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -364,9 +401,9 @@ fun SubjectAnalyticsCard(
                 )
 
                 // Predicted Mark badge
-                if (summary.predictedGrade > 0) {
-                    val color = if (summary.isAttested) getGradeColor(summary.predictedGrade) else MaterialTheme.colorScheme.error
-                    val badgeText = if (summary.isAttested) "Прогноз: ${summary.predictedGrade}" else "Прогноз: ${summary.predictedGrade} (н/а)"
+                if (displayPredicted > 0) {
+                    val color = if (displayIsAttested) getGradeColor(displayPredicted) else MaterialTheme.colorScheme.error
+                    val badgeText = if (displayIsAttested) "Прогноз: $displayPredicted" else "Прогноз: $displayPredicted (н/а)"
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -391,13 +428,13 @@ fun SubjectAnalyticsCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Ср. балл: " + String.format(Locale.US, "%.2f", summary.averageGrade),
+                    text = "Ср. балл: " + String.format(Locale.US, "%.2f", displayAverage),
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                if (summary.isAttested) {
+                if (displayIsAttested) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Default.CheckCircle,
@@ -413,9 +450,9 @@ fun SubjectAnalyticsCard(
                             fontWeight = FontWeight.Medium
                         )
                     }
-                } else if (summary.grades.isNotEmpty()) {
+                } else if (expandedGrades.isNotEmpty()) {
                     Text(
-                        text = "Осталось ${summary.marksNeededForAttestation} отм.",
+                        text = "Осталось $displayMarksNeeded отм.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
@@ -424,13 +461,13 @@ fun SubjectAnalyticsCard(
             }
 
             // List of grades chips
-            if (summary.grades.isNotEmpty()) {
+            if (expandedGrades.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(summary.grades) { grade ->
+                    items(expandedGrades) { grade ->
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
@@ -450,13 +487,13 @@ fun SubjectAnalyticsCard(
             }
 
             // Target mark advisor
-            if (summary.grades.isNotEmpty() && summary.predictedGrade in 1..9) {
-                val nextTarget = summary.predictedGrade + 1
-                val advice10 = remember(summary.grades, nextTarget) {
-                    GradeForecastCalculator.calculateRequiredMarks(summary.grades, nextTarget, 10)
+            if (expandedGrades.isNotEmpty() && displayPredicted in 1..9) {
+                val nextTarget = displayPredicted + 1
+                val advice10 = remember(expandedGrades, nextTarget) {
+                    GradeForecastCalculator.calculateRequiredMarks(expandedGrades, nextTarget, 10)
                 }
-                val advice9 = remember(summary.grades, nextTarget) {
-                    if (nextTarget <= 9) GradeForecastCalculator.calculateRequiredMarks(summary.grades, nextTarget, 9) else null
+                val advice9 = remember(expandedGrades, nextTarget) {
+                    if (nextTarget <= 9) GradeForecastCalculator.calculateRequiredMarks(expandedGrades, nextTarget, 9) else null
                 }
                 val adviceText = when {
                     advice10 != null && advice10.marksCountNeeded > 0 && advice9 != null && advice9.marksCountNeeded > 0 -> {
@@ -513,6 +550,27 @@ fun SimulationBottomSheetContent(
     onReset: () -> Unit,
     onClose: () -> Unit
 ) {
+    val expandedOriginalGrades = remember(subject.grades) {
+        GradeForecastCalculator.expandMarks(subject.grades)
+    }
+    val expandedSimulatedGrades = remember(simulatedGrades) {
+        GradeForecastCalculator.expandMarks(simulatedGrades)
+    }
+    val originalForecast = remember(expandedOriginalGrades, subject.grades) {
+        if (expandedOriginalGrades.size != subject.grades.size) {
+            GradeForecastCalculator.predict(expandedOriginalGrades)
+        } else null
+    }
+    val simulatedForecast = remember(expandedSimulatedGrades, simulatedGrades) {
+        if (expandedSimulatedGrades.size != simulatedGrades.size) {
+            GradeForecastCalculator.predict(expandedSimulatedGrades)
+        } else null
+    }
+    val displayOriginalAverage = originalForecast?.average ?: subject.averageGrade
+    val displayOriginalPredicted = originalForecast?.roundedMark ?: subject.predictedGrade
+    val displaySimulatedAverage = simulatedForecast?.average ?: simulatedAverage
+    val displaySimulatedPredicted = simulatedForecast?.roundedMark ?: simulatedPredictedMark
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -535,11 +593,11 @@ fun SimulationBottomSheetContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Было", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 Text(
-                    String.format(Locale.US, "%.2f", subject.averageGrade),
+                    String.format(Locale.US, "%.2f", displayOriginalAverage),
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp
                 )
-                Text("Итог: ${subject.predictedGrade}", fontSize = 14.sp)
+                Text("Итог: $displayOriginalPredicted", fontSize = 14.sp)
             }
 
             Box(
@@ -552,16 +610,16 @@ fun SimulationBottomSheetContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Станет", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    String.format(Locale.US, "%.2f", simulatedAverage),
+                    String.format(Locale.US, "%.2f", displaySimulatedAverage),
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "Итог: $simulatedPredictedMark",
+                    "Итог: $displaySimulatedPredicted",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = getGradeColor(simulatedPredictedMark)
+                    color = getGradeColor(displaySimulatedPredicted)
                 )
             }
         }
@@ -569,10 +627,10 @@ fun SimulationBottomSheetContent(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Smart Goal Advisor in Simulator
-        val nextTarget = (subject.predictedGrade + 1).coerceAtMost(10)
-        if (subject.grades.isNotEmpty() && nextTarget > subject.predictedGrade) {
-            val advice10 = GradeForecastCalculator.calculateRequiredMarks(subject.grades, nextTarget, 10)
-            val advice9 = if (nextTarget <= 9) GradeForecastCalculator.calculateRequiredMarks(subject.grades, nextTarget, 9) else null
+        val nextTarget = (displayOriginalPredicted + 1).coerceAtMost(10)
+        if (expandedOriginalGrades.isNotEmpty() && nextTarget > displayOriginalPredicted) {
+            val advice10 = GradeForecastCalculator.calculateRequiredMarks(expandedOriginalGrades, nextTarget, 10)
+            val advice9 = if (nextTarget <= 9) GradeForecastCalculator.calculateRequiredMarks(expandedOriginalGrades, nextTarget, 9) else null
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -604,7 +662,7 @@ fun SimulationBottomSheetContent(
 
         // Simulated grades chips
         Text(
-            text = "Отметки с учетом моделирования (${simulatedGrades.size} шт.):",
+            text = "Отметки с учетом моделирования (${expandedSimulatedGrades.size} шт.):",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
         )
@@ -615,9 +673,8 @@ fun SimulationBottomSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(simulatedGrades.size) { index ->
-                val grade = simulatedGrades[index]
-                val isAdded = index >= subject.grades.size
+            items(expandedSimulatedGrades.size) { index ->
+                val grade = expandedSimulatedGrades[index]
                 Box(
                     modifier = Modifier
                         .size(32.dp)
