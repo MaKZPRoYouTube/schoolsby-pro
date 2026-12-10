@@ -125,13 +125,22 @@ object DiaryWeekParser {
         val hasAttachment = htEl?.selectFirst(".attachments_dropdown, .icon-tags, a[href*='/attachments/'], a[href*='/file/']") != null
             || links.any { it.contains("attachment", ignoreCase = true) || it.contains("/file/", ignoreCase = true) }
 
-        // Extract mark: can be a number (1..10) or absence symbol ("н" / "Н") or special text
+        // Extract mark: can be a number (1..10), double mark (e.g. "10/8"), absence symbol ("н" / "Н") or special text
         val markBox = row.selectFirst("td.mark .mark_box")
-        val rawMark = markBox?.selectFirst("strong")?.text()?.trim()
-            ?: markBox?.ownText()?.trim()
-            ?: row.selectFirst("td.mark")?.ownText()?.trim()
+        val rawMark = if (markBox != null) {
+            val strongs = markBox.select("strong").map { it.text().trim() }.filter { it.isNotEmpty() }
+            if (strongs.size > 1) {
+                strongs.joinToString("/")
+            } else {
+                markBox.selectFirst("strong")?.text()?.trim()
+                    ?: markBox.ownText().trim()
+            }
+        } else {
+            row.selectFirst("td.mark")?.ownText()?.trim()
+        }
         val mark = rawMark?.takeIf { it.isNotEmpty() }
         val grade = mark?.toIntOrNull()
+            ?: mark?.split("/")?.firstOrNull()?.trim()?.toIntOrNull()
         val looksLikeUpcomingTest = homework != null && TEST_KEYWORDS.containsMatchIn(homework)
 
         return Lesson(

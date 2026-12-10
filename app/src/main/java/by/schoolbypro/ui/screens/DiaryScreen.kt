@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -374,19 +375,20 @@ fun LessonRow(lesson: Lesson) {
 
             if (!lesson.homework.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.Top) {
                     Icon(
                         Icons.Default.Book,
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(13.dp),
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = lesson.homework ?: "",
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        maxLines = 2
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     )
                 }
             }
@@ -472,21 +474,24 @@ fun LessonRow(lesson: Lesson) {
         }
 
         // Grade Badge or Absence ("Н") Badge
-        if (lesson.grade != null) {
+        val markDisplay = lesson.mark ?: lesson.grade?.toString()
+        if (lesson.grade != null && markDisplay != null) {
             Spacer(modifier = Modifier.width(8.dp))
             val gradeColor = getGradeColor(lesson.grade)
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .height(36.dp)
+                    .widthIn(min = 36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(gradeColor),
+                    .background(gradeColor)
+                    .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "${lesson.grade}",
+                    text = markDisplay,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    fontSize = if (markDisplay.length > 2) 13.sp else 16.sp
                 )
             }
         } else if (lesson.isAbsent || lesson.mark?.equals("н", ignoreCase = true) == true) {
