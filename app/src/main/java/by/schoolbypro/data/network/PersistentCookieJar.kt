@@ -4,6 +4,7 @@ import by.schoolbypro.data.security.SessionStorage
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -20,6 +21,11 @@ class PersistentCookieJar(
         restoreFromStorage()
     }
 
+    private fun isAllowedHost(host: String): Boolean {
+        val lower = host.lowercase()
+        return lower == "schools.by" || lower.endsWith(".schools.by")
+    }
+
     fun restoreFromStorage() {
         try {
             sessionStorage.getSessionCookie()?.takeIf { it.isNotBlank() }?.let { sessionVal ->
@@ -28,6 +34,7 @@ class PersistentCookieJar(
                     .name("sessionid")
                     .value(sessionVal)
                     .path("/")
+                    .secure()
                     .build()
                 saveCookie("schools.by", cookie)
             }
@@ -38,16 +45,19 @@ class PersistentCookieJar(
                     .name("csrftoken")
                     .value(csrfVal)
                     .path("/")
+                    .secure()
                     .build()
                 saveCookie("schools.by", cookie)
             }
-        } catch (ignored: Exception) {}
+        } catch (_: Exception) {}
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (!url.isHttps || !isAllowedHost(url.host)) return
         val currentTime = System.currentTimeMillis()
         for (cookie in cookies) {
             val domain = cookie.domain.removePrefix(".")
+            if (!isAllowedHost(domain)) continue
             saveCookie(domain, cookie)
 
             // Sync with encrypted session storage only if cookie is valid and not expired
@@ -75,6 +85,7 @@ class PersistentCookieJar(
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val host = url.host
+        if (!url.isHttps || !isAllowedHost(host)) return emptyList()
         val matchedCookies = mutableListOf<Cookie>()
         val currentTime = System.currentTimeMillis()
 
@@ -90,7 +101,7 @@ class PersistentCookieJar(
             for (cookie in safeList) {
                 if (cookie.matches(url)) {
                     matchedCookies.add(cookie)
-                } else if (host.endsWith("schools.by") && cookie.domain.endsWith("schools.by")) {
+                } else if (isAllowedHost(host) && isAllowedHost(cookie.domain)) {
                     // Cross-subdomain sharing: cookie for .schools.by or schools.by applies to any *.schools.by
                     try {
                         matchedCookies.add(
@@ -99,9 +110,10 @@ class PersistentCookieJar(
                                 .value(cookie.value)
                                 .domain(host)
                                 .path("/")
+                                .secure()
                                 .build()
                         )
-                    } catch (ignored: Exception) {}
+                    } catch (_: Exception) {}
                 }
             }
         }
@@ -109,21 +121,26 @@ class PersistentCookieJar(
     }
 
     fun updateCookiesFromWeb(url: String) {
+        val parsed = url.toHttpUrlOrNull() ?: return
+        if (!parsed.isHttps || !isAllowedHost(parsed.host)) return
+
         val cookieManager = android.webkit.CookieManager.getInstance()
-        val cookieStr = cookieManager.getCookie(url).orEmpty()
+        val cookieStr = cookieManager.getCookie(parsed.toString()).orEmpty()
         var newSessionId: String? = null
         var newCsrf: String? = null
 
         for (part in cookieStr.split(";")) {
-            val pair = part.trim().split("=")
-            if (pair.size >= 2) {
+            val pair = part.trim().split("=", limit = 2)
+            if (pair.size == 2) {
                 val key = pair[0].trim()
                 val value = pair[1].trim()
+                if (key != "sessionid" && key != "csrftoken") continue
                 val cookie = Cookie.Builder()
                     .domain("schools.by")
                     .name(key)
                     .value(value)
                     .path("/")
+                    .secure()
                     .build()
                 saveCookie("schools.by", cookie)
 

@@ -58,8 +58,23 @@ interface SessionStorage {
 
 class EncryptedSessionStorage(context: Context) : SessionStorage {
 
+    private var encryptedAvailable = true
+
+    @Volatile
+    private var inMemorySessionCookie: String? = null
+
+    @Volatile
+    private var inMemoryCsrfToken: String? = null
+
     private val prefs: SharedPreferences by lazy {
-        try {
+        createEncryptedPrefs(context) ?: run {
+            encryptedAvailable = false
+            context.getSharedPreferences(PREFS_FILE_NAME + "_ui", Context.MODE_PRIVATE)
+        }
+    }
+
+    private fun createEncryptedPrefs(context: Context): SharedPreferences? {
+        return try {
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
@@ -71,8 +86,21 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
-        } catch (e: Exception) {
-            context.getSharedPreferences(PREFS_FILE_NAME + "_fallback", Context.MODE_PRIVATE)
+        } catch (_: Exception) {
+            // Attempt one clean re-creation if an older Keystore entry became invalid
+            runCatching {
+                context.deleteSharedPreferences(PREFS_FILE_NAME)
+                val masterKey = MasterKey.Builder(context)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+                EncryptedSharedPreferences.create(
+                    context,
+                    PREFS_FILE_NAME,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                )
+            }.getOrNull()
         }
     }
 
@@ -84,13 +112,18 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         sessionCookie: String?,
         csrfToken: String?
     ) {
+        if (!sessionCookie.isNullOrBlank()) inMemorySessionCookie = sessionCookie
+        if (!csrfToken.isNullOrBlank()) inMemoryCsrfToken = csrfToken
+
         val editor = prefs.edit()
         if (subdomain.isNotBlank()) editor.putString(KEY_SUBDOMAIN, subdomain)
         if (pupilId.isNotBlank()) editor.putString(KEY_PUPIL_ID, pupilId)
         if (!pupilName.isNullOrBlank()) editor.putString(KEY_PUPIL_NAME, pupilName)
         if (!schoolName.isNullOrBlank()) editor.putString(KEY_SCHOOL_NAME, schoolName)
-        if (!sessionCookie.isNullOrBlank()) editor.putString(KEY_SESSION_COOKIE, sessionCookie)
-        if (!csrfToken.isNullOrBlank()) editor.putString(KEY_CSRF_TOKEN, csrfToken)
+        if (encryptedAvailable) {
+            if (!sessionCookie.isNullOrBlank()) editor.putString(KEY_SESSION_COOKIE, sessionCookie)
+            if (!csrfToken.isNullOrBlank()) editor.putString(KEY_CSRF_TOKEN, csrfToken)
+        }
         editor.putBoolean(KEY_IS_LOGGED_IN, true)
         editor.apply()
     }
@@ -108,11 +141,18 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     override fun getPupilName(): String? = prefs.getString(KEY_PUPIL_NAME, null)
     override fun getSchoolName(): String? = prefs.getString(KEY_SCHOOL_NAME, null)
     override fun getClassName(): String? = prefs.getString(KEY_CLASS_NAME, null)
-    override fun getSessionCookie(): String? = prefs.getString(KEY_SESSION_COOKIE, null)
-    override fun getCsrfToken(): String? = prefs.getString(KEY_CSRF_TOKEN, null)
+
+    override fun getSessionCookie(): String? =
+        inMemorySessionCookie ?: if (encryptedAvailable) prefs.getString(KEY_SESSION_COOKIE, null) else null
+
+    override fun getCsrfToken(): String? =
+        inMemoryCsrfToken ?: if (encryptedAvailable) prefs.getString(KEY_CSRF_TOKEN, null) else null
+
     override fun isLoggedIn(): Boolean = prefs.getBoolean(KEY_IS_LOGGED_IN, false) && !getPupilId().isNullOrBlank()
 
     override fun clearSession() {
+        inMemorySessionCookie = null
+        inMemoryCsrfToken = null
         prefs.edit()
             .remove(KEY_SUBDOMAIN)
             .remove(KEY_PUPIL_ID)

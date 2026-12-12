@@ -156,18 +156,22 @@ object DiaryWeekParser {
         val hasAttachment = htEl?.selectFirst(".attachments_dropdown, .icon-tags, a[href*='/attachments/'], a[href*='/file/']") != null
             || links.any { it.contains("attachment", ignoreCase = true) || it.contains("/file/", ignoreCase = true) }
 
-        val markBox = row.selectFirst("td.mark .mark_box")
-        val rawMark = if (markBox != null) {
-            val strongs = markBox.select("strong")
-                .map { it.text().trim() }
-                .filter { it.isNotEmpty() }
-            when {
-                strongs.size > 1 -> strongs.joinToString("/")
-                strongs.size == 1 -> normalizeRawMark(strongs.first())
-                else -> normalizeRawMark(markBox.ownText().trim())
+        val markBoxes = row.select("td.mark .mark_box")
+        val rawMark = if (markBoxes.isNotEmpty()) {
+            val tokens = markBoxes.flatMap { box ->
+                val strongs = box.select("strong")
+                    .map { it.text().trim() }
+                    .filter { it.isNotEmpty() }
+                if (strongs.isNotEmpty()) {
+                    strongs.map { normalizeRawMark(it) }.filter { it.isNotEmpty() }
+                } else {
+                    val textVal = normalizeRawMark(box.text().trim())
+                    if (textVal.isNotEmpty()) listOf(textVal) else emptyList()
+                }
             }
+            tokens.joinToString("/")
         } else {
-            normalizeRawMark(row.selectFirst("td.mark")?.ownText()?.trim().orEmpty())
+            normalizeRawMark(row.selectFirst("td.mark")?.text()?.trim().orEmpty())
         }
 
         val mark = rawMark.takeIf { it.isNotEmpty() }
@@ -191,14 +195,10 @@ object DiaryWeekParser {
     private fun normalizeRawMark(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
-        // Normalize "9 / 7" or "9\n7" or "9\7" into "9/7"
-        val multiNumeric = Regex("^(\\d{1,2})\\s*[/\\\\\\s]+\\s*(\\d{1,2})$").find(trimmed)
-        if (multiNumeric != null) {
-            val first = multiNumeric.groupValues[1].toIntOrNull()
-            val second = multiNumeric.groupValues[2].toIntOrNull()
-            if (first != null && second != null && first in 1..10 && second in 1..10) {
-                return "$first/$second"
-            }
+        // Normalize "9 / 7", "9, 7", "9\n7" or 2+ separated marks into "9/7[/...]"
+        val tokens = trimmed.split(Regex("[/\\\\,;\\s]+")).filter { it.isNotEmpty() }
+        if (tokens.size >= 2 && tokens.all { it.toIntOrNull() in 1..10 }) {
+            return tokens.joinToString("/")
         }
         return trimmed
     }

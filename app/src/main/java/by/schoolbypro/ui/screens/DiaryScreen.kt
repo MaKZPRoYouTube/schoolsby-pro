@@ -4,9 +4,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,13 +84,16 @@ import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.TelegramPillChip
+import by.schoolbypro.ui.components.liquidGlassSurface
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberLiquidGlassShader
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
+import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -133,19 +139,29 @@ fun DiaryScreen(
         }
     }
 
+    val weekGlassShader = rememberLiquidGlassShader()
+
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-bleed edge-to-edge Diary Feed scrolling smoothly beneath header & bottom bar
         AnimatedContent(
-            targetState = state.days.isEmpty(),
+            targetState = Triple(state.selectedQuarterId, state.currentWeekKey, state.days.isEmpty()),
             transitionSpec = {
                 if (appearance.powerSavingMode) {
                     ContentTransform(EnterTransition.None, ExitTransition.None)
                 } else {
-                    fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                    val dir = state.weekTransitionDirection
+                    if (dir != 0) {
+                        (fadeIn(tween(170)) + slideInHorizontally(
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
+                        ) { width -> dir * (width / 10) }) togetherWith
+                            (fadeOut(tween(120)) + slideOutHorizontally(tween(150)) { width -> -dir * (width / 12) })
+                    } else {
+                        fadeIn(tween(160)) togetherWith fadeOut(tween(110))
+                    }
                 }
             },
             label = "diary_content_state"
-        ) { isEmpty ->
+        ) { (_, _, isEmpty) ->
             if (isEmpty) {
                 Box(
                     modifier = Modifier
@@ -438,28 +454,47 @@ fun DiaryScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Persistent Week Switcher Bar
-            GlassCard(
+            // Persistent Liquid Glass Week Switcher Bar (quarter-bounded + jump to current quarter/week)
+            val switcherOuterRadius = 18.dp
+            val switcherInset = 4.dp
+            val switcherInnerRadius = remember { concentricRadius(switcherOuterRadius, switcherInset) }
+            val switcherGlassFill = if (appearance.powerSavingMode) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.88f else 0.92f)
+            }
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = density.horizontalPadding, end = density.horizontalPadding, bottom = 8.dp),
-                cornerRadius = 16.dp
+                    .padding(start = density.horizontalPadding, end = density.horizontalPadding, bottom = 8.dp)
+                    .liquidGlassSurface(
+                        cornerRadius = switcherOuterRadius,
+                        glassFill = switcherGlassFill,
+                        tintColor = MaterialTheme.colorScheme.primary,
+                        isDark = appearance.isDark,
+                        powerSavingMode = appearance.powerSavingMode,
+                        shader = weekGlassShader,
+                        outlineColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    .clip(RoundedCornerShape(switcherOuterRadius))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = if (density.isCompact) 4.dp else 6.dp, vertical = 4.dp),
+                        .padding(horizontal = if (density.isCompact) 4.dp else 5.dp, vertical = switcherInset),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val canPrev = (state.prevWeekDate != null || state.days.any { !it.dateIso.isNullOrBlank() } || state.currentWeekDate != null) && !state.isSyncing
-                    val canNext = (state.nextWeekDate != null || state.days.any { !it.dateIso.isNullOrBlank() } || state.currentWeekDate != null) && !state.isSyncing
+                    val canPrev = state.canPrevWeek && !state.isSyncing
+                    val canNext = state.canNextWeek && !state.isSyncing
+                    val showBackToCurrent = !state.isOnCurrentQuarterAndWeek
 
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(switcherInnerRadius))
                             .clickable(enabled = canPrev) { viewModel.loadPrevWeek() }
-                            .alpha(if (canPrev) 1f else 0.4f)
+                            .alpha(if (canPrev) 1f else 0.35f)
                             .padding(horizontal = if (density.isCompact) 6.dp else 10.dp, vertical = 8.dp)
                             .testTag("diary_prev_week_button"),
                         verticalAlignment = Alignment.CenterVertically
@@ -485,15 +520,15 @@ fun DiaryScreen(
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(switcherInnerRadius))
                             .background(
-                                if (state.currentWeekDate != null) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                if (showBackToCurrent) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
                                 }
                             )
-                            .clickable(enabled = state.currentWeekDate != null && !state.isSyncing) {
+                            .clickable(enabled = showBackToCurrent && !state.isSyncing) {
                                 viewModel.loadCurrentWeek()
                             }
                             .padding(horizontal = if (density.isCompact) 6.dp else 10.dp, vertical = 7.dp)
@@ -504,7 +539,7 @@ fun DiaryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            if (state.currentWeekDate != null) {
+                            if (showBackToCurrent) {
                                 Icon(
                                     imageVector = Icons.Default.Today,
                                     contentDescription = null,
@@ -514,14 +549,14 @@ fun DiaryScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                             }
                             Text(
-                                text = if (state.currentWeekDate != null) {
+                                text = if (showBackToCurrent) {
                                     stringResource(R.string.diary_back_to_current)
                                 } else {
                                     weekRangeLabel ?: stringResource(R.string.diary_current_week)
                                 },
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (state.currentWeekDate != null) {
+                                color = if (showBackToCurrent) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
@@ -534,9 +569,9 @@ fun DiaryScreen(
 
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(switcherInnerRadius))
                             .clickable(enabled = canNext) { viewModel.loadNextWeek() }
-                            .alpha(if (canNext) 1f else 0.4f)
+                            .alpha(if (canNext) 1f else 0.35f)
                             .padding(horizontal = if (density.isCompact) 6.dp else 10.dp, vertical = 8.dp)
                             .testTag("diary_next_week_button"),
                         verticalAlignment = Alignment.CenterVertically

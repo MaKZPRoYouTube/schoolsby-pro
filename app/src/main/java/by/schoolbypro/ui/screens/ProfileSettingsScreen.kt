@@ -5,9 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -76,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import by.schoolbypro.R
 import by.schoolbypro.domain.BelarusSchoolCalendar
+import by.schoolbypro.ui.components.AppleSprings
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
@@ -89,6 +94,7 @@ import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.ThemeMode
+import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
@@ -331,12 +337,22 @@ fun ProfileSettingsScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Live Preview strip
+                        // Live Preview strip with concentric inner surface & active palette chip
+                        val previewLabel = when (state.languageCode) {
+                            "be" -> state.accentPalette.labelBe
+                            "en" -> state.accentPalette.labelEn
+                            else -> state.accentPalette.labelRu
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .border(
+                                    0.75.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                    RoundedCornerShape(16.dp)
+                                )
                                 .padding(12.dp)
                         ) {
                             Row(
@@ -344,11 +360,32 @@ fun ProfileSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = stringResource(R.string.settings_preview),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.settings_preview),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(concentricRadius(16.dp, 6.dp)))
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = if (state.accentPalette.isPantone && state.accentPalette.pantoneYear != null) {
+                                                "$previewLabel '${state.accentPalette.pantoneYear.toString().takeLast(2)}"
+                                            } else {
+                                                previewLabel
+                                            },
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(if (density.isCompact) 4.dp else 6.dp)) {
                                     val previewSize = density.smallBadgeSize + 2.dp
                                     MarkBadge(markText = "10", sizeDp = previewSize)
@@ -388,65 +425,65 @@ fun ProfileSettingsScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        // Accent Color Picker
+                        // Accent Color Picker: Standard + Pantone Color of the Year (2022–2026)
                         Text(
                             text = stringResource(R.string.settings_accent),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = stringResource(R.string.settings_accent_standard),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            AccentPalette.entries.forEach { palette ->
-                                val selected = state.accentPalette == palette
-                                val swatchColor = if (appearance.isDark) palette.darkPrimary else palette.lightPrimary
-                                val label = when (state.languageCode) {
-                                    "be" -> palette.labelBe
-                                    "en" -> palette.labelEn
-                                    else -> palette.labelRu
-                                }
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { settingsViewModel.setAccentPalette(palette) }
-                                        .padding(4.dp)
-                                        .testTag("accent_${palette.id}")
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchColor)
-                                            .border(
-                                                width = if (selected) 2.5.dp else 0.dp,
-                                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = label,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            AccentPalette.standardPalettes.forEach { palette ->
+                                AccentSwatchItem(
+                                    palette = palette,
+                                    selected = state.accentPalette == palette,
+                                    isDark = appearance.isDark,
+                                    powerSavingMode = appearance.powerSavingMode,
+                                    languageCode = state.languageCode,
+                                    onClick = { settingsViewModel.setAccentPalette(palette) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = stringResource(R.string.settings_accent_pantone),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AccentPalette.pantonePalettes.forEach { palette ->
+                                AccentSwatchItem(
+                                    palette = palette,
+                                    selected = state.accentPalette == palette,
+                                    isDark = appearance.isDark,
+                                    powerSavingMode = appearance.powerSavingMode,
+                                    languageCode = state.languageCode,
+                                    onClick = { settingsViewModel.setAccentPalette(palette) }
+                                )
                             }
                         }
 
@@ -778,6 +815,98 @@ fun ProfileSettingsScreen(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = density.horizontalPadding, vertical = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccentSwatchItem(
+    palette: AccentPalette,
+    selected: Boolean,
+    isDark: Boolean,
+    powerSavingMode: Boolean,
+    languageCode: String,
+    onClick: () -> Unit
+) {
+    val swatchColor = if (isDark) palette.darkPrimary else palette.lightPrimary
+    val checkTint = if (isDark) palette.darkOnPrimary else palette.lightOnPrimary
+    val label = when (languageCode) {
+        "be" -> palette.labelBe
+        "en" -> palette.labelEn
+        else -> palette.labelRu
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = if (selected && !powerSavingMode) 1.06f else 1f,
+        animationSpec = if (powerSavingMode) tween(0) else AppleSprings.Press,
+        label = "swatch_scale_${palette.id}"
+    )
+    val ringColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(if (powerSavingMode) 0 else 140),
+        label = "swatch_ring_${palette.id}"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .testTag("accent_${palette.id}")
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .border(
+                    width = if (selected) 1.75.dp else 0.dp,
+                    color = ringColor,
+                    shape = CircleShape
+                )
+                .padding(3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(
+                        width = 0.75.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = label,
+                        tint = checkTint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        if (palette.isPantone && palette.pantoneYear != null) {
+            Text(
+                text = palette.pantoneYear.toString(),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                maxLines = 1
             )
         }
     }

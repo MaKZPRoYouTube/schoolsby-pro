@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,17 +65,22 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -88,6 +94,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import by.schoolbypro.R
@@ -99,14 +106,14 @@ import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
+import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.getGradeColor
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Clean Telegram-style grouped surface card.
- * Uses crisp solid/near-solid surface with hairline border so cards never smear into underlying layers.
+ * Clean minimalist grouped content card (120fps safe — no shader blur on scrolling cards per Apple HIG).
  */
 @Composable
 fun GlassCard(
@@ -124,7 +131,7 @@ fun GlassCard(
     val resolvedContainer = containerColor ?: if (appearance.powerSavingMode) {
         MaterialTheme.colorScheme.surface
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.94f else 0.96f)
+        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.94f else 0.97f)
     }
 
     val outline = MaterialTheme.colorScheme.outlineVariant
@@ -136,8 +143,8 @@ fun GlassCard(
         } else {
             val specularBrush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.90f),
-                    outline.copy(alpha = if (appearance.isDark) 0.42f else 0.55f)
+                    Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.92f),
+                    outline.copy(alpha = if (appearance.isDark) 0.42f else 0.52f)
                 )
             )
             BorderStroke(0.8.dp, specularBrush)
@@ -148,11 +155,8 @@ fun GlassCard(
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val scale by animateFloatAsState(
-            targetValue = if (isPressed && !appearance.powerSavingMode) 0.985f else 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
+            targetValue = if (isPressed && !appearance.powerSavingMode) 0.984f else 1f,
+            animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
             label = "card_press_scale"
         )
         modifier
@@ -183,8 +187,8 @@ fun GlassCard(
 }
 
 /**
- * Full-bleed Telegram-clean backdrop spanning edge-to-edge behind status bar and navigation bar.
- * Uses a single whisper-soft ambient tint at the top with zero harsh blobs or seams.
+ * Full-bleed Apple-minimalist backdrop spanning edge-to-edge behind status bar and navigation bar.
+ * Uses an AGSL radial silk shader on Android 13+ with zero overdraw.
  */
 @Composable
 fun AmbientBackdrop(
@@ -194,6 +198,7 @@ fun AmbientBackdrop(
     val appearance = LocalAppearance.current
     val bg = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
+    val silkShader = rememberAmbientSilkShader()
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         Box(
@@ -203,6 +208,17 @@ fun AmbientBackdrop(
                 .drawWithCache {
                     if (appearance.powerSavingMode) {
                         onDrawBehind { }
+                    } else if (silkShader != null && size.width > 1f && size.height > 1f) {
+                        val shaderBrush = object : ShaderBrush() {
+                            override fun createShader(size: Size): Shader = silkShader
+                        }
+                        onDrawBehind {
+                            silkShader.setFloatUniform("uSize", size.width, size.height)
+                            silkShader.setFloatUniform("uIsDark", if (appearance.isDark) 1f else 0f)
+                            silkShader.setColorUniform("uPrimaryColor", primary.toArgb())
+                            silkShader.setColorUniform("uBgColor", bg.toArgb())
+                            drawRect(brush = shaderBrush)
+                        }
                     } else {
                         val subtleTopWash = Brush.verticalGradient(
                             colorStops = arrayOf(
@@ -223,10 +239,9 @@ fun AmbientBackdrop(
 }
 
 /**
- * Telegram-style full-bleed overlay top bar.
- * - Extends behind the system status bar seamlessly.
- * - Completely transparent when at scroll position 0 (zero layer border).
- * - Smoothly transitions into a frosted translucent Telegram bar with a hairline divider as content scrolls underneath.
+ * Apple iOS 26/27 Liquid Glass full-bleed top navigation bar.
+ * - Transparent at rest (scroll == 0) so content breathes without boxed seams.
+ * - Transitions smoothly into an optical frosted top bar with specular zenith wash & hairline border when scrolled.
  */
 @Composable
 fun LiquidGlassTopBar(
@@ -238,20 +253,26 @@ fun LiquidGlassTopBar(
     val appearance = LocalAppearance.current
     val surfaceColor = MaterialTheme.colorScheme.surface
     val bgColor = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
 
     val targetColor = when {
         !isScrolled -> Color.Transparent
         appearance.powerSavingMode -> surfaceColor
-        else -> surfaceColor.copy(alpha = if (appearance.isDark) 0.90f else 0.92f)
+        else -> surfaceColor.copy(alpha = if (appearance.isDark) 0.88f else 0.90f)
     }
     val animatedBg by animateColorAsState(
         targetValue = targetColor,
         animationSpec = tween(if (appearance.powerSavingMode) 0 else 160),
         label = "tg_topbar_bg"
     )
+    val glassReveal by animateFloatAsState(
+        targetValue = if (isScrolled && !appearance.powerSavingMode) 1f else 0f,
+        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Transition,
+        label = "tg_topbar_glass_reveal"
+    )
     val dividerAlpha by animateFloatAsState(
-        targetValue = if (isScrolled) 0.65f else 0f,
+        targetValue = if (isScrolled) 0.7f else 0f,
         animationSpec = tween(if (appearance.powerSavingMode) 0 else 160),
         label = "tg_topbar_divider"
     )
@@ -265,6 +286,20 @@ fun LiquidGlassTopBar(
                 }
             }
             .background(animatedBg)
+            .drawWithCache {
+                val topSheen = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (appearance.isDark) 0.06f else 0.42f),
+                        primary.copy(alpha = if (appearance.isDark) 0.04f else 0.02f),
+                        Color.Transparent
+                    )
+                )
+                onDrawBehind {
+                    if (glassReveal > 0.01f) {
+                        drawRect(brush = topSheen, alpha = glassReveal)
+                    }
+                }
+            }
             .statusBarsPadding()
     ) {
         Box(
@@ -285,7 +320,6 @@ fun LiquidGlassTopBar(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
             )
         } else {
-            // Keep height completely stable when divider toggles
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -297,7 +331,7 @@ fun LiquidGlassTopBar(
 }
 
 /**
- * Helper to compute consistent edge-to-edge bottom clearance above the floating Telegram bar + nav bar.
+ * Helper to compute consistent edge-to-edge bottom clearance above the floating bar + nav bar.
  */
 @Composable
 fun rememberBottomBarClearance(): Dp {
@@ -312,7 +346,7 @@ fun rememberTopBarFallbackClearance(extraContentHeight: Dp = 62.dp): Dp {
 }
 
 /**
- * Clean Telegram-style pill filter chip without heavy M3 outline borders.
+ * Minimalist Apple-style capsule filter chip with spring press physics & specular highlight.
  */
 @Composable
 fun TelegramPillChip(
@@ -324,9 +358,16 @@ fun TelegramPillChip(
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && !appearance.powerSavingMode) 0.95f else 1f,
+        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        label = "chip_press_scale"
+    )
     val bg by animateColorAsState(
-        targetValue = if (selected) primary else surface.copy(alpha = if (appearance.isDark) 0.88f else 0.92f),
+        targetValue = if (selected) primary else surface.copy(alpha = if (appearance.isDark) 0.88f else 0.94f),
         animationSpec = tween(if (appearance.powerSavingMode) 0 else 140),
         label = "tg_chip_bg"
     )
@@ -338,9 +379,26 @@ fun TelegramPillChip(
 
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(50))
             .background(bg)
+            .drawWithCache {
+                val rim = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (selected) 0.24f else if (appearance.isDark) 0.12f else 0.70f),
+                        Color.Transparent
+                    )
+                )
+                onDrawBehind {
+                    if (!appearance.powerSavingMode) {
+                        drawRect(brush = rim)
+                    }
+                }
+            }
             .then(
                 if (!selected) {
                     Modifier.border(
@@ -350,7 +408,11 @@ fun TelegramPillChip(
                     )
                 } else Modifier
             )
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -373,9 +435,9 @@ data class LiquidNavItem(
 )
 
 /**
- * Floating Telegram-style Liquid Glass bottom navigation capsule.
- * Includes a full-bleed smooth vertical gradient fade underneath so scrolling lists melt cleanly
- * behind both the floating bar and the Android system navigation bar (3-button or gesture pill).
+ * Floating iOS 26/27 Liquid Glass bottom navigation capsule:
+ * - AGSL SDF optical rim lensing & touch-reactive specular sheen (draw phase, 120fps)
+ * - Concentric inner active pill (R_inner = 28 - 5 = 23.dp) with layout-lambda offset & lensing stretch
  */
 @Composable
 fun LiquidGlassBottomBar(
@@ -389,26 +451,28 @@ fun LiquidGlassBottomBar(
     val surface = MaterialTheme.colorScheme.surface
     val bg = MaterialTheme.colorScheme.background
     val outline = MaterialTheme.colorScheme.outlineVariant
+    val glassShader = rememberLiquidGlassShader()
 
-    val barShape = remember { RoundedCornerShape(28.dp) }
+    val outerRadius = 28.dp
+    val innerInset = 5.dp
+    val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
+    val barShape = remember { RoundedCornerShape(outerRadius) }
+    val pillShape = remember { RoundedCornerShape(innerRadius) }
+
     val glassFill = if (appearance.powerSavingMode) {
         surface
     } else {
-        surface.copy(alpha = if (appearance.isDark) 0.90f else 0.94f)
+        surface.copy(alpha = if (appearance.isDark) 0.84f else 0.88f)
     }
 
-    val borderBrush = remember(outline, appearance.isDark, appearance.powerSavingMode) {
-        if (appearance.powerSavingMode) {
-            Brush.verticalGradient(listOf(outline, outline))
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (appearance.isDark) 0.16f else 0.95f),
-                    outline.copy(alpha = if (appearance.isDark) 0.55f else 0.65f)
-                )
-            )
-        }
-    }
+    var isBarPressed by remember { mutableStateOf(false) }
+    var lightOrigin by remember { mutableStateOf(Offset(0.24f, 0.10f)) }
+
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isBarPressed && !appearance.powerSavingMode) 1f else 0f,
+        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        label = "liquid_bar_press"
+    )
 
     // Full-bleed bottom scrim reaching into the system navigation bar area
     Box(
@@ -428,47 +492,93 @@ fun LiquidGlassBottomBar(
             .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .widthIn(max = 560.dp)
-                .fillMaxWidth(),
-            shape = barShape,
-            color = glassFill,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = BorderStroke(0.85.dp, borderBrush)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val s = 1f + (0.012f * pressProgress)
+                    scaleX = s
+                    scaleY = s
+                }
+                .pointerInput(appearance.powerSavingMode) {
+                    if (appearance.powerSavingMode) return@pointerInput
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val active = event.changes.firstOrNull()
+                            if (active != null && size.width > 0 && size.height > 0) {
+                                val nx = (active.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                val ny = (active.position.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                lightOrigin = Offset(nx, ny)
+                            }
+                            isBarPressed = event.changes.any { it.pressed }
+                        }
+                    }
+                }
+                .liquidGlassSurface(
+                    cornerRadius = outerRadius,
+                    glassFill = glassFill,
+                    tintColor = primary,
+                    isDark = appearance.isDark,
+                    powerSavingMode = appearance.powerSavingMode,
+                    shader = glassShader,
+                    lightOriginProvider = { lightOrigin },
+                    pressProgressProvider = { pressProgress },
+                    outlineColor = outline
+                )
+                .clip(barShape)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 5.dp, vertical = 5.dp)
+                    .padding(horizontal = innerInset, vertical = innerInset)
             ) {
                 val count = items.size.coerceAtLeast(1)
                 val slotWidth = maxWidth / count
+                val clampedIndex = selectedIndex.coerceIn(0, count - 1)
                 val indicatorOffset by animateDpAsState(
-                    targetValue = slotWidth * selectedIndex.coerceIn(0, count - 1),
-                    animationSpec = if (appearance.powerSavingMode) {
-                        tween(0)
-                    } else {
-                        spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    },
+                    targetValue = slotWidth * clampedIndex,
+                    animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.DpCapsule,
                     label = "tg_glass_pill_offset"
                 )
+                val animatedSlotIndex by animateFloatAsState(
+                    targetValue = clampedIndex.toFloat(),
+                    animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
+                    label = "tg_glass_pill_travel"
+                )
 
-                // Sliding Telegram Active Pill
+                // Sliding Apple Liquid Glass Active Pill (zero-recomposition layout lambda + graphicsLayer stretch)
                 Box(
                     modifier = Modifier
-                        .offset(x = indicatorOffset)
+                        .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
                         .width(slotWidth)
                         .height(52.dp)
                         .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(23.dp))
+                        .graphicsLayer {
+                            if (!appearance.powerSavingMode) {
+                                val travel = abs(animatedSlotIndex - clampedIndex.toFloat()).coerceIn(0f, 1f)
+                                scaleX = 1f + travel * 0.14f
+                                scaleY = 1f - travel * 0.05f
+                            }
+                        }
+                        .clip(pillShape)
                         .background(
-                            primary.copy(alpha = if (appearance.isDark) 0.22f else 0.13f)
+                            primary.copy(alpha = if (appearance.isDark) 0.23f else 0.13f)
                         )
+                        .drawWithCache {
+                            val pillSpecular = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (appearance.isDark) 0.16f else 0.55f),
+                                    Color.Transparent
+                                )
+                            )
+                            onDrawBehind {
+                                if (!appearance.powerSavingMode) {
+                                    drawRect(brush = pillSpecular)
+                                }
+                            }
+                        }
                 )
 
                 Row(
@@ -484,18 +594,15 @@ fun LiquidGlassBottomBar(
                         }
 
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected && !appearance.powerSavingMode) 1.09f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
+                            targetValue = if (selected && !appearance.powerSavingMode) 1.08f else 1f,
+                            animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
                             label = "nav_icon_scale_$index"
                         )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 52.dp)
-                                .clip(RoundedCornerShape(23.dp))
+                                .clip(pillShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -810,7 +917,7 @@ fun QuarterProgressChart(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = primary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

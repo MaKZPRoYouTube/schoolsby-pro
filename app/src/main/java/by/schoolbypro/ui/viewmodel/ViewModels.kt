@@ -29,8 +29,10 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 
 // ---------------- SETTINGS & APPEARANCE ----------------
 data class SettingsUiState(
@@ -402,7 +404,11 @@ data class DiaryUiState(
     val missedLessons: Int? = null,
     val missedUnexcused: Int? = null,
     val isSigned: Boolean = false,
-    val hasWeekMetadata: Boolean = false
+    val hasWeekMetadata: Boolean = false,
+    val canPrevWeek: Boolean = false,
+    val canNextWeek: Boolean = false,
+    val isOnCurrentQuarterAndWeek: Boolean = true,
+    val weekTransitionDirection: Int = 0
 )
 
 class DiaryViewModel(
@@ -418,6 +424,7 @@ class DiaryViewModel(
     private var syncJob: Job? = null
     private var activeSyncTarget: Pair<String?, LocalDate?>? = null
     private var userSelectedQuarterExplicitly = false
+    private var explicitWeekNavigation = false
 
     init {
         observeQuarters()
@@ -425,18 +432,108 @@ class DiaryViewModel(
         sync(force = false)
     }
 
+    private fun resolveCurrentQuarterId(quarters: List<QuarterTab>): String? {
+        quarters.find { it.isCurrent }?.id?.let { return it }
+        val cal = BelarusSchoolCalendar.getStatus(className = repository.getClassName())
+        val calQuarter = cal.quarterNumber ?: cal.nextQuarterNumber ?: 1
+        return quarters.getOrNull(calQuarter - 1)?.id ?: quarters.firstOrNull()?.id
+    }
+
+    private fun resolveQuarterNumber(quarters: List<QuarterTab>, quarterId: String?): Int? {
+        if (quarterId == null) {
+            val idx = quarters.indexOfFirst { it.isCurrent }
+            if (idx in 0..3) return idx + 1
+            return BelarusSchoolCalendar.getStatus(className = repository.getClassName()).quarterNumber
+        }
+        val idx = quarters.indexOfFirst { it.id == quarterId }
+        if (idx in 0..3) return idx + 1
+        return quarterId.toIntOrNull()?.takeIf { it in 1..4 }
+    }
+
+    private fun displayedMonday(state: DiaryUiState): LocalDate? {
+        val firstDayDate = state.days.firstOrNull()?.dateIso?.let {
+            runCatching { LocalDate.parse(it) }.getOrNull()
+        }
+        return (state.currentWeekDate ?: firstDayDate)
+            ?.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    }
+
+    private fun computePrevWeekCandidate(state: DiaryUiState): LocalDate? {
+        val monday = displayedMonday(state)
+        val rawCandidate = when {
+            state.hasWeekMetadata -> state.prevWeekDate
+            monday != null -> monday.minusWeeks(1)
+            else -> null
+        } ?: return null
+
+        val quarterNum = resolveQuarterNumber(state.quarters, state.selectedQuarterId)
+        val gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
+        val referenceDate = monday ?: LocalDate.now()
+        return if (quarterNum != null &&
+            !BelarusSchoolCalendar.doesWeekOverlapQuarter(rawCandidate, quarterNum, referenceDate, gradeLevel)
+        ) {
+            null
+        } else {
+            rawCandidate
+        }
+    }
+
+    private fun computeNextWeekCandidate(state: DiaryUiState): LocalDate? {
+        val monday = displayedMonday(state)
+        val rawCandidate = when {
+            state.hasWeekMetadata -> state.nextWeekDate
+            monday != null -> monday.plusWeeks(1)
+            else -> null
+        } ?: return null
+
+        val quarterNum = resolveQuarterNumber(state.quarters, state.selectedQuarterId)
+        val gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
+        val referenceDate = monday ?: LocalDate.now()
+        return if (quarterNum != null &&
+            !BelarusSchoolCalendar.doesWeekOverlapQuarter(rawCandidate, quarterNum, referenceDate, gradeLevel)
+        ) {
+            null
+        } else {
+            rawCandidate
+        }
+    }
+
+    private fun updateState(transform: (DiaryUiState) -> DiaryUiState) {
+        val next = transform(_uiState.value)
+        val currentQuarterId = resolveCurrentQuarterId(next.quarters)
+        val isCurrentQuarter = currentQuarterId == null ||
+            next.selectedQuarterId == null ||
+            next.selectedQuarterId == currentQuarterId
+        val monday = displayedMonday(next)
+        val todayMonday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val isOnCurrent = isCurrentQuarter &&
+            (!explicitWeekNavigation || monday == null || monday == todayMonday)
+        val canPrev = computePrevWeekCandidate(next) != null
+        val canNext = computeNextWeekCandidate(next) != null
+        _uiState.value = next.copy(
+            canPrevWeek = canPrev,
+            canNextWeek = canNext,
+            isOnCurrentQuarterAndWeek = isOnCurrent
+        )
+    }
+
     private fun observeQuarters() {
         repository.getQuarters().onEach { quarters ->
-            val current = quarters.find { it.isCurrent }?.id ?: quarters.firstOrNull()?.id
-            val selected = if (userSelectedQuarterExplicitly && _uiState.value.selectedQuarterId != null && quarters.any { it.id == _uiState.value.selectedQuarterId }) {
+            val current = resolveCurrentQuarterId(quarters)
+            val selected = if (userSelectedQuarterExplicitly &&
+                _uiState.value.selectedQuarterId != null &&
+                quarters.any { it.id == _uiState.value.selectedQuarterId }
+            ) {
                 _uiState.value.selectedQuarterId
             } else {
                 current
             }
-            _uiState.value = _uiState.value.copy(
-                quarters = quarters,
-                selectedQuarterId = selected
-            )
+            updateState {
+                it.copy(
+                    quarters = quarters,
+                    selectedQuarterId = selected
+                )
+            }
             if (quarterDataJob == null && selected != null) {
                 observeQuarterData(selected)
             }
@@ -450,16 +547,18 @@ class DiaryViewModel(
                     ?: Regex("\\d{4}-\\d{2}-\\d{2}").find(week.weekId.orEmpty())?.value
                     ?: _uiState.value.currentWeekDate?.toString()
                     ?: "week_current"
-                _uiState.value = _uiState.value.copy(
-                    prevWeekDate = week.prevWeekDate,
-                    nextWeekDate = week.nextWeekDate,
-                    currentWeekKey = weekKey,
-                    currentWeekDate = week.weekDate ?: _uiState.value.currentWeekDate,
-                    missedLessons = week.missedLessons,
-                    missedUnexcused = week.missedUnexcused,
-                    isSigned = week.isSigned,
-                    hasWeekMetadata = true
-                )
+                updateState {
+                    it.copy(
+                        prevWeekDate = week.prevWeekDate,
+                        nextWeekDate = week.nextWeekDate,
+                        currentWeekKey = weekKey,
+                        currentWeekDate = week.weekDate ?: it.currentWeekDate,
+                        missedLessons = week.missedLessons,
+                        missedUnexcused = week.missedUnexcused,
+                        isSigned = week.isSigned,
+                        hasWeekMetadata = true
+                    )
+                }
                 _uiState.value.selectedQuarterId?.let { qId ->
                     observeQuarterData(qId, weekKey)
                 }
@@ -469,19 +568,23 @@ class DiaryViewModel(
 
     fun selectQuarter(quarterId: String) {
         userSelectedQuarterExplicitly = true
+        explicitWeekNavigation = false
         quarterDataJob?.cancel()
-        _uiState.value = _uiState.value.copy(
-            selectedQuarterId = quarterId,
-            currentWeekDate = null,
-            currentWeekKey = null,
-            syncError = null,
-            prevWeekDate = null,
-            nextWeekDate = null,
-            missedLessons = null,
-            missedUnexcused = null,
-            isSigned = false,
-            hasWeekMetadata = false
-        )
+        updateState {
+            it.copy(
+                selectedQuarterId = quarterId,
+                currentWeekDate = null,
+                currentWeekKey = null,
+                syncError = null,
+                prevWeekDate = null,
+                nextWeekDate = null,
+                missedLessons = null,
+                missedUnexcused = null,
+                isSigned = false,
+                hasWeekMetadata = false,
+                weekTransitionDirection = 0
+            )
+        }
         observeQuarterData(quarterId, null)
         sync(quarterId = quarterId, weekDate = null, force = false)
     }
@@ -495,18 +598,20 @@ class DiaryViewModel(
                 }
                 tests to repository.getCompletedHomeworkKeys()
             }
-            _uiState.value = _uiState.value.copy(
-                days = days,
-                upcomingTests = upcoming,
-                completedHomeworkKeys = completed
-            )
+            updateState {
+                it.copy(
+                    days = days,
+                    upcomingTests = upcoming,
+                    completedHomeworkKeys = completed
+                )
+            }
         }.launchIn(viewModelScope)
     }
 
     fun toggleHomeworkCompleted(lessonKey: String) {
         val current = repository.getCompletedHomeworkKeys()
         val updated = repository.setHomeworkCompleted(lessonKey, !current.contains(lessonKey))
-        _uiState.value = _uiState.value.copy(completedHomeworkKeys = updated)
+        updateState { it.copy(completedHomeworkKeys = updated) }
     }
 
     fun sync(
@@ -520,69 +625,102 @@ class DiaryViewModel(
         syncJob?.cancel()
         activeSyncTarget = target
         syncJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                isSyncing = true,
-                syncError = null,
-                currentWeekDate = weekDate,
-                selectedQuarterId = targetQuarterId
-            )
+            updateState {
+                it.copy(
+                    isSyncing = true,
+                    syncError = null,
+                    currentWeekDate = weekDate,
+                    selectedQuarterId = targetQuarterId
+                )
+            }
             val result = repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
             if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
                 val err = result.exceptionOrNull()?.message.orEmpty().ifBlank { "Ошибка загрузки" }
                 val isCaptcha = err.contains("капч", ignoreCase = true)
                 val sub = repository.getSubdomain() ?: "schools"
-                _uiState.value = _uiState.value.copy(
-                    isSyncing = false,
-                    syncError = err,
-                    showCaptchaDialog = isCaptcha,
-                    captchaUrl = if (isCaptcha) "https://$sub.schools.by/captcha/" else null
-                )
+                updateState {
+                    it.copy(
+                        isSyncing = false,
+                        syncError = err,
+                        showCaptchaDialog = isCaptcha,
+                        captchaUrl = if (isCaptcha) "https://$sub.schools.by/captcha/" else null
+                    )
+                }
             } else {
-                _uiState.value = _uiState.value.copy(
-                    isSyncing = false,
-                    syncError = null,
-                    showCaptchaDialog = false
-                )
+                updateState {
+                    it.copy(
+                        isSyncing = false,
+                        syncError = null,
+                        showCaptchaDialog = false
+                    )
+                }
             }
             activeSyncTarget = null
         }
     }
 
     fun loadPrevWeek() {
-        val fallbackStart = _uiState.value.days.firstOrNull()?.dateIso?.let {
-            runCatching { LocalDate.parse(it) }.getOrNull()
-        } ?: _uiState.value.currentWeekDate
-        val date = _uiState.value.prevWeekDate ?: fallbackStart?.minusWeeks(1) ?: return
+        val state = _uiState.value
+        val date = computePrevWeekCandidate(state) ?: return
         val key = date.toString()
-        _uiState.value = _uiState.value.copy(currentWeekDate = date, currentWeekKey = key)
+        explicitWeekNavigation = true
+        updateState {
+            it.copy(
+                currentWeekDate = date,
+                currentWeekKey = key,
+                weekTransitionDirection = -1
+            )
+        }
         _uiState.value.selectedQuarterId?.let { qId -> observeQuarterData(qId, key) }
         sync(quarterId = _uiState.value.selectedQuarterId, weekDate = date)
     }
 
     fun loadNextWeek() {
-        val fallbackStart = _uiState.value.days.firstOrNull()?.dateIso?.let {
-            runCatching { LocalDate.parse(it) }.getOrNull()
-        } ?: _uiState.value.currentWeekDate
-        val date = _uiState.value.nextWeekDate ?: fallbackStart?.plusWeeks(1) ?: return
+        val state = _uiState.value
+        val date = computeNextWeekCandidate(state) ?: return
         val key = date.toString()
-        _uiState.value = _uiState.value.copy(currentWeekDate = date, currentWeekKey = key)
+        explicitWeekNavigation = true
+        updateState {
+            it.copy(
+                currentWeekDate = date,
+                currentWeekKey = key,
+                weekTransitionDirection = 1
+            )
+        }
         _uiState.value.selectedQuarterId?.let { qId -> observeQuarterData(qId, key) }
         sync(quarterId = _uiState.value.selectedQuarterId, weekDate = date)
     }
 
     fun loadCurrentWeek() {
-        _uiState.value = _uiState.value.copy(currentWeekDate = null, currentWeekKey = null)
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = null)
+        val currentQuarterId = resolveCurrentQuarterId(_uiState.value.quarters)
+        userSelectedQuarterExplicitly = false
+        explicitWeekNavigation = false
+        updateState {
+            it.copy(
+                selectedQuarterId = currentQuarterId,
+                currentWeekDate = null,
+                currentWeekKey = null,
+                syncError = null,
+                prevWeekDate = null,
+                nextWeekDate = null,
+                hasWeekMetadata = false,
+                weekTransitionDirection = 0
+            )
+        }
+        if (currentQuarterId != null) {
+            observeQuarterData(currentQuarterId, null)
+        }
+        sync(quarterId = currentQuarterId, weekDate = null, force = true)
     }
 
     fun onCaptchaSolved() {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, syncError = null)
+        updateState { it.copy(showCaptchaDialog = false, syncError = null) }
         sync(quarterId = _uiState.value.selectedQuarterId, weekDate = _uiState.value.currentWeekDate)
     }
 
     fun dismissCaptcha() {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false)
+        updateState { it.copy(showCaptchaDialog = false) }
     }
 }
 
@@ -882,12 +1020,18 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
     }
 }
 
-private fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendPoint> {
+internal fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendPoint> {
     val formatter = DateTimeFormatter.ofPattern("dd.MM")
     val sorted = allDays
         .map { day ->
             val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             day to date
+        }
+        .groupBy { (day, date) -> date?.toString() ?: day.dayId }
+        .values
+        .map { sameDateEntries ->
+            sameDateEntries.maxByOrNull { (d, _) -> d.lessons.sumOf { it.numericGrades.size } }
+                ?: sameDateEntries.first()
         }
         .sortedWith(compareBy<Pair<DayWithLessons, LocalDate?>> { it.second ?: LocalDate.MAX }.thenBy { it.first.dayId })
 
@@ -900,15 +1044,16 @@ private fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendPo
         if (dayGrades.isNotEmpty()) {
             runningSum += dayGrades.sum()
             runningCount += dayGrades.size
-            val lastLessonMark = day.lessons.lastOrNull { it.numericGrades.isNotEmpty() }
-                ?.let { it.mark ?: it.numericGrades.joinToString("/") }
-                ?: dayGrades.last().toString()
+            val dayMarksSummary = day.lessons
+                .filter { it.numericGrades.isNotEmpty() }
+                .joinToString(", ") { it.mark ?: it.numericGrades.joinToString("/") }
+                .ifBlank { dayGrades.joinToString(", ") }
             val label = date?.format(formatter) ?: day.label?.take(8).orEmpty()
             points.add(
                 GpaTrendPoint(
                     dateLabel = label,
                     average = runningSum.toDouble() / runningCount,
-                    lastMark = lastLessonMark,
+                    lastMark = dayMarksSummary,
                     marksCount = runningCount
                 )
             )

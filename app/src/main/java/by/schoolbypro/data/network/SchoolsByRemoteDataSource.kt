@@ -10,19 +10,16 @@ import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.io.IOException
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 interface SchoolsByRemoteDataSource {
     suspend fun login(username: String, password: String): Result<LoginResult>
@@ -51,6 +48,46 @@ class SchoolsByRemoteDataSourceImpl(
         private val PUPIL_URL_REGEX = Regex("https?://([a-zA-Z0-9_\\-]+)\\.schools\\.by/(?:m/)?pupil/(\\d+)")
         private val PUPIL_HREF_REGEX = Regex("/(?:m/)?pupil/(\\d+)")
         private val CLASS_REGEX = Regex("\\b(1[01]|[1-9])\\s*[«\"']?([А-ЯA-ZЁІЎа-яa-zёіў])[»\"']?")
+        private val SUBDOMAIN_PATTERN = Regex("^[a-zA-Z0-9-]{1,63}$")
+        private val PUPIL_ID_PATTERN = Regex("^\\d{1,12}$")
+
+        internal fun validateSubdomain(raw: String): String {
+            val trimmed = raw.trim()
+            if (!SUBDOMAIN_PATTERN.matches(trimmed)) {
+                throw SecurityException("Некорректный поддомен школы")
+            }
+            return trimmed
+        }
+
+        internal fun validatePupilId(raw: String): String {
+            val trimmed = raw.trim()
+            if (!PUPIL_ID_PATTERN.matches(trimmed)) {
+                throw SecurityException("Некорректный идентификатор учащегося")
+            }
+            return trimmed
+        }
+
+        internal fun isAllowedSchoolsByHost(host: String): Boolean {
+            val lower = host.lowercase()
+            return lower == "schools.by" || lower.endsWith(".schools.by")
+        }
+
+        internal fun resolveSafeLoginPostUrl(rawAction: String): String {
+            val trimmed = rawAction.trim()
+            if (trimmed.isEmpty()) return "$BASE_URL/login"
+            val candidate = when {
+                trimmed.startsWith("https://") -> trimmed
+                trimmed.startsWith("http://") -> "https://" + trimmed.removePrefix("http://")
+                trimmed.startsWith("/") -> "$BASE_URL$trimmed"
+                else -> "$BASE_URL/login"
+            }
+            val parsed = candidate.toHttpUrlOrNull()
+            return if (parsed != null && parsed.isHttps && isAllowedSchoolsByHost(parsed.host)) {
+                parsed.toString()
+            } else {
+                "$BASE_URL/login"
+            }
+        }
 
         fun Request.Builder.withBrowserHeaders(referer: String? = null): Request.Builder {
             header("User-Agent", USER_AGENT)
@@ -106,11 +143,7 @@ class SchoolsByRemoteDataSourceImpl(
                 val formBody = formBuilder.build()
 
                 val rawAction = doc.selectFirst("form[action*='login'], form")?.attr("action")?.trim().orEmpty()
-                val postUrl = when {
-                    rawAction.startsWith("http://") || rawAction.startsWith("https://") -> rawAction
-                    rawAction.startsWith("/") -> "$BASE_URL$rawAction"
-                    else -> "$BASE_URL/login"
-                }
+                val postUrl = resolveSafeLoginPostUrl(rawAction)
 
                 val postRequest = Request.Builder()
                     .url(postUrl)
@@ -218,10 +251,12 @@ class SchoolsByRemoteDataSourceImpl(
 
     private fun fetchPupilProfileInternal(subdomain: String, pupilId: String): PupilProfile? {
         return runCatching {
-            val url = "https://$subdomain.schools.by/pupil/$pupilId"
+            val safeSub = validateSubdomain(subdomain)
+            val safePupilId = validatePupilId(pupilId)
+            val url = "https://$safeSub.schools.by/pupil/$safePupilId"
             val request = Request.Builder()
                 .url(url)
-                .withBrowserHeaders(referer = "https://$subdomain.schools.by/")
+                .withBrowserHeaders(referer = "https://$safeSub.schools.by/")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
@@ -281,10 +316,12 @@ class SchoolsByRemoteDataSourceImpl(
         pupilId: String
     ): Result<DiaryContainer> = withContext(Dispatchers.IO) {
         try {
-            val url = "https://$subdomain.schools.by/pupil/$pupilId/dnevnik"
+            val safeSub = validateSubdomain(subdomain)
+            val safePupilId = validatePupilId(pupilId)
+            val url = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik"
             val request = Request.Builder()
                 .url(url)
-                .withBrowserHeaders(referer = "https://$subdomain.schools.by/pupil/$pupilId")
+                .withBrowserHeaders(referer = "https://$safeSub.schools.by/pupil/$safePupilId")
                 .header("X-Requested-With", "XMLHttpRequest")
                 .header("Accept", "text/html, */*")
                 .build()
@@ -313,9 +350,16 @@ class SchoolsByRemoteDataSourceImpl(
         weekDate: LocalDate?
     ): Result<WeekEntry> = withContext(Dispatchers.IO) {
         try {
+            val safeSub = validateSubdomain(subdomain)
+            val safePupilId = validatePupilId(pupilId)
+            val safeQuarter = quarterId.trim().also {
+                if (!Regex("^[a-zA-Z0-9_-]{1,24}$").matches(it)) {
+                    throw SecurityException("Некорректный идентификатор четверти")
+                }
+            }
             val dateSuffix = if (weekDate != null) "/week/$weekDate" else ""
-            val url = "https://$subdomain.schools.by/pupil/$pupilId/dnevnik/quarter/$quarterId$dateSuffix"
-            val referer = "https://$subdomain.schools.by/pupil/$pupilId/dnevnik"
+            val url = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik/quarter/$safeQuarter$dateSuffix"
+            val referer = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik"
             val request = Request.Builder()
                 .url(url)
                 .withBrowserHeaders(referer = referer)
@@ -343,7 +387,8 @@ class SchoolsByRemoteDataSourceImpl(
     override suspend fun getSchoolNews(subdomain: String): Result<List<NewsItem>> =
         withContext(Dispatchers.IO) {
             try {
-                val url = "https://$subdomain.schools.by/news"
+                val safeSub = validateSubdomain(subdomain)
+                val url = "https://$safeSub.schools.by/news"
                 val request = Request.Builder()
                     .url(url)
                     .withBrowserHeaders()
@@ -360,8 +405,13 @@ class SchoolsByRemoteDataSourceImpl(
                     doc.select(".sch_news_item, .news_item, article.news, div.news_block, .b-news-item").forEachIndexed { index, el ->
                         val titleEl = el.selectFirst(".title a, h2 a, h3 a, .news_title") ?: el.selectFirst("a[href*='/news/']")
                         val title = titleEl?.text()?.trim() ?: el.selectFirst("h2, h3")?.text()?.trim() ?: "Новость"
-                        val link = titleEl?.attr("href")?.let {
-                            if (it.startsWith("http")) it else "https://$subdomain.schools.by$it"
+                        val link = titleEl?.attr("href")?.trim()?.let { href ->
+                            when {
+                                href.startsWith("https://") -> href
+                                href.startsWith("http://") -> "https://" + href.removePrefix("http://")
+                                href.startsWith("/") -> "https://$safeSub.schools.by$href"
+                                else -> null
+                            }
                         }
                         val date = el.selectFirst(".line_small small, .date, .news_date, time")?.text()?.trim()
                         val snippet = el.selectFirst(".text p, .text, .content, .news_text, p")?.text()?.trim().orEmpty()
@@ -380,7 +430,8 @@ class SchoolsByRemoteDataSourceImpl(
     override suspend fun getMessages(subdomain: String): Result<List<MessageDialog>> =
         withContext(Dispatchers.IO) {
             try {
-                val url = "https://$subdomain.schools.by/messages"
+                val safeSub = validateSubdomain(subdomain)
+                val url = "https://$safeSub.schools.by/messages"
                 val request = Request.Builder()
                     .url(url)
                     .withBrowserHeaders()
@@ -427,8 +478,10 @@ class SchoolsByRemoteDataSourceImpl(
         pupilId: String
     ): Result<List<by.schoolbypro.data.model.TermMarkItem>> = withContext(Dispatchers.IO) {
         try {
-            val url = "https://$subdomain.schools.by/pupil/$pupilId/dnevnik/last-page"
-            val referer = "https://$subdomain.schools.by/pupil/$pupilId/dnevnik"
+            val safeSub = validateSubdomain(subdomain)
+            val safePupilId = validatePupilId(pupilId)
+            val url = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik/last-page"
+            val referer = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik"
             val request = Request.Builder()
                 .url(url)
                 .withBrowserHeaders(referer = referer)
@@ -451,20 +504,8 @@ class SchoolsByRemoteDataSourceImpl(
 }
 
 private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar): OkHttpClient {
-    val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-        override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
-    })
-
-    val sslContext = SSLContext.getInstance("TLS")
-    sslContext.init(null, trustAllCerts, SecureRandom())
-
     return OkHttpClient.Builder()
-        .sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
-        .hostnameVerifier { hostname, _ ->
-            hostname.endsWith("schools.by") || hostname == "schools.by"
-        }
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .cookieJar(cookieJar)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)

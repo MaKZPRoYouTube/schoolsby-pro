@@ -1,7 +1,9 @@
 package by.schoolbypro.domain
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 
 /**
  * Official Republic of Belarus Ministry of Education academic calendar & grade-level rules.
@@ -63,6 +65,42 @@ object BelarusSchoolCalendar {
             lower.contains("мед. подг") ||
             lower.contains("медицинск") ||
             lower.contains("медыцынск")
+    }
+
+    /**
+     * Returns the official inclusive [LocalDate] range for the given quarter (1..4)
+     * in the academic year determined by [referenceDate].
+     */
+    fun getQuarterDateRange(
+        quarterNumber: Int,
+        referenceDate: LocalDate = LocalDate.now(),
+        gradeLevel: Int? = null
+    ): ClosedRange<LocalDate>? {
+        val academicStartYear = if (referenceDate.monthValue >= 9) referenceDate.year else referenceDate.year - 1
+        val schedule = scheduleForAcademicYear(academicStartYear, gradeLevel)
+        return when (quarterNumber) {
+            1 -> schedule.q1Start..schedule.q1End
+            2 -> schedule.q2Start..schedule.q2End
+            3 -> schedule.q3Start..schedule.q3End
+            4 -> schedule.q4Start..schedule.q4End
+            else -> null
+        }
+    }
+
+    /**
+     * Checks whether the Monday–Sunday week containing [weekDate] overlaps the given [quarterNumber].
+     * Used to keep week paging strictly within the boundaries of the selected quarter.
+     */
+    fun doesWeekOverlapQuarter(
+        weekDate: LocalDate,
+        quarterNumber: Int,
+        referenceDate: LocalDate = LocalDate.now(),
+        gradeLevel: Int? = null
+    ): Boolean {
+        val range = getQuarterDateRange(quarterNumber, referenceDate, gradeLevel) ?: return true
+        val monday = weekDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val sunday = monday.plusDays(6)
+        return !sunday.isBefore(range.start) && !monday.isAfter(range.endInclusive)
     }
 
     fun getStatus(

@@ -137,6 +137,8 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="settings_accent">Accent Color</string>
+    <string name="settings_accent_standard">Standard</string>
+    <string name="settings_accent_pantone">Pantone Color of the Year</string>
     <string name="settings_mark_style">Mark Style</string>
     <string name="mark_style_glass">Glass</string>
     <string name="mark_style_vivid">Vivid</string>
@@ -159,7 +161,7 @@
     <!-- Progress Chart & Empty States -->
     <string name="chart_quarter_trend">Quarter Progress</string>
     <string name="chart_need_more_points">Trend chart appears after 2 days with marks</string>
-    <string name="chart_point_tooltip">%1$s • GPA %2$s (mark %3$s)</string>
+    <string name="chart_point_tooltip">%1$s • GPA %2$s • day: %3$s</string>
     <string name="empty_diary_subtitle">Pick another week or refresh your schedule</string>
     <string name="empty_report_subtitle">Summary marks will appear after syncing the report card</string>
     <string name="empty_subjects_title">No subjects yet</string>

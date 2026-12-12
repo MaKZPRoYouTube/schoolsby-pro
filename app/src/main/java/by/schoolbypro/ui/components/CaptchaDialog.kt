@@ -1,6 +1,8 @@
 package by.schoolbypro.ui.components
 
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -25,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +42,21 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import by.schoolbypro.SchoolByApplication
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
+    val candidate = rawUrl.trim().let {
+        if (it.startsWith("http://", ignoreCase = true)) {
+            "https://" + it.substring(7)
+        } else {
+            it
+        }
+    }
+    val parsed = candidate.toHttpUrlOrNull() ?: return null
+    val host = parsed.host.lowercase()
+    val allowedHost = host == "schools.by" || host.endsWith(".schools.by")
+    return if (parsed.isHttps && allowedHost) parsed.toString() else null
+}
 
 @Composable
 fun CaptchaDialog(
@@ -47,8 +65,16 @@ fun CaptchaDialog(
     onDismiss: () -> Unit
 ) {
     val storage = SchoolByApplication.instance.sessionStorage
+    val safeCaptchaUrl = remember(captchaUrl) { sanitizeSchoolsByHttpsUrl(captchaUrl) }
     var solvedCalled by remember { mutableStateOf(false) }
+    var sslBlocked by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(safeCaptchaUrl) {
+        if (safeCaptchaUrl == null) {
+            onDismiss()
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -56,6 +82,8 @@ fun CaptchaDialog(
             webViewRef = null
         }
     }
+
+    if (safeCaptchaUrl == null) return
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -90,7 +118,10 @@ fun CaptchaDialog(
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { webViewRef?.reload() }) {
+                    IconButton(onClick = {
+                        sslBlocked = false
+                        webViewRef?.reload()
+                    }) {
                         Icon(
                             Icons.Default.Refresh,
                             contentDescription = "Обновить",
@@ -107,9 +138,17 @@ fun CaptchaDialog(
                 }
 
                 Text(
-                    text = "schools.by запросил подтверждение. Введите проверочный код с картинки ниже:",
+                    text = if (sslBlocked) {
+                        "Соединение заблокировано из-за ошибки проверки SSL-сертификата."
+                    } else {
+                        "schools.by запросил подтверждение. Введите проверочный код с картинки ниже:"
+                    },
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    color = if (sslBlocked) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                    },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                 )
 
@@ -127,25 +166,28 @@ fun CaptchaDialog(
                                 webViewRef = this
                                 val cookieManager = CookieManager.getInstance()
                                 cookieManager.setAcceptCookie(true)
-                                cookieManager.setAcceptThirdPartyCookies(this, true)
+                                cookieManager.setAcceptThirdPartyCookies(this, false)
 
-                                // Inject session cookies
+                                // Inject session cookies only for validated HTTPS schools.by URL
                                 storage.getSessionCookie()?.let { sessionVal ->
                                     cookieManager.setCookie(
-                                        captchaUrl,
-                                        "sessionid=$sessionVal; Domain=.schools.by; Path=/"
+                                        safeCaptchaUrl,
+                                        "sessionid=$sessionVal; Domain=.schools.by; Path=/; Secure"
                                     )
                                 }
                                 storage.getCsrfToken()?.let { csrfVal ->
                                     cookieManager.setCookie(
-                                        captchaUrl,
-                                        "csrftoken=$csrfVal; Domain=.schools.by; Path=/"
+                                        safeCaptchaUrl,
+                                        "csrftoken=$csrfVal; Domain=.schools.by; Path=/; Secure"
                                     )
                                 }
                                 cookieManager.flush()
 
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.userAgentString =
                                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 
@@ -155,21 +197,36 @@ fun CaptchaDialog(
                                         handler: android.webkit.SslErrorHandler?,
                                         error: android.net.http.SslError?
                                     ) {
-                                        handler?.proceed()
+                                        sslBlocked = true
+                                        handler?.cancel()
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: WebResourceRequest?
+                                    ): Boolean {
+                                        val targetUrl = request?.url?.toString().orEmpty()
+                                        val upgraded = sanitizeSchoolsByHttpsUrl(targetUrl) ?: return true
+                                        if (!targetUrl.startsWith("https://", ignoreCase = true)) {
+                                            view?.loadUrl(upgraded)
+                                            return true
+                                        }
+                                        return false
                                     }
 
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
-                                        if (!solvedCalled && url != null && url.startsWith("http") && !url.contains("/captcha/")) {
+                                        val verifiedUrl = url?.let(::sanitizeSchoolsByHttpsUrl)
+                                        if (!solvedCalled && !sslBlocked && verifiedUrl != null && !verifiedUrl.contains("/captcha/")) {
                                             // Captcha successfully passed!
                                             solvedCalled = true
-                                            SchoolByApplication.instance.cookieJar.updateCookiesFromWeb(url)
+                                            SchoolByApplication.instance.cookieJar.updateCookiesFromWeb(verifiedUrl)
                                             onSolved()
                                         }
                                     }
                                 }
 
-                                loadUrl(captchaUrl)
+                                loadUrl(safeCaptchaUrl)
                             }
                         },
                         modifier = Modifier.fillMaxSize()

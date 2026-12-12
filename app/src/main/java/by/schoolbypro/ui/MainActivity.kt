@@ -282,7 +282,7 @@ fun MainAppContent(
                     animationSpec = if (!isSelected || appearance.powerSavingMode) {
                         tween(0)
                     } else {
-                        tween(120)
+                        by.schoolbypro.ui.components.AppleSprings.Transition
                     },
                     label = "tab_enter_${tab.name}"
                 )
@@ -303,8 +303,8 @@ fun MainAppContent(
                         }
                         .graphicsLayer {
                             if (isSelected && !appearance.powerSavingMode) {
-                                alpha = 0.65f + (0.35f * enterProgress)
-                                val scale = 0.992f + (0.008f * enterProgress)
+                                alpha = 0.60f + (0.40f * enterProgress)
+                                val scale = 0.988f + (0.012f * enterProgress)
                                 scaleX = scale
                                 scaleY = scale
                             } else {
@@ -350,12 +350,17 @@ fun MainAppContent(
                 enter = if (appearance.powerSavingMode) {
                     EnterTransition.None
                 } else {
-                    fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 14 }
+                    fadeIn(tween(180)) + slideInVertically(
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.86f,
+                            stiffness = 380f
+                        )
+                    ) { it / 12 }
                 },
                 exit = if (appearance.powerSavingMode) {
                     ExitTransition.None
                 } else {
-                    fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 14 }
+                    fadeOut(tween(150)) + slideOutVertically(tween(170)) { it / 12 }
                 },
                 modifier = Modifier
                     .fillMaxSize()

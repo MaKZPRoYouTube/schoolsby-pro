@@ -72,4 +72,30 @@ class DiaryWeekParserTest {
         val belYaz = monday.lessons.first { it.subject == "Бел. яз." }
         assertTrue(belYaz.looksLikeUpcomingTest)
     }
+
+    @Test
+    fun `parses multiple mark_box elements inside a single lesson`() {
+        val html = """
+            <div class="db_week" id="db_week_2026-12-07_2">
+              <div class="db_days">
+                <div class="db_day">
+                  <table class="db_table" id="db_table_07.12.26">
+                    <thead><tr><th class="lesson">Понедельник, 07.12</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <td class="lesson"><span>1. Математика</span></td>
+                        <td class="ht"><span class="ht-text">№ 12</span></td>
+                        <td class="mark"><div class="mark_box"><strong>9</strong></div><div class="mark_box"><strong>10</strong></div></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+        """.trimIndent()
+        val parsed = DiaryWeekParser.parse(html)
+        val math = parsed.days.single().lessons.single()
+        assertEquals("9/10", math.mark)
+        assertEquals(listOf(9, 10), math.numericGrades)
+    }
 }

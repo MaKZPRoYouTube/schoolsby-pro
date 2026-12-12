@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import by.schoolbypro.R
@@ -141,6 +142,12 @@ data class UiDensity(
 
 val LocalUiDensity = staticCompositionLocalOf { UiDensity() }
 
+/**
+ * Apple Liquid Glass concentric curvature formula:
+ * R_inner = max(0, R_outer - inset)
+ */
+fun concentricRadius(outerRadius: Dp, inset: Dp): Dp = (outerRadius - inset).coerceAtLeast(0.dp)
+
 @Composable
 fun SchoolByTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -159,10 +166,10 @@ fun SchoolByTheme(
     val colorScheme = if (isDark) {
         darkColorScheme(
             primary = accentPalette.darkPrimary,
-            onPrimary = Color(0xFF06111E),
+            onPrimary = accentPalette.darkOnPrimary,
             primaryContainer = accentPalette.darkContainer,
-            onPrimaryContainer = Color(0xFFEFF6FF),
-            secondary = Color(0xFF60A5FA),
+            onPrimaryContainer = Color(0xFFF1F5F9),
+            secondary = accentPalette.darkPrimary.copy(alpha = 0.85f),
             tertiary = Color(0xFF34D399),
             background = DarkBackground,
             onBackground = DarkOnBackground,
@@ -178,10 +185,10 @@ fun SchoolByTheme(
     } else {
         lightColorScheme(
             primary = accentPalette.lightPrimary,
-            onPrimary = Color.White,
+            onPrimary = accentPalette.lightOnPrimary,
             primaryContainer = accentPalette.lightContainer,
-            onPrimaryContainer = Color(0xFF0A2540),
-            secondary = Color(0xFF2563EB),
+            onPrimaryContainer = Color(0xFF0F172A),
+            secondary = accentPalette.lightPrimary.copy(alpha = 0.85f),
             tertiary = Color(0xFF10B981),
             background = LightBackground,
             onBackground = LightOnBackground,

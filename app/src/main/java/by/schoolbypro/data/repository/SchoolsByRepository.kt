@@ -413,20 +413,24 @@ class SchoolsByRepositoryImpl(
 
         val week = weekResult.getOrThrow()
 
-        val weekBelongsToQuarter = week.weekId == null || week.weekId.contains("_$effectiveQuarterId") || targetQuarter?.isCurrent == true
+        val weekBelongsToQuarter = week.weekId == null ||
+            week.weekId.contains("_$effectiveQuarterId") ||
+            (weekDate == null && targetQuarter?.isCurrent == true)
         if (!weekBelongsToQuarter) {
-            val emptyWeek = by.schoolbypro.data.model.WeekEntry(
-                weekId = null,
-                weekDate = null,
-                hasExtendedPackage = week.hasExtendedPackage,
-                missedLessons = null,
-                missedUnexcused = null,
-                isSigned = false,
-                prevWeekDate = null,
-                nextWeekDate = null,
-                days = emptyList()
-            )
-            _currentWeek.value = emptyWeek
+            if (weekDate == null) {
+                val emptyWeek = by.schoolbypro.data.model.WeekEntry(
+                    weekId = null,
+                    weekDate = null,
+                    hasExtendedPackage = week.hasExtendedPackage,
+                    missedLessons = null,
+                    missedUnexcused = null,
+                    isSigned = false,
+                    prevWeekDate = null,
+                    nextWeekDate = null,
+                    days = emptyList()
+                )
+                _currentWeek.value = emptyWeek
+            }
             return Result.success(emptyList())
         }
 
@@ -524,7 +528,7 @@ class SchoolsByRepositoryImpl(
 
             day.lessons.forEachIndexed { lessonIdx, lesson ->
                 val numStr = lesson.number?.toString() ?: "l$lessonIdx"
-                val lessonId = "${dayId}_${numStr}_${lesson.subject}"
+                val lessonId = "${dayId}_${numStr}_${lessonIdx}_${lesson.subject}"
                 val absoluteLinks = lesson.homeworkLinks.map { link ->
                     if (link.startsWith("/")) "https://$subdomain.schools.by$link" else link
                 }

@@ -69,4 +69,27 @@ class BelarusSchoolCalendarTest {
         assertTrue(BelarusSchoolCalendar.is10thGradeDpySubject("ДПЮ"))
         assertFalse(BelarusSchoolCalendar.is10thGradeDpySubject("Математика"))
     }
+
+    @Test
+    fun `restricts weeks strictly within selected quarter boundaries`() {
+        // 2026/2027 Q1: 2026-09-01 .. 2026-10-31
+        val q1Ref = LocalDate.of(2026, 9, 14)
+        assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 8, 31), 1, q1Ref))
+        assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 8, 24), 1, q1Ref))
+        assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 10, 26), 1, q1Ref))
+        assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 11, 2), 1, q1Ref))
+
+        // 2026/2027 Q2: 2026-11-09 .. 2026-12-24
+        val q2Ref = LocalDate.of(2026, 12, 12)
+        assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 11, 2), 2, q2Ref))
+        assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 11, 9), 2, q2Ref))
+        assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 12, 21), 2, q2Ref))
+        assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 12, 28), 2, q2Ref))
+
+        // 2026/2027 Q4 upper grades end May 25 vs 8th grade ends May 31
+        val q4Ref = LocalDate.of(2027, 4, 15)
+        assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2027, 5, 24), 4, q4Ref, gradeLevel = 10))
+        assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2027, 5, 31), 4, q4Ref, gradeLevel = 10))
+        assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2027, 5, 31), 4, q4Ref, gradeLevel = 8))
+    }
 }

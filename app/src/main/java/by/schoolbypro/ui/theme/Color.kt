@@ -20,8 +20,14 @@ enum class AccentPalette(
     val lightPrimary: Color,
     val darkPrimary: Color,
     val lightContainer: Color,
-    val darkContainer: Color
+    val darkContainer: Color,
+    val lightOnPrimary: Color = Color.White,
+    val darkOnPrimary: Color = Color(0xFF06111E),
+    val isPantone: Boolean = false,
+    val pantoneYear: Int? = null,
+    val pantoneCode: String? = null
 ) {
+    // Standard Minimalist Accents
     AZURE(
         id = "AZURE",
         labelRu = "Лазурный",
@@ -60,7 +66,8 @@ enum class AccentPalette(
         lightPrimary = Color(0xFFD97706),
         darkPrimary = Color(0xFFFBBF24),
         lightContainer = Color(0xFFFFF6E5),
-        darkContainer = Color(0xFF35260C)
+        darkContainer = Color(0xFF35260C),
+        darkOnPrimary = Color(0xFF1F1402)
     ),
     CRIMSON(
         id = "CRIMSON",
@@ -70,7 +77,8 @@ enum class AccentPalette(
         lightPrimary = Color(0xFFE11D48),
         darkPrimary = Color(0xFFFB7185),
         lightContainer = Color(0xFFFFEBF0),
-        darkContainer = Color(0xFF3A1421)
+        darkContainer = Color(0xFF3A1421),
+        darkOnPrimary = Color(0xFF2B0712)
     ),
     GRAPHITE(
         id = "GRAPHITE",
@@ -80,11 +88,91 @@ enum class AccentPalette(
         lightPrimary = Color(0xFF334155),
         darkPrimary = Color(0xFFCBD5E1),
         lightContainer = Color(0xFFEFF2F7),
-        darkContainer = Color(0xFF1E2430)
+        darkContainer = Color(0xFF1E2430),
+        darkOnPrimary = Color(0xFF0F172A)
+    ),
+
+    // Pantone Color of the Year Collection (2022–2026) — strict minimalist calibration
+    PANTONE_CLOUD_DANCER(
+        id = "PANTONE_CLOUD_DANCER",
+        labelRu = "Cloud Dancer",
+        labelBe = "Cloud Dancer",
+        labelEn = "Cloud Dancer",
+        lightPrimary = Color(0xFF57534E),
+        darkPrimary = Color(0xFFEAE6DF), // PANTONE 11-4201 (#F0EEE9 calibrated)
+        lightContainer = Color(0xFFF0EEE9),
+        darkContainer = Color(0xFF2B2926),
+        lightOnPrimary = Color(0xFFFAF9F6),
+        darkOnPrimary = Color(0xFF1C1917),
+        isPantone = true,
+        pantoneYear = 2026,
+        pantoneCode = "11-4201"
+    ),
+    PANTONE_MOCHA_MOUSSE(
+        id = "PANTONE_MOCHA_MOUSSE",
+        labelRu = "Mocha Mousse",
+        labelBe = "Mocha Mousse",
+        labelEn = "Mocha Mousse",
+        lightPrimary = Color(0xFF8C624F), // PANTONE 17-1230 (#A47864 high-contrast light)
+        darkPrimary = Color(0xFFCFA28E),
+        lightContainer = Color(0xFFF4ECE8),
+        darkContainer = Color(0xFF33241D),
+        lightOnPrimary = Color.White,
+        darkOnPrimary = Color(0xFF231610),
+        isPantone = true,
+        pantoneYear = 2025,
+        pantoneCode = "17-1230"
+    ),
+    PANTONE_PEACH_FUZZ(
+        id = "PANTONE_PEACH_FUZZ",
+        labelRu = "Peach Fuzz",
+        labelBe = "Peach Fuzz",
+        labelEn = "Peach Fuzz",
+        lightPrimary = Color(0xFFC2643B), // PANTONE 13-1023 (#FFBE98 calibrated for text legibility)
+        darkPrimary = Color(0xFFFFBE98),
+        lightContainer = Color(0xFFFFF0E7),
+        darkContainer = Color(0xFF382217),
+        lightOnPrimary = Color.White,
+        darkOnPrimary = Color(0xFF2B1308),
+        isPantone = true,
+        pantoneYear = 2024,
+        pantoneCode = "13-1023"
+    ),
+    PANTONE_VIVA_MAGENTA(
+        id = "PANTONE_VIVA_MAGENTA",
+        labelRu = "Viva Magenta",
+        labelBe = "Viva Magenta",
+        labelEn = "Viva Magenta",
+        lightPrimary = Color(0xFFBB2649), // PANTONE 18-1750 (#BB2649 exact)
+        darkPrimary = Color(0xFFF26B8A),
+        lightContainer = Color(0xFFFCE8EE),
+        darkContainer = Color(0xFF3B1522),
+        lightOnPrimary = Color.White,
+        darkOnPrimary = Color(0xFF2B0712),
+        isPantone = true,
+        pantoneYear = 2023,
+        pantoneCode = "18-1750"
+    ),
+    PANTONE_VERY_PERI(
+        id = "PANTONE_VERY_PERI",
+        labelRu = "Very Peri",
+        labelBe = "Very Peri",
+        labelEn = "Very Peri",
+        lightPrimary = Color(0xFF6667AB), // PANTONE 17-3938 (#6667AB exact)
+        darkPrimary = Color(0xFF9FA1EA),
+        lightContainer = Color(0xFFECECFA),
+        darkContainer = Color(0xFF212242),
+        lightOnPrimary = Color.White,
+        darkOnPrimary = Color(0xFF131438),
+        isPantone = true,
+        pantoneYear = 2022,
+        pantoneCode = "17-3938"
     );
 
     companion object {
         fun fromId(id: String): AccentPalette = entries.find { it.id == id } ?: AZURE
+        val standardPalettes: List<AccentPalette> get() = entries.filter { !it.isPantone }
+        val pantonePalettes: List<AccentPalette> get() = entries.filter { it.isPantone }
     }
 }
 

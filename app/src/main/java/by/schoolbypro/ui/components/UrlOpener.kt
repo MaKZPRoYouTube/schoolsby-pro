@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -33,8 +35,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +52,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import by.schoolbypro.R
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -54,18 +60,45 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private val PORT_PREFIX_REGEX = Regex("^\\d+(?:$|[/\\?#]).*")
+
+internal fun sanitizeHttpUrl(rawUrl: String, requireHttps: Boolean = false): String? {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty() || trimmed.any { it.isISOControl() }) return null
+
+    val colonIndex = trimmed.indexOf(':')
+    val firstDelimiter = trimmed.indexOfAny(charArrayOf('/', '?', '#'))
+    if (colonIndex > 0 && (firstDelimiter == -1 || colonIndex < firstDelimiter)) {
+        val afterColon = trimmed.substring(colonIndex + 1)
+        val looksLikePort = PORT_PREFIX_REGEX.matches(afterColon)
+        if (!looksLikePort) {
+            val scheme = trimmed.substring(0, colonIndex).lowercase()
+            if (scheme != "https" && scheme != "http") {
+                return null
+            }
+        }
+    }
+
+    val candidate = when {
+        trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+        trimmed.startsWith("http://", ignoreCase = true) ->
+            if (requireHttps) "https://" + trimmed.substring(7) else trimmed
+        trimmed.startsWith("//") -> "https:$trimmed"
+        else -> "https://$trimmed"
+    }
+
+    val parsed = candidate.toHttpUrlOrNull() ?: return null
+    if (parsed.host.isBlank()) return null
+    if (requireHttps && !parsed.isHttps) return null
+    return parsed.toString()
+}
+
 fun openExternalUrl(
     context: Context,
     rawUrl: String,
     onFallbackInApp: (() -> Unit)? = null
 ) {
-    val trimmed = rawUrl.trim()
-    if (trimmed.isEmpty()) return
-    val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-        trimmed
-    } else {
-        "https://$trimmed"
-    }
+    val normalized = sanitizeHttpUrl(rawUrl, requireHttps = false) ?: return
 
     val activity = context.findActivity()
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
@@ -96,7 +129,24 @@ fun InAppBrowserDialog(
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val safeUrl = remember(url) { sanitizeHttpUrl(url, requireHttps = true) }
     var progress by remember { mutableIntStateOf(0) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(safeUrl) {
+        if (safeUrl == null) {
+            onDismiss()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.destroy()
+            webViewRef = null
+        }
+    }
+
+    if (safeUrl == null) return
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -132,10 +182,10 @@ fun InAppBrowserDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { openExternalUrl(context, url) }) {
+                    IconButton(onClick = { openExternalUrl(context, safeUrl) }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = url,
+                            contentDescription = safeUrl,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
@@ -160,9 +210,14 @@ fun InAppBrowserDialog(
                         factory = { ctx ->
                             val safeCtx = ctx.findActivity() ?: ctx
                             WebView(safeCtx).apply {
+                                webViewRef = this
                                 CookieManager.getInstance().setAcceptCookie(true)
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         progress = newProgress
@@ -174,10 +229,23 @@ fun InAppBrowserDialog(
                                         handler: android.webkit.SslErrorHandler?,
                                         error: android.net.http.SslError?
                                     ) {
-                                        handler?.proceed()
+                                        handler?.cancel()
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: WebResourceRequest?
+                                    ): Boolean {
+                                        val target = request?.url?.toString().orEmpty()
+                                        val upgraded = sanitizeHttpUrl(target, requireHttps = true) ?: return true
+                                        if (!target.startsWith("https://", ignoreCase = true)) {
+                                            view?.loadUrl(upgraded)
+                                            return true
+                                        }
+                                        return false
                                     }
                                 }
-                                loadUrl(url)
+                                loadUrl(safeUrl)
                             }
                         },
                         modifier = Modifier.fillMaxSize()

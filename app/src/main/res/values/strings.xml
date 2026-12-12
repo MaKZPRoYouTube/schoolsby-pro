@@ -137,6 +137,8 @@
     <string name="theme_light">Белая</string>
     <string name="theme_dark">Чёрная</string>
     <string name="settings_accent">Основной цвет</string>
+    <string name="settings_accent_standard">Базовые</string>
+    <string name="settings_accent_pantone">Pantone Color of the Year</string>
     <string name="settings_mark_style">Стиль отметок</string>
     <string name="mark_style_glass">Стекло</string>
     <string name="mark_style_vivid">Яркий</string>
@@ -159,7 +161,7 @@
     <!-- Progress Chart & Empty States -->
     <string name="chart_quarter_trend">Динамика за четверть</string>
     <string name="chart_need_more_points">График появится после 2 дней с отметками</string>
-    <string name="chart_point_tooltip">%1$s • Ср. балл %2$s (отм. %3$s)</string>
+    <string name="chart_point_tooltip">%1$s • Ср. балл %2$s • за день: %3$s</string>
     <string name="empty_diary_subtitle">Выберите другую неделю или обновите расписание</string>
     <string name="empty_report_subtitle">Итоговые данные появятся после синхронизации табеля</string>
     <string name="empty_subjects_title">Предметов пока нет</string>
