@@ -1,10 +1,15 @@
 package by.schoolbypro.ui.screens
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -113,6 +118,18 @@ fun ProfileSettingsScreen(
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
     var showLogoutDialog by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && NotificationHelper.sendTestNotification(context)) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.settings_test_notif),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val gradeLevel = remember(state.className) {
         BelarusSchoolCalendar.extractGradeLevel(state.className)
@@ -642,12 +659,20 @@ fun ProfileSettingsScreen(
 
                         OutlinedButton(
                             onClick = {
-                                NotificationHelper.sendTestNotification(context)
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.settings_test_notif),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else if (NotificationHelper.sendTestNotification(context)) {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.settings_test_notif),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)

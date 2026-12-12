@@ -3,6 +3,7 @@ package by.schoolbypro.ui
 import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Configuration
@@ -88,6 +89,7 @@ import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import by.schoolbypro.ui.viewmodel.HomeViewModel
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
+import by.schoolbypro.worker.NotificationHelper
 import java.util.Locale
 
 enum class NavigationTab(
@@ -103,6 +105,22 @@ enum class NavigationTab(
     PROFILE(R.string.tab_profile, Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
 }
 
+internal data class PendingTabRequest(
+    val tab: NavigationTab,
+    val requestId: Int
+)
+
+internal fun resolveNavigationTabForAction(action: String?, targetTabExtra: String?): NavigationTab? {
+    return if (
+        action == NotificationHelper.ACTION_OPEN_DIARY ||
+        targetTabExtra == NotificationHelper.TARGET_TAB_DIARY
+    ) {
+        NavigationTab.DIARY
+    } else {
+        null
+    }
+}
+
 private class LocalizedActivityContextWrapper(
     base: Context,
     private val localizedResources: Resources
@@ -113,8 +131,32 @@ private class LocalizedActivityContextWrapper(
 
 class MainActivity : ComponentActivity() {
 
+    private var nextTabRequestId = 1
+    private var pendingTabRequest by mutableStateOf<PendingTabRequest?>(null)
+
+    private fun resolveTargetTabFromIntent(intent: Intent?): NavigationTab? {
+        if (intent == null) return null
+        return resolveNavigationTabForAction(
+            action = intent.action,
+            targetTabExtra = intent.getStringExtra(NotificationHelper.EXTRA_TARGET_TAB)
+        )
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resolveTargetTabFromIntent(intent)?.let { tab ->
+            pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            resolveTargetTabFromIntent(intent)?.let { tab ->
+                pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
+            }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -208,6 +250,8 @@ class MainActivity : ComponentActivity() {
                                     MainAppContent(
                                         authViewModel = authViewModel,
                                         settingsViewModel = settingsViewModel,
+                                        pendingTabRequest = pendingTabRequest,
+                                        onConsumeTabRequest = { pendingTabRequest = null },
                                         onLoggedOut = { settingsViewModel.reloadProfile() }
                                     )
                                 }
@@ -221,9 +265,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MainAppContent(
+internal fun MainAppContent(
     authViewModel: AuthViewModel,
     settingsViewModel: SettingsViewModel,
+    pendingTabRequest: PendingTabRequest?,
+    onConsumeTabRequest: () -> Unit,
     onLoggedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -261,6 +307,17 @@ fun MainAppContent(
     val diaryViewModel: DiaryViewModel = viewModel { DiaryViewModel(repository) }
     val analyticsViewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel(repository) }
     val newsViewModel: NewsViewModel = viewModel { NewsViewModel(repository) }
+
+    LaunchedEffect(pendingTabRequest) {
+        val request = pendingTabRequest ?: return@LaunchedEffect
+        showNewsOverlay = false
+        val wasDiaryAlreadyVisited = visitedTabs.contains(NavigationTab.DIARY)
+        currentTab = request.tab
+        if (request.tab == NavigationTab.DIARY && wasDiaryAlreadyVisited) {
+            diaryViewModel.loadCurrentWeek()
+        }
+        onConsumeTabRequest()
+    }
 
     BackHandler(enabled = showNewsOverlay) { showNewsOverlay = false }
 
