@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -181,7 +182,7 @@ class SchoolsByRepositoryImpl(
                     QuarterTab(id = it.id, label = it.label, isCurrent = it.isCurrent)
                 }
             }
-        }
+        }.distinctUntilChanged()
     }
 
     override fun getDaysWithLessons(quarterId: String, weekId: String?): Flow<List<DayWithLessons>> {
@@ -339,12 +340,6 @@ class SchoolsByRepositoryImpl(
         force: Boolean,
         weekDate: LocalDate?
     ): Result<List<NewMarkEvent>> = syncMutex.withLock {
-        val now = System.currentTimeMillis()
-        if (!force && quarterId == null && weekDate == null &&
-            _currentWeek.value != null && now - lastDefaultDiarySyncAt < 15_000L
-        ) {
-            return@withLock Result.success(emptyList())
-        }
         val subdomain = sessionStorage.getSubdomain()
             ?: return Result.failure(IOException("Не указан поддомен школы"))
         val pupilId = sessionStorage.getPupilId()
@@ -355,6 +350,14 @@ class SchoolsByRepositoryImpl(
             cachedQuarters.find { it.id == quarterId }
         } else {
             cachedQuarters.find { it.isCurrent } ?: cachedQuarters.firstOrNull()
+        }
+
+        val now = System.currentTimeMillis()
+        val isDefaultCurrentTarget = weekDate == null && (quarterId == null || targetQuarter?.isCurrent == true)
+        if (!force && isDefaultCurrentTarget &&
+            _currentWeek.value != null && now - lastDefaultDiarySyncAt < 20_000L
+        ) {
+            return@withLock Result.success(emptyList())
         }
 
         val activeQuarters: List<QuarterTab>
@@ -478,7 +481,7 @@ class SchoolsByRepositoryImpl(
             } catch (ignored: Exception) {}
         }
 
-        if (quarterId == null && weekDate == null) {
+        if (isDefaultCurrentTarget) {
             lastDefaultDiarySyncAt = System.currentTimeMillis()
         }
         sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
@@ -640,7 +643,6 @@ class SchoolsByRepositoryImpl(
                     loadedWeekIds.add(weekDateStr)
 
                     saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
-                    recalculateSummaries(pupilId, quarterId)
 
                     val nextPrev = pastWeek.prevWeekDate
                     if (nextPrev == null || nextPrev >= prevDate || (pastWeek.weekDate != null && nextPrev >= pastWeek.weekDate)) {
