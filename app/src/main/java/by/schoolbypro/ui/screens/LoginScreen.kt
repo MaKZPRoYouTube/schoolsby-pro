@@ -1,5 +1,11 @@
 package by.schoolbypro.ui.screens
 
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -48,6 +54,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -69,6 +76,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +86,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -100,6 +109,10 @@ import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.ThemeMode
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val RESET_PASSWORD_URL = "https://schools.by/login/reset-password"
 
@@ -111,6 +124,8 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val coroutineScope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsState()
     val settingsState by settingsViewModel.uiState.collectAsState()
     val appearance = LocalAppearance.current
@@ -120,6 +135,8 @@ fun LoginScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var showForgotSheet by remember { mutableStateOf(false) }
     var showResetWebDialog by remember { mutableStateOf(false) }
+    var showSupportSheet by remember { mutableStateOf(false) }
+    var isSharingApk by remember { mutableStateOf(false) }
 
     val emptyMsg = stringResource(R.string.login_empty_fields)
 
@@ -264,6 +281,155 @@ fun LoginScreen(
         }
     }
 
+    if (showSupportSheet) {
+        val supportSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val appVersion = remember(context) { getAppVersionLabel(context) }
+        ModalBottomSheet(
+            onDismissRequest = { showSupportSheet = false },
+            sheetState = supportSheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "APK и поддержка",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                GlassCard(
+                    cornerRadius = 16.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Версия приложения: $appVersion",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Android ${Build.VERSION.RELEASE} • ${Build.MANUFACTURER} ${Build.MODEL}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!state.errorMessage.isNullOrBlank()) {
+                            Text(
+                                text = "Последняя ошибка: ${state.errorMessage}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        if (!isSharingApk) {
+                            isSharingApk = true
+                            coroutineScope.launch {
+                                val ok = shareInstalledApk(context)
+                                isSharingApk = false
+                                if (ok) {
+                                    showSupportSheet = false
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "Не удалось экспортировать APK. Отправляем статус поддержки.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    shareSupportStatus(
+                                        context = context,
+                                        languageCode = settingsState.languageCode,
+                                        errorMessage = state.errorMessage
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isSharingApk,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("share_apk_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    if (isSharingApk) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Отправить APK файл",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        showSupportSheet = false
+                        shareSupportStatus(
+                            context = context,
+                            languageCode = settingsState.languageCode,
+                            errorMessage = state.errorMessage
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("share_support_status_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = "Поделиться статусом для поддержки",
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                TextButton(
+                    onClick = { showSupportSheet = false },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(stringResource(R.string.common_close))
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
+    }
+
     AmbientBackdrop {
         BoxWithConstraints(
             modifier = Modifier
@@ -343,30 +509,56 @@ fun LoginScreen(
                     ThemeMode.LIGHT -> Icons.Default.LightMode
                     ThemeMode.DARK -> Icons.Default.DarkMode
                 }
-                IconButton(
-                    onClick = { settingsViewModel.setThemeMode(nextTheme) },
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                            CircleShape
-                        )
-                        .testTag("login_theme_toggle")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AnimatedContent(
-                        targetState = themeIcon,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                        label = "login_theme_icon"
-                    ) { icon ->
+                    IconButton(
+                        onClick = { showSupportSheet = true },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                CircleShape
+                            )
+                            .testTag("login_support_apk_button")
+                    ) {
                         Icon(
-                            imageVector = icon,
-                            contentDescription = stringResource(R.string.settings_theme),
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "APK и поддержка",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
+                    }
+
+                    IconButton(
+                        onClick = { settingsViewModel.setThemeMode(nextTheme) },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                CircleShape
+                            )
+                            .testTag("login_theme_toggle")
+                    ) {
+                        AnimatedContent(
+                            targetState = themeIcon,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                            label = "login_theme_icon"
+                        ) { icon ->
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = stringResource(R.string.settings_theme),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -544,7 +736,10 @@ fun LoginScreen(
                             imeAction = ImeAction.Done
                         ),
                         keyboardActions = KeyboardActions(
-                            onDone = { viewModel.login(username, password, emptyMsg) }
+                            onDone = {
+                                focusManager.clearFocus()
+                                viewModel.login(username.trim(), password, emptyMsg)
+                            }
                         ),
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -598,7 +793,10 @@ fun LoginScreen(
                     }
 
                     Button(
-                        onClick = { viewModel.login(username, password, emptyMsg) },
+                        onClick = {
+                            focusManager.clearFocus()
+                            viewModel.login(username.trim(), password, emptyMsg)
+                        },
                         enabled = !state.isLoading,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
@@ -664,5 +862,111 @@ fun LoginScreen(
             }
             }
         }
+    }
+}
+
+private fun getAppVersionLabel(context: Context): String {
+    return try {
+        @Suppress("DEPRECATION")
+        val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val versionName = pInfo.versionName ?: "unknown"
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            pInfo.versionCode.toLong()
+        }
+        "$versionName ($versionCode)"
+    } catch (_: Exception) {
+        "unknown"
+    }
+}
+
+private fun shareSupportStatus(
+    context: Context,
+    languageCode: String,
+    errorMessage: String?
+) {
+    val version = getAppVersionLabel(context)
+    val statusLine = if (errorMessage.isNullOrBlank()) {
+        "Статус входа: ожидание авторизации"
+    } else {
+        "Ошибка входа: $errorMessage"
+    }
+    val report = buildString {
+        appendLine("Shkolyar — статус для поддержки")
+        appendLine("Версия: $version")
+        appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+        appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
+        appendLine("Язык: $languageCode")
+        append(statusLine)
+    }
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Shkolyar — статус поддержки")
+        putExtra(Intent.EXTRA_TEXT, report)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, "Поделиться статусом"))
+    } catch (_: Exception) {
+    }
+}
+
+private suspend fun shareInstalledApk(context: Context): Boolean {
+    val sourcePath = context.applicationInfo.publicSourceDir ?: context.applicationInfo.sourceDir
+        ?: return false
+    val sourceFile = File(sourcePath)
+    if (!sourceFile.exists()) return false
+
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        return false
+    }
+
+    val versionSuffix = getAppVersionLabel(context)
+        .substringBefore(" ")
+        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val fileName = "Shkolyar-$versionSuffix.apk"
+
+    val uri = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: return@withContext null
+        try {
+            resolver.openOutputStream(insertedUri)?.use { out ->
+                sourceFile.inputStream().use { input ->
+                    input.copyTo(out)
+                }
+            } ?: return@withContext null
+
+            val doneValues = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(insertedUri, doneValues, null, null)
+            insertedUri
+        } catch (_: Exception) {
+            try {
+                resolver.delete(insertedUri, null, null)
+            } catch (_: Exception) {
+            }
+            null
+        }
+    } ?: return false
+
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/vnd.android.package-archive"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, fileName)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        context.startActivity(Intent.createChooser(shareIntent, "Отправить APK файл"))
+        true
+    } catch (_: Exception) {
+        false
     }
 }

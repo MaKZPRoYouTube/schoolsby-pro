@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,6 +24,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +47,15 @@ fun CaptchaDialog(
     onDismiss: () -> Unit
 ) {
     val storage = SchoolByApplication.instance.sessionStorage
+    var solvedCalled by remember { mutableStateOf(false) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.destroy()
+            webViewRef = null
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -75,6 +90,13 @@ fun CaptchaDialog(
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = { webViewRef?.reload() }) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Обновить",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             Icons.Default.Close,
@@ -102,8 +124,10 @@ fun CaptchaDialog(
                     AndroidView(
                         factory = { context ->
                             WebView(context.findActivity() ?: context).apply {
+                                webViewRef = this
                                 val cookieManager = CookieManager.getInstance()
                                 cookieManager.setAcceptCookie(true)
+                                cookieManager.setAcceptThirdPartyCookies(this, true)
 
                                 // Inject session cookies
                                 storage.getSessionCookie()?.let { sessionVal ->
@@ -136,8 +160,9 @@ fun CaptchaDialog(
 
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
-                                        if (url != null && url.startsWith("http") && !url.contains("/captcha/")) {
+                                        if (!solvedCalled && url != null && url.startsWith("http") && !url.contains("/captcha/")) {
                                             // Captcha successfully passed!
+                                            solvedCalled = true
                                             SchoolByApplication.instance.cookieJar.updateCookiesFromWeb(url)
                                             onSolved()
                                         }
