@@ -12,6 +12,7 @@ import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
+import by.schoolbypro.domain.model.GpaTrendPoint
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 // ---------------- SETTINGS & APPEARANCE ----------------
 data class SettingsUiState(
@@ -202,6 +204,7 @@ data class HomeUiState(
     val todayDay: DayWithLessons? = null,
     val tomorrowDay: DayWithLessons? = null,
     val quarterMarksFeed: List<QuarterMarkFeedItem> = emptyList(),
+    val gpaTrend: List<GpaTrendPoint> = emptyList(),
     val unseenNewMarksCount: Int = 0,
     val overallAverage: Double = 0.0,
     val atRiskSubjects: List<SubjectSummary> = emptyList(),
@@ -303,6 +306,8 @@ class HomeViewModel(
                 }
             }
 
+        val trend = buildQuarterGpaTrend(allDays)
+
         return current.copy(
             studentName = repository.getStudentName(),
             className = repository.getClassName(),
@@ -310,6 +315,7 @@ class HomeViewModel(
             todayDay = todayDay,
             tomorrowDay = tomorrowDay,
             quarterMarksFeed = feedItems,
+            gpaTrend = trend,
             unseenNewMarksCount = feedItems.count { it.isNew },
             calendarStatus = BelarusSchoolCalendar.getStatus(today = today, className = repository.getClassName()),
             completedHomeworkKeys = repository.getCompletedHomeworkKeys(),
@@ -593,6 +599,7 @@ data class AnalyticsUiState(
     val currentQuarterIndex: Int = 0,
     val summaries: List<SubjectSummary> = emptyList(),
     val currentQuarterSummaries: List<SubjectSummary> = emptyList(),
+    val gpaTrend: List<GpaTrendPoint> = emptyList(),
     val overallAverage: Double = 0.0,
     val atRiskSubjects: List<SubjectSummary> = emptyList(),
     val sortMode: SubjectSortMode = SubjectSortMode.ALPHABET,
@@ -621,6 +628,7 @@ class AnalyticsViewModel(
     val uiState: StateFlow<AnalyticsUiState> = _uiState.asStateFlow()
 
     private var summaryJob: Job? = null
+    private var daysTrendJob: Job? = null
     private var currentQuarterJob: Job? = null
     private var observedCurrentQuarterId: String? = null
     private var observedSelectedQuarterId: String? = null
@@ -653,7 +661,16 @@ class AnalyticsViewModel(
             if (selected != null && selected != observedSelectedQuarterId) {
                 observedSelectedQuarterId = selected
                 observeSummaries(selected)
+                observeDaysTrend(selected)
             }
+        }.launchIn(viewModelScope)
+    }
+
+    private fun observeDaysTrend(quarterId: String) {
+        daysTrendJob?.cancel()
+        daysTrendJob = repository.getAllDaysWithLessons(quarterId).onEach { days ->
+            val trend = withContext(Dispatchers.Default) { buildQuarterGpaTrend(days) }
+            _uiState.value = _uiState.value.copy(gpaTrend = trend)
         }.launchIn(viewModelScope)
     }
 
@@ -703,6 +720,7 @@ class AnalyticsViewModel(
         observedSelectedQuarterId = quarterId
         _uiState.value = _uiState.value.copy(selectedQuarterId = quarterId)
         observeSummaries(quarterId)
+        observeDaysTrend(quarterId)
     }
 
     private fun observeSummaries(quarterId: String) {
@@ -862,4 +880,39 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
     fun refresh() {
         viewModelScope.launch { repository.syncNews() }
     }
+}
+
+private fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendPoint> {
+    val formatter = DateTimeFormatter.ofPattern("dd.MM")
+    val sorted = allDays
+        .map { day ->
+            val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            day to date
+        }
+        .sortedWith(compareBy<Pair<DayWithLessons, LocalDate?>> { it.second ?: LocalDate.MAX }.thenBy { it.first.dayId })
+
+    var runningSum = 0
+    var runningCount = 0
+    val points = mutableListOf<GpaTrendPoint>()
+
+    sorted.forEach { (day, date) ->
+        val dayGrades = day.lessons.flatMap { it.numericGrades }
+        if (dayGrades.isNotEmpty()) {
+            runningSum += dayGrades.sum()
+            runningCount += dayGrades.size
+            val lastLessonMark = day.lessons.lastOrNull { it.numericGrades.isNotEmpty() }
+                ?.let { it.mark ?: it.numericGrades.joinToString("/") }
+                ?: dayGrades.last().toString()
+            val label = date?.format(formatter) ?: day.label?.take(8).orEmpty()
+            points.add(
+                GpaTrendPoint(
+                    dateLabel = label,
+                    average = runningSum.toDouble() / runningCount,
+                    lastMark = lastLessonMark,
+                    marksCount = runningCount
+                )
+            )
+        }
+    }
+    return points
 }

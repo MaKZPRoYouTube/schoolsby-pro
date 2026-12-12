@@ -18,18 +18,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,7 +49,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,13 +73,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import by.schoolbypro.R
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.components.TelegramPillChip
 import by.schoolbypro.ui.components.openExternalUrl
+import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.AccentPalette
 import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.ThemeMode
@@ -102,6 +105,7 @@ fun ProfileSettingsScreen(
     val state by settingsViewModel.uiState.collectAsState()
     val context = LocalContext.current
     val appearance = LocalAppearance.current
+    val density = LocalUiDensity.current
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     val gradeLevel = remember(state.className) {
@@ -133,37 +137,35 @@ fun ProfileSettingsScreen(
         )
     }
 
-    val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = rememberBottomBarClearance()
+    val fallbackTopClearance = rememberTopBarFallbackClearance(54.dp)
+    var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 12.dp,
-                bottom = 108.dp + navBottomPadding
+                start = density.horizontalPadding,
+                end = density.horizontalPadding,
+                top = topBarHeight + 8.dp,
+                bottom = bottomClearance
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
         ) {
-            item(key = "profile_header") {
-                Text(
-                    text = stringResource(R.string.profile_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = PlusJakartaFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-
             // Student Profile Card
             item {
                 GlassCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(density.cardPadding)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -273,7 +275,7 @@ fun ProfileSettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(density.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -312,7 +314,7 @@ fun ProfileSettingsScreen(
             // Live Appearance Preview + Controls
             item(key = "appearance_card") {
                 GlassCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(density.cardPadding)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Palette,
@@ -347,11 +349,12 @@ fun ProfileSettingsScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    MarkBadge(markText = "10", sizeDp = 32.dp)
-                                    MarkBadge(markText = "9/7", sizeDp = 32.dp)
-                                    MarkBadge(markText = "6", sizeDp = 32.dp)
-                                    MarkBadge(markText = "Н", sizeDp = 32.dp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(if (density.isCompact) 4.dp else 6.dp)) {
+                                    val previewSize = density.smallBadgeSize + 2.dp
+                                    MarkBadge(markText = "10", sizeDp = previewSize)
+                                    MarkBadge(markText = "9/7", sizeDp = previewSize)
+                                    MarkBadge(markText = "6", sizeDp = previewSize)
+                                    MarkBadge(markText = "Н", sizeDp = previewSize)
                                 }
                             }
                         }
@@ -374,10 +377,10 @@ fun ProfileSettingsScreen(
                                 ThemeMode.LIGHT to R.string.theme_light,
                                 ThemeMode.DARK to R.string.theme_dark
                             ).forEach { (mode, labelRes) ->
-                                FilterChip(
+                                TelegramPillChip(
                                     selected = state.themeMode == mode,
+                                    label = stringResource(labelRes),
                                     onClick = { settingsViewModel.setThemeMode(mode) },
-                                    label = { Text(stringResource(labelRes), fontSize = 12.sp) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("theme_mode_${mode.name}")
@@ -468,10 +471,10 @@ fun ProfileSettingsScreen(
                                 MarkStyle.MINIMAL_RING to R.string.mark_style_ring,
                                 MarkStyle.CLASSIC_TILE to R.string.mark_style_classic
                             ).forEach { (style, labelRes) ->
-                                FilterChip(
+                                TelegramPillChip(
                                     selected = state.markStyle == style,
+                                    label = stringResource(labelRes),
                                     onClick = { settingsViewModel.setMarkStyle(style) },
-                                    label = { Text(stringResource(labelRes), fontSize = 12.sp) },
                                     modifier = Modifier.testTag("mark_style_${style.id}")
                                 )
                             }
@@ -521,7 +524,7 @@ fun ProfileSettingsScreen(
             // Language Switcher Card (RU / BE / EN)
             item {
                 GlassCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(density.cardPadding)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Language,
@@ -545,10 +548,10 @@ fun ProfileSettingsScreen(
                                 "be" to "Беларуская",
                                 "en" to "English"
                             ).forEach { (code, label) ->
-                                FilterChip(
+                                TelegramPillChip(
                                     selected = state.languageCode == code,
+                                    label = label,
                                     onClick = { settingsViewModel.setLanguageCode(code) },
-                                    label = { Text(label, fontSize = 12.sp) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("language_$code")
@@ -562,7 +565,7 @@ fun ProfileSettingsScreen(
             // Sync & Notifications Card
             item {
                 GlassCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(density.cardPadding)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -628,7 +631,7 @@ fun ProfileSettingsScreen(
             item {
                 GlassCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(density.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
@@ -758,8 +761,24 @@ fun ProfileSettingsScreen(
                     Text(stringResource(R.string.settings_logout), fontWeight = FontWeight.SemiBold)
                 }
             }
+        }
 
-            item { Spacer(modifier = Modifier.height(12.dp)) }
+        // Pinned Telegram-style floating top bar
+        LiquidGlassTopBar(
+            isScrolled = isScrolled,
+            onHeightMeasured = { measured -> topBarHeight = measured },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(2f)
+        ) {
+            Text(
+                text = stringResource(R.string.profile_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = density.horizontalPadding, vertical = 12.dp)
+            )
         }
     }
 }

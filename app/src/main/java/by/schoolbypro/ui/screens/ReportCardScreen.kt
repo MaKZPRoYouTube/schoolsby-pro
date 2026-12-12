@@ -9,21 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -35,8 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,18 +44,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import by.schoolbypro.R
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
+import by.schoolbypro.ui.components.AnimatedGpaValue
+import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
-import java.util.Locale
 
 private data class MergedReportRow(
     val subject: String,
@@ -80,6 +84,7 @@ fun ReportCardScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val appearance = LocalAppearance.current
+    val density = LocalUiDensity.current
 
     val mergedRows = remember(
         state.termMarks,
@@ -101,80 +106,31 @@ fun ReportCardScreen(
         if (values.isNotEmpty()) values.average() else state.overallAverage
     }
 
-    val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = rememberBottomBarClearance()
+    val fallbackTopClearance = rememberTopBarFallbackClearance(64.dp)
+    var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter)
+                .align(Alignment.TopCenter),
+            contentPadding = PaddingValues(
+                start = density.horizontalPadding,
+                end = density.horizontalPadding,
+                top = topBarHeight + 8.dp,
+                bottom = bottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
         ) {
-            LiquidGlassTopBar(modifier = Modifier.statusBarsPadding()) {
-                // Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.report_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = PlusJakartaFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = stringResource(R.string.report_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (state.isSyncingTermMarks) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            IconButton(
-                                onClick = { viewModel.syncTermMarks() },
-                                modifier = Modifier.testTag("report_refresh_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = stringResource(R.string.common_refresh),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 6.dp,
-                    bottom = 108.dp + navBottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
                 item(key = "report_summary_hero") {
                     GlassCard(
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -183,7 +139,7 @@ fun ReportCardScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
+                                .padding(density.cardPadding + 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -194,15 +150,12 @@ fun ReportCardScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = if (overallYearGpa > 0.0) {
-                                        String.format(Locale.US, "%.2f", overallYearGpa)
-                                    } else {
-                                        "—"
-                                    },
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    fontWeight = FontWeight.Bold,
+                                AnimatedGpaValue(
+                                    value = overallYearGpa,
+                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                        fontFamily = PlusJakartaFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -238,21 +191,22 @@ fun ReportCardScreen(
 
                 if (mergedRows.isEmpty()) {
                     item(key = "report_empty") {
-                        GlassCard {
-                            Text(
-                                text = stringResource(R.string.report_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(20.dp)
-                            )
-                        }
+                        EmptyStateIllustrationCard(
+                            imageRes = R.drawable.img_empty_analytics_1797074168580,
+                            title = stringResource(R.string.report_empty),
+                            subtitle = stringResource(R.string.empty_report_subtitle),
+                            actionLabel = if (!state.isSyncingTermMarks) stringResource(R.string.common_refresh) else null,
+                            onAction = if (!state.isSyncingTermMarks) {
+                                { viewModel.syncTermMarks() }
+                            } else null
+                        )
                     }
                 } else {
                     itemsIndexed(mergedRows, key = { index, row -> "${index}_${row.subject}" }) { _, row ->
                         GlassCard(
                             modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem()
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(density.cardPadding)) {
                                 Text(
                                     text = row.subject,
                                     style = MaterialTheme.typography.titleSmall,
@@ -343,6 +297,58 @@ fun ReportCardScreen(
                     }
                 }
             }
+
+        // Pinned Telegram-style floating top bar
+        LiquidGlassTopBar(
+            isScrolled = isScrolled,
+            onHeightMeasured = { measured -> topBarHeight = measured },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(2f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.horizontalPadding, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.report_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = stringResource(R.string.report_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (state.isSyncingTermMarks) {
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                } else {
+                    IconButton(
+                        onClick = { viewModel.syncTermMarks() },
+                        modifier = Modifier.testTag("report_refresh_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.common_refresh),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -409,6 +415,8 @@ private fun ReportCellChip(
     mark: String?,
     isForecast: Boolean
 ) {
+    val density = LocalUiDensity.current
+    val chipBadgeSize = density.smallBadgeSize
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -420,7 +428,7 @@ private fun ReportCellChip(
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = if (density.isCompact) 6.dp else 8.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,
@@ -437,11 +445,11 @@ private fun ReportCellChip(
             MarkBadge(
                 markText = mark,
                 isForecast = isForecast,
-                sizeDp = 30.dp
+                sizeDp = chipBadgeSize
             )
         } else {
             Box(
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(chipBadgeSize),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

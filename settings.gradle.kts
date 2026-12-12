@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SchoolByPro"
+rootProject.name = "Scholar"
 include(":app")

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Школяр</string>
+    <string name="app_name">Scholar</string>
 
     <!-- Tabs -->
     <string name="tab_home">Главная</string>
@@ -155,4 +155,15 @@
     <string name="settings_security_aes">Сессия защищена Android Keystore (AES-256-GCM)</string>
     <string name="settings_logout">Выйти из аккаунта</string>
     <string name="settings_logout_confirm">Вы действительно хотите выйти из аккаунта? Локальный кеш будет очищен.</string>
+
+    <!-- Progress Chart & Empty States -->
+    <string name="chart_quarter_trend">Динамика за четверть</string>
+    <string name="chart_need_more_points">График появится после 2 дней с отметками</string>
+    <string name="chart_point_tooltip">%1$s • Ср. балл %2$s (отм. %3$s)</string>
+    <string name="empty_diary_subtitle">Выберите другую неделю или обновите расписание</string>
+    <string name="empty_report_subtitle">Итоговые данные появятся после синхронизации табеля</string>
+    <string name="empty_subjects_title">Предметов пока нет</string>
+    <string name="empty_subjects_subtitle">Загрузите недели четверти, чтобы увидеть аналитику и прогноз</string>
+    <string name="empty_news_title">Новостей пока нет</string>
+    <string name="empty_news_subtitle">Школьные объявления и новости появятся здесь после загрузки</string>
 </resources>

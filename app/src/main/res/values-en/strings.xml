@@ -155,4 +155,15 @@
     <string name="settings_security_aes">Session protected by Android Keystore (AES-256-GCM)</string>
     <string name="settings_logout">Log Out</string>
     <string name="settings_logout_confirm">Are you sure you want to log out? Local cache will be cleared.</string>
+
+    <!-- Progress Chart & Empty States -->
+    <string name="chart_quarter_trend">Quarter Progress</string>
+    <string name="chart_need_more_points">Trend chart appears after 2 days with marks</string>
+    <string name="chart_point_tooltip">%1$s • GPA %2$s (mark %3$s)</string>
+    <string name="empty_diary_subtitle">Pick another week or refresh your schedule</string>
+    <string name="empty_report_subtitle">Summary marks will appear after syncing the report card</string>
+    <string name="empty_subjects_title">No subjects yet</string>
+    <string name="empty_subjects_subtitle">Sync quarter weeks to unlock subject analytics and forecast</string>
+    <string name="empty_news_title">No school news yet</string>
+    <string name="empty_news_subtitle">School announcements and updates will appear here once loaded</string>
 </resources>

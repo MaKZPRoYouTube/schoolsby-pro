@@ -1,15 +1,22 @@
 package by.schoolbypro.ui.components
 
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,19 +27,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +53,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -52,60 +66,81 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import by.schoolbypro.R
+import by.schoolbypro.domain.model.GpaTrendPoint
 import by.schoolbypro.forecast.GradeForecastCalculator
 import by.schoolbypro.ui.theme.GradeAbsent
 import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.getGradeColor
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Lightweight Liquid Glass card container.
- * Uses specular top-to-bottom border gradients and cached shapes with zero shadow-caster overhead.
+ * Clean Telegram-style grouped surface card.
+ * Uses crisp solid/near-solid surface with hairline border so cards never smear into underlying layers.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
+    cornerRadius: Dp = 20.dp,
+    shapeOverride: Shape? = null,
     containerColor: Color? = null,
     borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val appearance = LocalAppearance.current
-    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val shape = shapeOverride ?: remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     val resolvedContainer = containerColor ?: if (appearance.powerSavingMode) {
         MaterialTheme.colorScheme.surface
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.78f else 0.86f)
+        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.94f else 0.96f)
     }
 
     val outline = MaterialTheme.colorScheme.outlineVariant
-    val borderBrush = remember(borderColor, outline, appearance.isDark, appearance.powerSavingMode) {
+    val borderStroke = remember(borderColor, outline, appearance.isDark, appearance.powerSavingMode) {
         if (borderColor != null) {
-            Brush.verticalGradient(listOf(borderColor, borderColor))
+            BorderStroke(0.75.dp, borderColor)
         } else if (appearance.powerSavingMode) {
-            Brush.verticalGradient(listOf(outline, outline))
+            BorderStroke(0.75.dp, outline.copy(alpha = 0.5f))
         } else {
-            Brush.verticalGradient(
+            val specularBrush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (appearance.isDark) 0.16f else 0.88f),
-                    outline.copy(alpha = if (appearance.isDark) 0.55f else 0.65f)
+                    Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.90f),
+                    outline.copy(alpha = if (appearance.isDark) 0.42f else 0.55f)
                 )
             )
+            BorderStroke(0.8.dp, specularBrush)
         }
     }
 
@@ -141,15 +176,15 @@ fun GlassCard(
         color = resolvedContainer,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, borderBrush)
+        border = borderStroke
     ) {
         Column(content = content)
     }
 }
 
 /**
- * Full-bleed continuous Liquid Glass canvas shared across the entire screen/window.
- * Uses drawWithCache so gradient shaders are allocated only once per size/theme change.
+ * Full-bleed Telegram-clean backdrop spanning edge-to-edge behind status bar and navigation bar.
+ * Uses a single whisper-soft ambient tint at the top with zero harsh blobs or seams.
  */
 @Composable
 fun AmbientBackdrop(
@@ -159,7 +194,6 @@ fun AmbientBackdrop(
     val appearance = LocalAppearance.current
     val bg = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         Box(
@@ -170,35 +204,15 @@ fun AmbientBackdrop(
                     if (appearance.powerSavingMode) {
                         onDrawBehind { }
                     } else {
-                        val topBloom = Brush.radialGradient(
-                            colors = listOf(
-                                primary.copy(alpha = if (appearance.isDark) 0.22f else 0.14f),
-                                primary.copy(alpha = if (appearance.isDark) 0.06f else 0.04f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.16f, size.height * 0.06f),
-                            radius = size.maxDimension * 0.68f
-                        )
-                        val rightBloom = Brush.radialGradient(
-                            colors = listOf(
-                                secondary.copy(alpha = if (appearance.isDark) 0.16f else 0.10f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.88f, size.height * 0.24f),
-                            radius = size.maxDimension * 0.55f
-                        )
-                        val bottomBloom = Brush.radialGradient(
-                            colors = listOf(
-                                primary.copy(alpha = if (appearance.isDark) 0.12f else 0.07f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.50f, size.height * 0.96f),
-                            radius = size.maxDimension * 0.55f
+                        val subtleTopWash = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to primary.copy(alpha = if (appearance.isDark) 0.10f else 0.06f),
+                                0.35f to primary.copy(alpha = if (appearance.isDark) 0.03f else 0.02f),
+                                1.0f to Color.Transparent
+                            )
                         )
                         onDrawBehind {
-                            drawRect(brush = topBloom)
-                            drawRect(brush = rightBloom)
-                            drawRect(brush = bottomBloom)
+                            drawRect(brush = subtleTopWash)
                         }
                     }
                 }
@@ -209,41 +223,144 @@ fun AmbientBackdrop(
 }
 
 /**
- * Frosted Liquid Glass top header wrapper with a soft gradient skirt below so scrolling list
- * items melt cleanly behind sticky headers instead of clipping harshly.
+ * Telegram-style full-bleed overlay top bar.
+ * - Extends behind the system status bar seamlessly.
+ * - Completely transparent when at scroll position 0 (zero layer border).
+ * - Smoothly transitions into a frosted translucent Telegram bar with a hairline divider as content scrolls underneath.
  */
 @Composable
 fun LiquidGlassTopBar(
+    isScrolled: Boolean = true,
     modifier: Modifier = Modifier,
+    onHeightMeasured: ((Dp) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val appearance = LocalAppearance.current
-    val bg = MaterialTheme.colorScheme.background
-    val glassBg = if (appearance.powerSavingMode) {
-        bg
-    } else {
-        bg.copy(alpha = if (appearance.isDark) 0.84f else 0.88f)
-    }
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val bgColor = MaterialTheme.colorScheme.background
+    val density = LocalDensity.current
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(glassBg),
-            content = content
-        )
+    val targetColor = when {
+        !isScrolled -> Color.Transparent
+        appearance.powerSavingMode -> surfaceColor
+        else -> surfaceColor.copy(alpha = if (appearance.isDark) 0.90f else 0.92f)
+    }
+    val animatedBg by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(if (appearance.powerSavingMode) 0 else 160),
+        label = "tg_topbar_bg"
+    )
+    val dividerAlpha by animateFloatAsState(
+        targetValue = if (isScrolled) 0.65f else 0f,
+        animationSpec = tween(if (appearance.powerSavingMode) 0 else 160),
+        label = "tg_topbar_divider"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { size ->
+                if (onHeightMeasured != null) {
+                    onHeightMeasured(with(density) { size.height.toDp() })
+                }
+            }
+            .background(animatedBg)
+            .statusBarsPadding()
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            glassBg,
-                            bg.copy(alpha = 0f)
-                        )
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp),
+                content = content
+            )
+        }
+        if (dividerAlpha > 0.01f) {
+            HorizontalDivider(
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
+            )
+        } else {
+            // Keep height completely stable when divider toggles
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.6.dp)
+                    .background(bgColor.copy(alpha = 0f))
+            )
+        }
+    }
+}
+
+/**
+ * Helper to compute consistent edge-to-edge bottom clearance above the floating Telegram bar + nav bar.
+ */
+@Composable
+fun rememberBottomBarClearance(): Dp {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return 94.dp + navBottom
+}
+
+@Composable
+fun rememberTopBarFallbackClearance(extraContentHeight: Dp = 62.dp): Dp {
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return statusTop + extraContentHeight
+}
+
+/**
+ * Clean Telegram-style pill filter chip without heavy M3 outline borders.
+ */
+@Composable
+fun TelegramPillChip(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val appearance = LocalAppearance.current
+    val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+
+    val bg by animateColorAsState(
+        targetValue = if (selected) primary else surface.copy(alpha = if (appearance.isDark) 0.88f else 0.92f),
+        animationSpec = tween(if (appearance.powerSavingMode) 0 else 140),
+        label = "tg_chip_bg"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(if (appearance.powerSavingMode) 0 else 140),
+        label = "tg_chip_text"
+    )
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .then(
+                if (!selected) {
+                    Modifier.border(
+                        0.75.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        RoundedCornerShape(50)
                     )
-                )
+                } else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -256,8 +373,9 @@ data class LiquidNavItem(
 )
 
 /**
- * Floating iOS 27 Liquid Glass bottom navigation capsule with animated sliding active pill.
- * Floats cleanly above system navigation bars over the continuous AmbientBackdrop.
+ * Floating Telegram-style Liquid Glass bottom navigation capsule.
+ * Includes a full-bleed smooth vertical gradient fade underneath so scrolling lists melt cleanly
+ * behind both the floating bar and the Android system navigation bar (3-button or gesture pill).
  */
 @Composable
 fun LiquidGlassBottomBar(
@@ -269,13 +387,14 @@ fun LiquidGlassBottomBar(
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
+    val bg = MaterialTheme.colorScheme.background
     val outline = MaterialTheme.colorScheme.outlineVariant
 
     val barShape = remember { RoundedCornerShape(28.dp) }
     val glassFill = if (appearance.powerSavingMode) {
         surface
     } else {
-        surface.copy(alpha = if (appearance.isDark) 0.82f else 0.88f)
+        surface.copy(alpha = if (appearance.isDark) 0.90f else 0.94f)
     }
 
     val borderBrush = remember(outline, appearance.isDark, appearance.powerSavingMode) {
@@ -284,18 +403,29 @@ fun LiquidGlassBottomBar(
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (appearance.isDark) 0.24f else 0.94f),
-                    outline.copy(alpha = if (appearance.isDark) 0.65f else 0.72f)
+                    Color.White.copy(alpha = if (appearance.isDark) 0.16f else 0.95f),
+                    outline.copy(alpha = if (appearance.isDark) 0.55f else 0.65f)
                 )
             )
         }
     }
 
+    // Full-bleed bottom scrim reaching into the system navigation bar area
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.32f to bg.copy(alpha = if (appearance.isDark) 0.70f else 0.72f),
+                        0.72f to bg.copy(alpha = if (appearance.isDark) 0.92f else 0.94f),
+                        1.0f to bg.copy(alpha = 0.98f)
+                    )
+                )
+            )
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -306,7 +436,7 @@ fun LiquidGlassBottomBar(
             color = glassFill,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            border = BorderStroke(1.dp, borderBrush)
+            border = BorderStroke(0.85.dp, borderBrush)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -325,29 +455,19 @@ fun LiquidGlassBottomBar(
                             stiffness = Spring.StiffnessMediumLow
                         )
                     },
-                    label = "liquid_glass_pill_offset"
+                    label = "tg_glass_pill_offset"
                 )
 
-                // Sliding Liquid Glass Active Pill
+                // Sliding Telegram Active Pill
                 Box(
                     modifier = Modifier
                         .offset(x = indicatorOffset)
                         .width(slotWidth)
                         .height(52.dp)
                         .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(23.dp))
                         .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    primary.copy(alpha = if (appearance.isDark) 0.28f else 0.18f),
-                                    primary.copy(alpha = if (appearance.isDark) 0.16f else 0.10f)
-                                )
-                            )
-                        )
-                        .border(
-                            width = 0.85.dp,
-                            color = primary.copy(alpha = if (appearance.isDark) 0.45f else 0.28f),
-                            shape = RoundedCornerShape(22.dp)
+                            primary.copy(alpha = if (appearance.isDark) 0.22f else 0.13f)
                         )
                 )
 
@@ -363,11 +483,19 @@ fun LiquidGlassBottomBar(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
 
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected && !appearance.powerSavingMode) 1.09f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "nav_icon_scale_$index"
+                        )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 52.dp)
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(23.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -382,7 +510,12 @@ fun LiquidGlassBottomBar(
                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
@@ -464,7 +597,7 @@ fun MarkBadge(
 
     val borderColor = when {
         isAddedHighlight -> MaterialTheme.colorScheme.primary
-        isForecast -> Color.Transparent // Dashed Canvas border handles forecast outline
+        isForecast -> Color.Transparent
         style == MarkStyle.GLASS_SQUIRCLE -> baseColor.copy(alpha = 0.55f)
         style == MarkStyle.MINIMAL_RING -> baseColor
         else -> Color.Transparent
@@ -543,6 +676,370 @@ fun MarkBadge(
                     .background(MaterialTheme.colorScheme.primary)
                     .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
             )
+        }
+    }
+}
+
+/**
+ * Smooth animated GPA counter using tabular formatting, instant in Power Saving Mode.
+ */
+@Composable
+fun AnimatedGpaValue(
+    value: Double,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val appearance = LocalAppearance.current
+    val animated by animateFloatAsState(
+        targetValue = value.toFloat(),
+        animationSpec = if (appearance.powerSavingMode) tween(0) else tween(420),
+        label = "animated_gpa_value"
+    )
+    Text(
+        text = if (value > 0.0) String.format(Locale.US, "%.2f", animated.toDouble()) else "—",
+        style = style,
+        color = color,
+        modifier = modifier
+    )
+}
+
+/**
+ * Lightweight, 120fps Liquid Glass quarter GPA progress sparkline with interactive tap inspection.
+ */
+@Composable
+fun QuarterProgressChart(
+    points: List<GpaTrendPoint>,
+    modifier: Modifier = Modifier,
+    compactHeight: Dp = 104.dp
+) {
+    val appearance = LocalAppearance.current
+    val density = LocalUiDensity.current
+    val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outlineVariant
+
+    var selectedIndex by remember(points) {
+        mutableIntStateOf((points.size - 1).coerceAtLeast(0))
+    }
+
+    val revealProgress by animateFloatAsState(
+        targetValue = if (points.size >= 2) 1f else 0f,
+        animationSpec = if (appearance.powerSavingMode) tween(0) else tween(520),
+        label = "chart_reveal"
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.chart_quarter_trend),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            if (points.size >= 2) {
+                val delta = points.last().average - points[points.size - 2].average
+                if (abs(delta) >= 0.005) {
+                    val isUp = delta > 0
+                    val deltaColor = if (isUp) StatusPositive else MaterialTheme.colorScheme.error
+                    val sign = if (isUp) "+" else ""
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(deltaColor.copy(alpha = if (appearance.isDark) 0.20f else 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "$sign${String.format(Locale.US, "%.2f", delta)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = deltaColor
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(if (density.isCompact) 6.dp else 8.dp))
+
+        if (points.size < 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.chart_need_more_points),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            val activeIdx = selectedIndex.coerceIn(0, points.lastIndex)
+            val activePoint = points[activeIdx]
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (appearance.isDark) 0.30f else 0.36f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.chart_point_tooltip,
+                                activePoint.dateLabel,
+                                String.format(Locale.US, "%.2f", activePoint.average),
+                                activePoint.lastMark
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    val minAvg = remember(points) {
+                        (points.minOf { it.average } - 0.35).coerceAtLeast(1.0)
+                    }
+                    val maxAvg = remember(points) {
+                        (points.maxOf { it.average } + 0.35).coerceAtMost(10.0)
+                    }
+                    val span = (maxAvg - minAvg).coerceAtLeast(0.5)
+
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (density.isCompact) 84.dp else compactHeight)
+                            .pointerInput(points) {
+                                detectTapGestures { offset ->
+                                    if (points.size > 1 && size.width > 0) {
+                                        val padX = 10.dp.toPx()
+                                        val usableW = (size.width - padX * 2).coerceAtLeast(1f)
+                                        val ratio = ((offset.x - padX) / usableW).coerceIn(0f, 1f)
+                                        selectedIndex = (ratio * (points.size - 1)).roundToInt()
+                                    }
+                                }
+                            }
+                    ) {
+                        val padX = 10.dp.toPx()
+                        val padY = 8.dp.toPx()
+                        val w = (size.width - padX * 2).coerceAtLeast(1f)
+                        val h = (size.height - padY * 2).coerceAtLeast(1f)
+
+                        // Subtle horizontal dashed grid lines
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                        listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                            val y = padY + h * frac
+                            drawLine(
+                                color = outline.copy(alpha = 0.45f),
+                                start = Offset(padX, y),
+                                end = Offset(padX + w, y),
+                                strokeWidth = 1.dp.toPx(),
+                                pathEffect = dash
+                            )
+                        }
+
+                        val coords = points.mapIndexed { idx, pt ->
+                            val x = padX + (idx.toFloat() / (points.size - 1).coerceAtLeast(1)) * w
+                            val normY = ((pt.average - minAvg) / span).toFloat().coerceIn(0f, 1f)
+                            val y = padY + h * (1f - normY)
+                            Offset(x, y)
+                        }
+
+                        val linePath = Path().apply {
+                            moveTo(coords.first().x, coords.first().y)
+                            for (i in 0 until coords.lastIndex) {
+                                val p0 = coords[i]
+                                val p1 = coords[i + 1]
+                                val cx = (p0.x + p1.x) / 2f
+                                cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                            }
+                        }
+
+                        val fillPath = Path().apply {
+                            addPath(linePath)
+                            lineTo(coords.last().x, padY + h)
+                            lineTo(coords.first().x, padY + h)
+                            close()
+                        }
+
+                        clipRect(right = padX + w * revealProgress + padX) {
+                            drawPath(
+                                path = fillPath,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        primary.copy(alpha = if (appearance.isDark) 0.30f else 0.22f),
+                                        Color.Transparent
+                                    ),
+                                    startY = padY,
+                                    endY = padY + h
+                                )
+                            )
+                            drawPath(
+                                path = linePath,
+                                color = primary,
+                                style = Stroke(
+                                    width = 2.5.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+
+                        coords.forEachIndexed { idx, pt ->
+                            val isSel = idx == activeIdx
+                            if (isSel) {
+                                drawCircle(
+                                    color = primary.copy(alpha = 0.24f),
+                                    radius = 8.dp.toPx(),
+                                    center = pt
+                                )
+                                drawCircle(
+                                    color = surface,
+                                    radius = 4.5.dp.toPx(),
+                                    center = pt
+                                )
+                                drawCircle(
+                                    color = primary,
+                                    radius = 3.dp.toPx(),
+                                    center = pt
+                                )
+                            } else if (points.size <= 14) {
+                                drawCircle(
+                                    color = primary.copy(alpha = 0.7f),
+                                    radius = 2.2.dp.toPx(),
+                                    center = pt
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = points.first().dateLabel,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = points.last().dateLabel,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Polished Liquid Glass empty-state card featuring a bespoke 3D illustration,
+ * framed cleanly in both Light and Dark themes, with optional action pill.
+ */
+@Composable
+fun EmptyStateIllustrationCard(
+    @DrawableRes imageRes: Int,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val appearance = LocalAppearance.current
+    val density = LocalUiDensity.current
+    val visibleState = remember(imageRes) {
+        androidx.compose.animation.core.MutableTransitionState(appearance.powerSavingMode).apply {
+            targetState = true
+        }
+    }
+
+    AnimatedVisibility(
+        visibleState = visibleState,
+        enter = if (appearance.powerSavingMode) {
+            androidx.compose.animation.EnterTransition.None
+        } else {
+            fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))
+        },
+        modifier = modifier
+    ) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.cardPadding + 4.dp, vertical = density.cardPadding + 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = if (density.isCompact) 148.dp else 172.dp, height = if (density.isCompact) 111.dp else 129.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(
+                            0.85.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (appearance.isDark) 0.45f else 0.7f),
+                            RoundedCornerShape(20.dp)
+                        )
+                ) {
+                    Image(
+                        painter = painterResource(id = imageRes),
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(if (appearance.isDark) 0.86f else 1f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = PlusJakartaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                if (!actionLabel.isNullOrBlank() && onAction != null) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    TelegramPillChip(
+                        selected = true,
+                        label = actionLabel,
+                        onClick = onAction
+                    )
+                }
+            }
         }
     }
 }

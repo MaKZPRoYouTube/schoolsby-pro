@@ -17,22 +17,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,9 +42,9 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -55,8 +52,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,14 +66,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import by.schoolbypro.R
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
+import by.schoolbypro.ui.components.AnimatedGpaValue
+import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.components.QuarterProgressChart
+import by.schoolbypro.ui.components.TelegramPillChip
+import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
@@ -90,6 +98,7 @@ fun SubjectsForecastScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val appearance = LocalAppearance.current
+    val density = LocalUiDensity.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val sortedSummaries = remember(state.summaries, state.sortMode) {
@@ -108,191 +117,134 @@ fun SubjectsForecastScreen(
         state.atRiskSubjects.filter { !it.isAttested && it.grades.isNotEmpty() }
     }
 
-    val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = rememberBottomBarClearance()
+    val fallbackTopClearance = rememberTopBarFallbackClearance(142.dp)
+    var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter)
+                .align(Alignment.TopCenter),
+            contentPadding = PaddingValues(
+                start = density.horizontalPadding,
+                end = density.horizontalPadding,
+                top = topBarHeight + 8.dp,
+                bottom = bottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
         ) {
-            LiquidGlassTopBar(modifier = Modifier.statusBarsPadding()) {
-                Text(
-                    text = stringResource(R.string.subjects_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = PlusJakartaFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                )
-
-                // Quarter selector
-                val defaultQuarters = listOf(
-                    QuarterTab("1", stringResource(R.string.cal_quarter_label, 1), isCurrent = true),
-                    QuarterTab("2", stringResource(R.string.cal_quarter_label, 2), isCurrent = false),
-                    QuarterTab("3", stringResource(R.string.cal_quarter_label, 3), isCurrent = false),
-                    QuarterTab("4", stringResource(R.string.cal_quarter_label, 4), isCurrent = false)
-                )
-                val quartersToDisplay = state.quarters.ifEmpty { defaultQuarters }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    quartersToDisplay.forEach { quarter ->
-                        val selected = quarter.id == state.selectedQuarterId ||
-                            (state.selectedQuarterId == null && quarter.isCurrent)
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.selectQuarter(quarter.id) },
-                            label = {
-                                Text(
-                                    text = quarter.label,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                )
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier.testTag("subjects_quarter_${quarter.id}")
-                        )
-                    }
-                }
-
-                // Sort chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = state.sortMode == SubjectSortMode.ALPHABET,
-                        onClick = { viewModel.setSortMode(SubjectSortMode.ALPHABET) },
-                        label = { Text(stringResource(R.string.subjects_sort_alpha), fontSize = 12.sp) },
-                        shape = RoundedCornerShape(50)
-                    )
-                    FilterChip(
-                        selected = state.sortMode == SubjectSortMode.GPA_ASC,
-                        onClick = { viewModel.setSortMode(SubjectSortMode.GPA_ASC) },
-                        label = { Text(stringResource(R.string.subjects_sort_gpa_asc), fontSize = 12.sp) },
-                        shape = RoundedCornerShape(50)
-                    )
-                    FilterChip(
-                        selected = state.sortMode == SubjectSortMode.AT_RISK,
-                        onClick = { viewModel.setSortMode(SubjectSortMode.AT_RISK) },
-                        label = { Text(stringResource(R.string.subjects_sort_risk), fontSize = 12.sp) },
-                        shape = RoundedCornerShape(50)
-                    )
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 4.dp,
-                    bottom = 108.dp + navBottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Overall Quarter Average Card
+                // Overall Quarter Average Card + Progress Chart
                 item(key = "gpa_hero") {
                     GlassCard(
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(density.cardPadding + 2.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.home_quarter_gpa),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = if (state.overallAverage > 0.0) {
-                                        String.format(Locale.US, "%.2f", state.overallAverage)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.home_quarter_gpa),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    AnimatedGpaValue(
+                                        value = state.overallAverage,
+                                        style = MaterialTheme.typography.headlineLarge.copy(
+                                            fontFamily = PlusJakartaFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.report_subjects_count, sortedSummaries.size),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    if (state.isSyncingWeeks) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.subjects_syncing_weeks),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     } else {
-                                        "—"
-                                    },
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(R.string.report_subjects_count, sortedSummaries.size),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                if (state.isSyncingWeeks) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(R.string.subjects_syncing_weeks),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        OutlinedButton(
+                                            onClick = { viewModel.syncAllWeeks() },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.testTag("subjects_sync_all_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.subjects_sync_all),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                     }
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { viewModel.syncAllWeeks() },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.testTag("subjects_sync_all_button")
+                                }
+
+                                if (state.overallAverage > 0.0) {
+                                    val rounded = state.overallAverage.roundToInt().coerceIn(1, 10)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (density.isCompact) 48.dp else 56.dp)
+                                            .clip(CircleShape)
+                                            .background(getGradeColor(rounded)),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Refresh,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = stringResource(R.string.subjects_sync_all),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            text = "$rounded",
+                                            color = Color.White,
+                                            fontFamily = PlusJakartaFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (density.isCompact) 19.sp else 22.sp
                                         )
                                     }
                                 }
                             }
 
-                            if (state.overallAverage > 0.0) {
-                                val rounded = state.overallAverage.roundToInt().coerceIn(1, 10)
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(CircleShape)
-                                        .background(getGradeColor(rounded)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "$rounded",
-                                        color = Color.White,
-                                        fontFamily = PlusJakartaFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 22.sp
-                                    )
-                                }
+                            if (state.gpaTrend.isNotEmpty() || state.overallAverage > 0.0) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                QuarterProgressChart(
+                                    points = state.gpaTrend,
+                                    compactHeight = 88.dp
+                                )
                             }
                         }
                     }
@@ -340,17 +292,101 @@ fun SubjectsForecastScreen(
                     }
                 }
 
-                // Subject cards
-                itemsIndexed(
-                    items = sortedSummaries,
-                    key = { index, s -> "${index}_${s.subject}" }
-                ) { _, summary ->
-                    SubjectForecastCard(
-                        summary = summary,
-                        modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
-                        onSimulateClick = { viewModel.startSimulation(summary) }
+                if (sortedSummaries.isEmpty()) {
+                    item(key = "subjects_empty") {
+                        EmptyStateIllustrationCard(
+                            imageRes = R.drawable.img_empty_analytics_1797074168580,
+                            title = stringResource(R.string.empty_subjects_title),
+                            subtitle = stringResource(R.string.empty_subjects_subtitle),
+                            actionLabel = if (!state.isSyncingWeeks) stringResource(R.string.subjects_sync_all) else null,
+                            onAction = if (!state.isSyncingWeeks) {
+                                { viewModel.syncAllWeeks() }
+                            } else null
+                        )
+                    }
+                } else {
+                    // Subject cards
+                    itemsIndexed(
+                        items = sortedSummaries,
+                        key = { index, s -> "${index}_${s.subject}" }
+                    ) { _, summary ->
+                        SubjectForecastCard(
+                            summary = summary,
+                            modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
+                            onSimulateClick = { viewModel.startSimulation(summary) }
+                        )
+                    }
+                }
+            }
+
+        // Pinned Telegram-style floating top bar
+        LiquidGlassTopBar(
+            isScrolled = isScrolled,
+            onHeightMeasured = { measured -> topBarHeight = measured },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(2f)
+        ) {
+            Text(
+                text = stringResource(R.string.subjects_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = density.horizontalPadding, vertical = 8.dp)
+            )
+
+            // Quarter selector
+            val defaultQuarters = listOf(
+                QuarterTab("1", stringResource(R.string.cal_quarter_label, 1), isCurrent = true),
+                QuarterTab("2", stringResource(R.string.cal_quarter_label, 2), isCurrent = false),
+                QuarterTab("3", stringResource(R.string.cal_quarter_label, 3), isCurrent = false),
+                QuarterTab("4", stringResource(R.string.cal_quarter_label, 4), isCurrent = false)
+            )
+            val quartersToDisplay = state.quarters.ifEmpty { defaultQuarters }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = density.horizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quartersToDisplay.forEach { quarter ->
+                    val selected = quarter.id == state.selectedQuarterId ||
+                        (state.selectedQuarterId == null && quarter.isCurrent)
+                    TelegramPillChip(
+                        selected = selected,
+                        label = quarter.label,
+                        onClick = { viewModel.selectQuarter(quarter.id) },
+                        modifier = Modifier.testTag("subjects_quarter_${quarter.id}")
                     )
                 }
+            }
+
+            // Sort chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = density.horizontalPadding, end = density.horizontalPadding, top = 8.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TelegramPillChip(
+                    selected = state.sortMode == SubjectSortMode.ALPHABET,
+                    label = stringResource(R.string.subjects_sort_alpha),
+                    onClick = { viewModel.setSortMode(SubjectSortMode.ALPHABET) }
+                )
+                TelegramPillChip(
+                    selected = state.sortMode == SubjectSortMode.GPA_ASC,
+                    label = stringResource(R.string.subjects_sort_gpa_asc),
+                    onClick = { viewModel.setSortMode(SubjectSortMode.GPA_ASC) }
+                )
+                TelegramPillChip(
+                    selected = state.sortMode == SubjectSortMode.AT_RISK,
+                    label = stringResource(R.string.subjects_sort_risk),
+                    onClick = { viewModel.setSortMode(SubjectSortMode.AT_RISK) }
+                )
             }
         }
     }
@@ -387,6 +423,7 @@ private fun SubjectForecastCard(
     modifier: Modifier = Modifier,
     onSimulateClick: () -> Unit
 ) {
+    val density = LocalUiDensity.current
     val displayAverage = summary.averageGrade
     val displayPredicted = summary.predictedGrade
     val displayIsAttested = summary.isAttested
@@ -402,7 +439,7 @@ private fun SubjectForecastCard(
         modifier = modifier,
         onClick = onSimulateClick
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(density.cardPadding)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -440,7 +477,7 @@ private fun SubjectForecastCard(
                         MarkBadge(
                             markText = "$displayPredicted",
                             isForecast = true,
-                            sizeDp = 32.dp
+                            sizeDp = density.smallBadgeSize + 2.dp
                         )
                     }
                 }
@@ -507,7 +544,7 @@ private fun SubjectForecastCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(displayTokens) { token ->
-                        MarkBadge(markText = token, sizeDp = 32.dp)
+                        MarkBadge(markText = token, sizeDp = density.smallBadgeSize + 2.dp)
                     }
                 }
             }
@@ -551,6 +588,7 @@ private fun SubjectForecastSheet(
     onClose: () -> Unit
 ) {
     val appearance = LocalAppearance.current
+    val density = LocalUiDensity.current
     val style = appearance.markStyle
 
     val outcomeColor by animateColorAsState(
@@ -567,7 +605,7 @@ private fun SubjectForecastSheet(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = if (density.isCompact) 16.dp else 20.dp, vertical = 8.dp)
             .then(
                 if (appearance.powerSavingMode) Modifier
                 else Modifier.animateContentSize(
@@ -629,11 +667,12 @@ private fun SubjectForecastSheet(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = if (simulatedAverage > 0.0) String.format(Locale.US, "%.2f", simulatedAverage) else "—",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.Bold,
+                    AnimatedGpaValue(
+                        value = simulatedAverage,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
                         color = MaterialTheme.colorScheme.primary
                     )
                     if (simulatedAverage > 0.0 && subject.averageGrade > 0.0) {

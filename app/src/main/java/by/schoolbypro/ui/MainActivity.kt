@@ -21,6 +21,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -28,8 +29,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
@@ -75,7 +79,9 @@ import by.schoolbypro.ui.screens.ProfileSettingsScreen
 import by.schoolbypro.ui.screens.ReportCardScreen
 import by.schoolbypro.ui.screens.SubjectsForecastScreen
 import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.SchoolByTheme
+import by.schoolbypro.ui.theme.UiDensity
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
@@ -178,29 +184,34 @@ class MainActivity : ComponentActivity() {
                         settingsViewModel.reloadProfile()
                     }
 
-                    AnimatedContent(
-                        targetState = authState.isLoggedIn,
-                        transitionSpec = {
-                            if (appearance.powerSavingMode) {
-                                ContentTransform(EnterTransition.None, ExitTransition.None)
-                            } else {
-                                fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val uiDensity = remember(maxWidth) { UiDensity.forWidth(maxWidth) }
+                        CompositionLocalProvider(LocalUiDensity provides uiDensity) {
+                            AnimatedContent(
+                                targetState = authState.isLoggedIn,
+                                transitionSpec = {
+                                    if (appearance.powerSavingMode) {
+                                        ContentTransform(EnterTransition.None, ExitTransition.None)
+                                    } else {
+                                        fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                                    }
+                                },
+                                label = "auth_root_transition"
+                            ) { loggedIn ->
+                                if (!loggedIn) {
+                                    LoginScreen(
+                                        viewModel = authViewModel,
+                                        settingsViewModel = settingsViewModel,
+                                        onLoginSuccess = { settingsViewModel.reloadProfile() }
+                                    )
+                                } else {
+                                    MainAppContent(
+                                        authViewModel = authViewModel,
+                                        settingsViewModel = settingsViewModel,
+                                        onLoggedOut = { settingsViewModel.reloadProfile() }
+                                    )
+                                }
                             }
-                        },
-                        label = "auth_root_transition"
-                    ) { loggedIn ->
-                        if (!loggedIn) {
-                            LoginScreen(
-                                viewModel = authViewModel,
-                                settingsViewModel = settingsViewModel,
-                                onLoginSuccess = { settingsViewModel.reloadProfile() }
-                            )
-                        } else {
-                            MainAppContent(
-                                authViewModel = authViewModel,
-                                settingsViewModel = settingsViewModel,
-                                onLoggedOut = { settingsViewModel.reloadProfile() }
-                            )
                         }
                     }
                 }
@@ -249,16 +260,9 @@ fun MainAppContent(
     val homeViewModel: HomeViewModel = viewModel { HomeViewModel(repository) }
     val diaryViewModel: DiaryViewModel = viewModel { DiaryViewModel(repository) }
     val analyticsViewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel(repository) }
+    val newsViewModel: NewsViewModel = viewModel { NewsViewModel(repository) }
 
-    if (showNewsOverlay) {
-        BackHandler { showNewsOverlay = false }
-        val newsViewModel: NewsViewModel = viewModel { NewsViewModel(repository) }
-        NewsScreen(
-            viewModel = newsViewModel,
-            onBack = { showNewsOverlay = false }
-        )
-        return
-    }
+    BackHandler(enabled = showNewsOverlay) { showNewsOverlay = false }
 
     val navLabels = NavigationTab.entries.map { tab ->
         LiquidNavItem(
@@ -273,10 +277,14 @@ fun MainAppContent(
         Box(modifier = Modifier.fillMaxSize()) {
             visitedTabs.forEach { tab ->
                 val isSelected = tab == currentTab
-                val alpha by animateFloatAsState(
+                val enterProgress by animateFloatAsState(
                     targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = tween(if (appearance.powerSavingMode) 0 else 150),
-                    label = "tab_alpha_${tab.name}"
+                    animationSpec = if (!isSelected || appearance.powerSavingMode) {
+                        tween(0)
+                    } else {
+                        tween(120)
+                    },
+                    label = "tab_enter_${tab.name}"
                 )
 
                 Box(
@@ -284,7 +292,7 @@ fun MainAppContent(
                         .fillMaxSize()
                         .zIndex(if (isSelected) 1f else 0f)
                         .layout { measurable, constraints ->
-                            if (!isSelected && alpha == 0f) {
+                            if (!isSelected) {
                                 layout(0, 0) {}
                             } else {
                                 val placeable = measurable.measure(constraints)
@@ -294,12 +302,15 @@ fun MainAppContent(
                             }
                         }
                         .graphicsLayer {
-                            this.alpha = alpha
-                            if (!appearance.powerSavingMode && !isSelected) {
-                                val dir = if (tab.ordinal >= currentTab.ordinal) 1f else -1f
-                                translationX = (1f - alpha) * 24f * dir
+                            if (isSelected && !appearance.powerSavingMode) {
+                                alpha = 0.65f + (0.35f * enterProgress)
+                                val scale = 0.992f + (0.008f * enterProgress)
+                                scaleX = scale
+                                scaleY = scale
                             } else {
-                                translationX = 0f
+                                alpha = if (isSelected) 1f else 0f
+                                scaleX = 1f
+                                scaleY = 1f
                             }
                         }
                 ) {
@@ -333,6 +344,28 @@ fun MainAppContent(
                     .align(Alignment.BottomCenter)
                     .zIndex(10f)
             )
+
+            AnimatedVisibility(
+                visible = showNewsOverlay,
+                enter = if (appearance.powerSavingMode) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 14 }
+                },
+                exit = if (appearance.powerSavingMode) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 14 }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(20f)
+            ) {
+                NewsScreen(
+                    viewModel = newsViewModel,
+                    onBack = { showNewsOverlay = false }
+                )
+            }
         }
     }
 }

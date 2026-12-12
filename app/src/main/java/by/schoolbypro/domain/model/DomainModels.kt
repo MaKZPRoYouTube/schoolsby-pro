@@ -37,3 +37,10 @@ data class QuarterMarkFeedItem(
     val dateIso: String?,
     val isNew: Boolean
 )
+
+data class GpaTrendPoint(
+    val dateLabel: String,
+    val average: Double,
+    val lastMark: String,
+    val marksCount: Int
+)

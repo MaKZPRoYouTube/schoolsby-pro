@@ -107,6 +107,40 @@ data class AppearanceConfig(
 
 val LocalAppearance = staticCompositionLocalOf { AppearanceConfig() }
 
+@Immutable
+data class UiDensity(
+    val isCompact: Boolean = false,
+    val horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp,
+    val cardPadding: androidx.compose.ui.unit.Dp = 16.dp,
+    val sectionSpacing: androidx.compose.ui.unit.Dp = 12.dp,
+    val rowHorizontalPadding: androidx.compose.ui.unit.Dp = 14.dp,
+    val rowVerticalPadding: androidx.compose.ui.unit.Dp = 10.dp,
+    val badgeSize: androidx.compose.ui.unit.Dp = 36.dp,
+    val smallBadgeSize: androidx.compose.ui.unit.Dp = 30.dp
+) {
+    companion object {
+        fun forWidth(availableWidth: androidx.compose.ui.unit.Dp): UiDensity {
+            val compact = availableWidth < 380.dp
+            return if (compact) {
+                UiDensity(
+                    isCompact = true,
+                    horizontalPadding = 12.dp,
+                    cardPadding = 12.dp,
+                    sectionSpacing = 9.dp,
+                    rowHorizontalPadding = 12.dp,
+                    rowVerticalPadding = 8.dp,
+                    badgeSize = 32.dp,
+                    smallBadgeSize = 26.dp
+                )
+            } else {
+                UiDensity()
+            }
+        }
+    }
+}
+
+val LocalUiDensity = staticCompositionLocalOf { UiDensity() }
+
 @Composable
 fun SchoolByTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,

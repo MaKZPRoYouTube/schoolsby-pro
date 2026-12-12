@@ -27,10 +27,10 @@ enum class AccentPalette(
         labelRu = "Лазурный",
         labelBe = "Блакітны",
         labelEn = "Azure",
-        lightPrimary = Color(0xFF0066CC),
-        darkPrimary = Color(0xFF3898FF),
-        lightContainer = Color(0xFFE5F1FF),
-        darkContainer = Color(0xFF142A45)
+        lightPrimary = Color(0xFF2481CC),
+        darkPrimary = Color(0xFF5EB5F7),
+        lightContainer = Color(0xFFE3F2FD),
+        darkContainer = Color(0xFF1A3248)
     ),
     INDIGO(
         id = "INDIGO",
@@ -99,20 +99,20 @@ enum class MarkStyle(val id: String) {
     }
 }
 
-// iOS 27 & Windows 11 Porcelain / Obsidian Surface Tokens
-val LightBackground = Color(0xFFF3F6FB)
+// Telegram Day / Night clean layered surface tokens
+val LightBackground = Color(0xFFF0F2F5)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFE8EEF7)
-val LightOutlineVariant = Color(0xFFD5DFED)
-val LightOnBackground = Color(0xFF0F172A)
-val LightOnSurfaceVariant = Color(0xFF526075)
+val LightSurfaceVariant = Color(0xFFE7ECF3)
+val LightOutlineVariant = Color(0xFFDCE3ED)
+val LightOnBackground = Color(0xFF111827)
+val LightOnSurfaceVariant = Color(0xFF64748B)
 
-val DarkBackground = Color(0xFF090C12)
-val DarkSurface = Color(0xFF131924)
-val DarkSurfaceVariant = Color(0xFF1B2433)
-val DarkOutlineVariant = Color(0xFF283346)
+val DarkBackground = Color(0xFF0E1621)
+val DarkSurface = Color(0xFF17212B)
+val DarkSurfaceVariant = Color(0xFF202B36)
+val DarkOutlineVariant = Color(0xFF263342)
 val DarkOnBackground = Color(0xFFF1F5F9)
-val DarkOnSurfaceVariant = Color(0xFF94A3B8)
+val DarkOnSurfaceVariant = Color(0xFF8A9BA8)
 
 // Grade Colors (10-point Belarusian system — high-contrast 5-tier palette)
 val Grade10_9 = Color(0xFF059669) // Vivid Emerald
