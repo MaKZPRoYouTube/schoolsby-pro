@@ -234,7 +234,7 @@ class SchoolsByRemoteDataSourceImpl(
                     )
                 )
             } catch (e: Exception) {
-                Result.failure(e)
+                Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
 
@@ -245,7 +245,7 @@ class SchoolsByRemoteDataSourceImpl(
                     ?: return@withContext Result.failure(IOException("Не удалось загрузить профиль"))
                 Result.success(profile)
             } catch (e: Exception) {
-                Result.failure(e)
+                Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
 
@@ -339,7 +339,7 @@ class SchoolsByRemoteDataSourceImpl(
                 Result.success(container)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
     }
 
@@ -380,7 +380,7 @@ class SchoolsByRemoteDataSourceImpl(
                 Result.success(week)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
     }
 
@@ -423,7 +423,7 @@ class SchoolsByRemoteDataSourceImpl(
                     Result.success(items)
                 }
             } catch (e: Exception) {
-                Result.failure(e)
+                Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
 
@@ -469,7 +469,7 @@ class SchoolsByRemoteDataSourceImpl(
                     Result.success(dialogs)
                 }
             } catch (e: Exception) {
-                Result.failure(e)
+                Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
 
@@ -498,13 +498,16 @@ class SchoolsByRemoteDataSourceImpl(
                 Result.success(marks)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
     }
 }
 
 private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar): OkHttpClient {
+    val trustManager = SchoolsByTlsSupport.createSchoolsByTrustManager()
+    val sslContext = SchoolsByTlsSupport.createSslContext(trustManager)
     return OkHttpClient.Builder()
+        .sslSocketFactory(sslContext.socketFactory, trustManager)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .cookieJar(cookieJar)
         .connectTimeout(20, TimeUnit.SECONDS)
