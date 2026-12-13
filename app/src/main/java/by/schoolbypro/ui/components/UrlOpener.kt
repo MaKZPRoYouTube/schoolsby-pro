@@ -7,12 +7,15 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,10 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +56,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import by.schoolbypro.R
+import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -131,6 +136,8 @@ fun InAppBrowserDialog(
     val context = androidx.compose.ui.platform.LocalContext.current
     val safeUrl = remember(url) { sanitizeHttpUrl(url, requireHttps = true) }
     var progress by remember { mutableIntStateOf(0) }
+    var loadError by remember { mutableStateOf(false) }
+    var sslBlocked by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(safeUrl) {
@@ -152,9 +159,9 @@ fun InAppBrowserDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        GlassCard(
+            cornerRadius = 26.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .height(560.dp)
@@ -163,49 +170,60 @@ fun InAppBrowserDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.Language,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { openExternalUrl(context, safeUrl) }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = safeUrl,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.common_close),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
+                    LiquidGlassIconButton(
+                        onClick = { openExternalUrl(context, safeUrl) },
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = safeUrl,
+                        modifier = Modifier.testTag("browser_open_external_button")
+                    )
+                    LiquidGlassIconButton(
+                        onClick = onDismiss,
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.common_close),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("browser_close_button")
+                    )
                 }
+
+                AppleGroupedDivider(insetStart = 0.dp, insetEnd = 0.dp)
 
                 if (progress in 1..99) {
                     LinearProgressIndicator(
                         progress = { progress / 100f },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        strokeCap = StrokeCap.Round
                     )
                 }
 
-                Box(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
+                ) {
                     AndroidView(
                         factory = { ctx ->
                             val safeCtx = ctx.findActivity() ?: ctx
@@ -218,6 +236,9 @@ fun InAppBrowserDialog(
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                if (safeUrl.contains("schools.by", ignoreCase = true)) {
+                                    settings.userAgentString = SchoolsByRemoteDataSourceImpl.SCHOOLS_BY_USER_AGENT
+                                }
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         progress = newProgress
@@ -229,7 +250,28 @@ fun InAppBrowserDialog(
                                         handler: android.webkit.SslErrorHandler?,
                                         error: android.net.http.SslError?
                                     ) {
+                                        sslBlocked = true
                                         handler?.cancel()
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: WebResourceError?
+                                    ) {
+                                        if (request?.isForMainFrame == true) {
+                                            loadError = true
+                                        }
+                                    }
+
+                                    override fun onReceivedHttpError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        errorResponse: WebResourceResponse?
+                                    ) {
+                                        if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 500) {
+                                            loadError = true
+                                        }
                                     }
 
                                     override fun shouldOverrideUrlLoading(
@@ -250,6 +292,37 @@ fun InAppBrowserDialog(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+
+                    if (sslBlocked || loadError) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = if (sslBlocked) {
+                                    stringResource(R.string.captcha_ssl_blocked)
+                                } else {
+                                    stringResource(R.string.browser_load_error)
+                                },
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ApplePrimaryCapsuleButton(
+                                text = stringResource(R.string.common_retry),
+                                onClick = {
+                                    sslBlocked = false
+                                    loadError = false
+                                    webViewRef?.reload()
+                                },
+                                modifier = Modifier.testTag("browser_retry_button")
+                            )
+                        }
+                    }
                 }
             }
         }

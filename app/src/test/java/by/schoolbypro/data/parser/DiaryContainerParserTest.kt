@@ -8,7 +8,7 @@ import org.junit.Test
 class DiaryContainerParserTest {
 
     private fun loadFixture(name: String): String =
-        checkNotNull(DiaryContainerParserTest::class.java.classLoader.getResourceAsStream("fixtures/$name")) {
+        checkNotNull(DiaryContainerParserTest::class.java.classLoader?.getResourceAsStream("fixtures/$name")) {
             "Fixture $name not found on test classpath"
         }.bufferedReader(Charsets.UTF_8).readText()
 

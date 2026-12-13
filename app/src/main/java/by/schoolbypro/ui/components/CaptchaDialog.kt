@@ -1,11 +1,15 @@
 package by.schoolbypro.ui.components
 
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,35 +17,40 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import by.schoolbypro.SchoolByApplication
+import by.schoolbypro.R
+import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
+import by.schoolbypro.data.security.SessionStorage
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
@@ -61,13 +70,16 @@ internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
 @Composable
 fun CaptchaDialog(
     captchaUrl: String,
-    onSolved: () -> Unit,
+    sessionStorage: SessionStorage,
+    onSyncCookies: (String) -> Unit,
+    onSolved: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val storage = SchoolByApplication.instance.sessionStorage
     val safeCaptchaUrl = remember(captchaUrl) { sanitizeSchoolsByHttpsUrl(captchaUrl) }
     var solvedCalled by remember { mutableStateOf(false) }
     var sslBlocked by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(safeCaptchaUrl) {
@@ -89,62 +101,76 @@ fun CaptchaDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        GlassCard(
+            cornerRadius = 26.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .height(480.dp)
+                .height(508.dp)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Header
+                // Apple Frosted Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         Icons.Default.Security,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.padding(4.dp))
                     Text(
-                        text = "Проверка безопасности (Капча)",
+                        text = stringResource(R.string.captcha_title),
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = {
-                        sslBlocked = false
-                        webViewRef?.reload()
-                    }) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = "Обновить",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Закрыть",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
+                    LiquidGlassIconButton(
+                        onClick = {
+                            sslBlocked = false
+                            loadError = false
+                            webViewRef?.reload()
+                        },
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.common_refresh),
+                        modifier = Modifier.testTag("captcha_refresh_button")
+                    )
+                    LiquidGlassIconButton(
+                        onClick = onDismiss,
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.common_close),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("captcha_close_button")
+                    )
+                }
+
+                AppleGroupedDivider(insetStart = 0.dp, insetEnd = 0.dp)
+
+                if (progress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        strokeCap = StrokeCap.Round
+                    )
                 }
 
                 Text(
-                    text = if (sslBlocked) {
-                        "Соединение заблокировано из-за ошибки проверки SSL-сертификата."
-                    } else {
-                        "schools.by запросил подтверждение. Введите проверочный код с картинки ниже:"
+                    text = when {
+                        sslBlocked -> stringResource(R.string.captcha_ssl_blocked)
+                        loadError -> stringResource(R.string.captcha_load_error)
+                        else -> stringResource(R.string.captcha_instruction)
                     },
                     fontSize = 13.sp,
-                    color = if (sslBlocked) {
+                    color = if (sslBlocked || loadError) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
@@ -152,13 +178,13 @@ fun CaptchaDialog(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                 )
 
-                // WebView Container
+                // Concentric WebView Container (26.dp - 12.dp = 14.dp)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                 ) {
                     AndroidView(
                         factory = { context ->
@@ -169,13 +195,13 @@ fun CaptchaDialog(
                                 cookieManager.setAcceptThirdPartyCookies(this, false)
 
                                 // Inject session cookies only for validated HTTPS schools.by URL
-                                storage.getSessionCookie()?.let { sessionVal ->
+                                sessionStorage.getSessionCookie()?.let { sessionVal ->
                                     cookieManager.setCookie(
                                         safeCaptchaUrl,
                                         "sessionid=$sessionVal; Domain=.schools.by; Path=/; Secure"
                                     )
                                 }
-                                storage.getCsrfToken()?.let { csrfVal ->
+                                sessionStorage.getCsrfToken()?.let { csrfVal ->
                                     cookieManager.setCookie(
                                         safeCaptchaUrl,
                                         "csrftoken=$csrfVal; Domain=.schools.by; Path=/; Secure"
@@ -188,8 +214,13 @@ fun CaptchaDialog(
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                settings.userAgentString =
-                                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+                                settings.userAgentString = SchoolsByRemoteDataSourceImpl.SCHOOLS_BY_USER_AGENT
+
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        progress = newProgress
+                                    }
+                                }
 
                                 webViewClient = object : WebViewClient() {
                                     override fun onReceivedSslError(
@@ -199,6 +230,26 @@ fun CaptchaDialog(
                                     ) {
                                         sslBlocked = true
                                         handler?.cancel()
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: WebResourceError?
+                                    ) {
+                                        if (request?.isForMainFrame == true) {
+                                            loadError = true
+                                        }
+                                    }
+
+                                    override fun onReceivedHttpError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        errorResponse: WebResourceResponse?
+                                    ) {
+                                        if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 500) {
+                                            loadError = true
+                                        }
                                     }
 
                                     override fun shouldOverrideUrlLoading(
@@ -217,11 +268,34 @@ fun CaptchaDialog(
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
                                         val verifiedUrl = url?.let(::sanitizeSchoolsByHttpsUrl)
-                                        if (!solvedCalled && !sslBlocked && verifiedUrl != null && !verifiedUrl.contains("/captcha/")) {
-                                            // Captcha successfully passed!
-                                            solvedCalled = true
-                                            SchoolByApplication.instance.cookieJar.updateCookiesFromWeb(verifiedUrl)
-                                            onSolved()
+                                        val lowerVerified = verifiedUrl?.lowercase().orEmpty()
+                                        if (!solvedCalled && !sslBlocked && !loadError && verifiedUrl != null && !lowerVerified.contains("/captcha")) {
+                                            if (lowerVerified.contains("/pupil/")) {
+                                                solvedCalled = true
+                                                onSyncCookies(verifiedUrl)
+                                                onSolved(verifiedUrl)
+                                            } else if (view != null) {
+                                                val jsCheck = """
+                                                    (function() {
+                                                        var h = (document.documentElement ? document.documentElement.innerHTML : '').toLowerCase();
+                                                        return h.indexOf('captcha_response') >= 0 ||
+                                                            h.indexOf('captcha_wrapper') >= 0 ||
+                                                            h.indexOf('id_captcha') >= 0 ||
+                                                            h.indexOf('g-recaptcha') >= 0 ||
+                                                            h.indexOf('smart-captcha') >= 0 ||
+                                                            h.indexOf('cf-challenge') >= 0 ||
+                                                            h.indexOf('challenge-form') >= 0;
+                                                    })();
+                                                """.trimIndent()
+                                                view.evaluateJavascript(jsCheck) { raw ->
+                                                    val hasChallenge = raw?.trim()?.equals("true", ignoreCase = true) == true
+                                                    if (!solvedCalled && !sslBlocked && !loadError && !hasChallenge) {
+                                                        solvedCalled = true
+                                                        onSyncCookies(verifiedUrl)
+                                                        onSolved(verifiedUrl)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -231,6 +305,32 @@ fun CaptchaDialog(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+
+                    if (loadError && !sslBlocked) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(R.string.captcha_load_error),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ApplePrimaryCapsuleButton(
+                                text = stringResource(R.string.common_retry),
+                                onClick = {
+                                    loadError = false
+                                    webViewRef?.reload()
+                                },
+                                modifier = Modifier.testTag("captcha_retry_button")
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

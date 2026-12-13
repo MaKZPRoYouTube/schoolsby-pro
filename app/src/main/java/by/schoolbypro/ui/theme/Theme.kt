@@ -36,12 +36,33 @@ val InterFontFamily = FontFamily(
 )
 
 val SchoolByTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 34.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.45).sp
+    ),
+    displayMedium = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 35.sp,
+        letterSpacing = (-0.4).sp
+    ),
     displaySmall = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.35).sp
+    ),
+    headlineLarge = TextStyle(
         fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp
+        letterSpacing = (-0.4).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = PlusJakartaFontFamily,
@@ -50,30 +71,57 @@ val SchoolByTypography = Typography(
         lineHeight = 30.sp,
         letterSpacing = (-0.3).sp
     ),
+    headlineSmall = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.25).sp
+    ),
     titleLarge = TextStyle(
         fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
-        lineHeight = 26.sp,
+        lineHeight = 25.sp,
         letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.15).sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.1).sp
     ),
     bodyLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
+        fontSize = 16.sp,
         lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         lineHeight = 20.sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 18.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
         fontFamily = InterFontFamily,
@@ -89,6 +137,8 @@ val SchoolByTypography = Typography(
     )
 )
 
+fun TextStyle.withTabularNumerals(): TextStyle = copy(fontFeatureSettings = "tnum")
+
 val SchoolByShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
@@ -99,7 +149,7 @@ val SchoolByShapes = Shapes(
 @Immutable
 data class AppearanceConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentPalette: AccentPalette = AccentPalette.AZURE,
+    val accentPalette: AccentPalette = AccentPalette.PANTONE_CLASSIC_BLUE,
     val markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     val powerSavingMode: Boolean = false,
     val languageCode: String = "ru",
@@ -151,7 +201,7 @@ fun concentricRadius(outerRadius: Dp, inset: Dp): Dp = (outerRadius - inset).coe
 @Composable
 fun SchoolByTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    accentPalette: AccentPalette = AccentPalette.AZURE,
+    accentPalette: AccentPalette = AccentPalette.PANTONE_CLASSIC_BLUE,
     markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     powerSavingMode: Boolean = false,
     languageCode: String = "ru",
@@ -168,9 +218,9 @@ fun SchoolByTheme(
             primary = accentPalette.darkPrimary,
             onPrimary = accentPalette.darkOnPrimary,
             primaryContainer = accentPalette.darkContainer,
-            onPrimaryContainer = Color(0xFFF1F5F9),
+            onPrimaryContainer = Color(0xFFFFFFFF),
             secondary = accentPalette.darkPrimary.copy(alpha = 0.85f),
-            tertiary = Color(0xFF34D399),
+            tertiary = StatusPositive,
             background = DarkBackground,
             onBackground = DarkOnBackground,
             surface = DarkSurface,
@@ -178,18 +228,18 @@ fun SchoolByTheme(
             surfaceVariant = DarkSurfaceVariant,
             onSurfaceVariant = DarkOnSurfaceVariant,
             outlineVariant = DarkOutlineVariant,
-            error = Color(0xFFF87171),
+            error = Color(0xFFFF453A),
             errorContainer = Color(0xFF3D161A),
-            onErrorContainer = Color(0xFFFEE2E2)
+            onErrorContainer = Color(0xFFFFD6D3)
         )
     } else {
         lightColorScheme(
             primary = accentPalette.lightPrimary,
             onPrimary = accentPalette.lightOnPrimary,
             primaryContainer = accentPalette.lightContainer,
-            onPrimaryContainer = Color(0xFF0F172A),
+            onPrimaryContainer = Color(0xFF000000),
             secondary = accentPalette.lightPrimary.copy(alpha = 0.85f),
-            tertiary = Color(0xFF10B981),
+            tertiary = Grade10_9,
             background = LightBackground,
             onBackground = LightOnBackground,
             surface = LightSurface,
@@ -197,8 +247,8 @@ fun SchoolByTheme(
             surfaceVariant = LightSurfaceVariant,
             onSurfaceVariant = LightOnSurfaceVariant,
             outlineVariant = LightOutlineVariant,
-            error = Color(0xFFDC2626),
-            errorContainer = Color(0xFFFEE2E2),
+            error = Color(0xFFFF3B30),
+            errorContainer = Color(0xFFFFE6E5),
             onErrorContainer = Color(0xFF7F1D1D)
         )
     }

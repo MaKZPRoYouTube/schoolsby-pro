@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -108,6 +109,7 @@ import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.getGradeColor
+import by.schoolbypro.ui.theme.withTabularNumerals
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -118,7 +120,7 @@ import kotlin.math.roundToInt
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 22.dp,
     shapeOverride: Shape? = null,
     containerColor: Color? = null,
     borderColor: Color? = null,
@@ -246,36 +248,30 @@ fun AmbientBackdrop(
 @Composable
 fun LiquidGlassTopBar(
     isScrolled: Boolean = true,
+    scrollProgress: Float = if (isScrolled) 1f else 0f,
+    isLoading: Boolean = false,
     modifier: Modifier = Modifier,
     onHeightMeasured: ((Dp) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val appearance = LocalAppearance.current
     val surfaceColor = MaterialTheme.colorScheme.surface
-    val bgColor = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
 
-    val targetColor = when {
-        !isScrolled -> Color.Transparent
-        appearance.powerSavingMode -> surfaceColor
-        else -> surfaceColor.copy(alpha = if (appearance.isDark) 0.88f else 0.90f)
+    val clampedProgress = scrollProgress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clampedProgress,
+        animationSpec = tween(if (appearance.powerSavingMode) 0 else 120),
+        label = "tg_topbar_progress"
+    )
+    val bgAlpha = if (appearance.powerSavingMode) {
+        if (animatedProgress > 0.05f) 1f else 0f
+    } else {
+        (if (appearance.isDark) 0.86f else 0.88f) * animatedProgress
     }
-    val animatedBg by animateColorAsState(
-        targetValue = targetColor,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 160),
-        label = "tg_topbar_bg"
-    )
-    val glassReveal by animateFloatAsState(
-        targetValue = if (isScrolled && !appearance.powerSavingMode) 1f else 0f,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Transition,
-        label = "tg_topbar_glass_reveal"
-    )
-    val dividerAlpha by animateFloatAsState(
-        targetValue = if (isScrolled) 0.7f else 0f,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 160),
-        label = "tg_topbar_divider"
-    )
+    val glassReveal = if (appearance.powerSavingMode) 0f else animatedProgress
+    val dividerAlpha = 0.55f * animatedProgress
 
     Column(
         modifier = modifier
@@ -285,12 +281,12 @@ fun LiquidGlassTopBar(
                     onHeightMeasured(with(density) { size.height.toDp() })
                 }
             }
-            .background(animatedBg)
+            .background(surfaceColor.copy(alpha = bgAlpha))
             .drawWithCache {
                 val topSheen = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (appearance.isDark) 0.06f else 0.42f),
-                        primary.copy(alpha = if (appearance.isDark) 0.04f else 0.02f),
+                        Color.White.copy(alpha = if (appearance.isDark) 0.07f else 0.48f),
+                        primary.copy(alpha = if (appearance.isDark) 0.045f else 0.025f),
                         Color.Transparent
                     )
                 )
@@ -303,8 +299,7 @@ fun LiquidGlassTopBar(
             .statusBarsPadding()
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -314,21 +309,15 @@ fun LiquidGlassTopBar(
                 content = content
             )
         }
-        if (dividerAlpha > 0.01f) {
-            HorizontalDivider(
-                thickness = 0.6.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(0.6.dp)
-                    .background(bgColor.copy(alpha = 0f))
-            )
-        }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
+        )
+        AppleLinearLoadingBar(visible = isLoading)
     }
 }
+
+val LocalUseNavigationRail = compositionLocalOf { false }
 
 /**
  * Helper to compute consistent edge-to-edge bottom clearance above the floating bar + nav bar.
@@ -336,11 +325,15 @@ fun LiquidGlassTopBar(
 @Composable
 fun rememberBottomBarClearance(): Dp {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return 94.dp + navBottom
+    return if (LocalUseNavigationRail.current) {
+        16.dp + navBottom
+    } else {
+        96.dp + navBottom
+    }
 }
 
 @Composable
-fun rememberTopBarFallbackClearance(extraContentHeight: Dp = 62.dp): Dp {
+fun rememberTopBarFallbackClearance(extraContentHeight: Dp = 56.dp): Dp {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     return statusTop + extraContentHeight
 }
@@ -453,8 +446,8 @@ fun LiquidGlassBottomBar(
     val outline = MaterialTheme.colorScheme.outlineVariant
     val glassShader = rememberLiquidGlassShader()
 
-    val outerRadius = 28.dp
-    val innerInset = 5.dp
+    val outerRadius = 32.dp
+    val innerInset = 4.dp
     val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
     val barShape = remember { RoundedCornerShape(outerRadius) }
     val pillShape = remember { RoundedCornerShape(innerRadius) }
@@ -462,7 +455,7 @@ fun LiquidGlassBottomBar(
     val glassFill = if (appearance.powerSavingMode) {
         surface
     } else {
-        surface.copy(alpha = if (appearance.isDark) 0.84f else 0.88f)
+        surface.copy(alpha = if (appearance.isDark) 0.80f else 0.84f)
     }
 
     var isBarPressed by remember { mutableStateOf(false) }
@@ -474,7 +467,7 @@ fun LiquidGlassBottomBar(
         label = "liquid_bar_press"
     )
 
-    // Full-bleed bottom scrim reaching into the system navigation bar area
+    // Subtle bottom vignette so scrolling cards cleanly float beneath the iOS 27 Liquid Glass capsule
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -482,14 +475,13 @@ fun LiquidGlassBottomBar(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
                         0.0f to Color.Transparent,
-                        0.32f to bg.copy(alpha = if (appearance.isDark) 0.70f else 0.72f),
-                        0.72f to bg.copy(alpha = if (appearance.isDark) 0.92f else 0.94f),
-                        1.0f to bg.copy(alpha = 0.98f)
+                        0.45f to bg.copy(alpha = if (appearance.isDark) 0.36f else 0.34f),
+                        1.0f to bg.copy(alpha = if (appearance.isDark) 0.78f else 0.74f)
                     )
                 )
             )
             .navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -516,6 +508,7 @@ fun LiquidGlassBottomBar(
                         }
                     }
                 }
+                .clip(barShape)
                 .liquidGlassSurface(
                     cornerRadius = outerRadius,
                     glassFill = glassFill,
@@ -527,7 +520,6 @@ fun LiquidGlassBottomBar(
                     pressProgressProvider = { pressProgress },
                     outlineColor = outline
                 )
-                .clip(barShape)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -548,12 +540,14 @@ fun LiquidGlassBottomBar(
                     label = "tg_glass_pill_travel"
                 )
 
-                // Sliding Apple Liquid Glass Active Pill (zero-recomposition layout lambda + graphicsLayer stretch)
+                val itemHeight = 54.dp
+
+                // Sliding Apple iOS 27 Liquid Glass Active Lens Pill
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
                         .width(slotWidth)
-                        .height(52.dp)
+                        .height(itemHeight)
                         .padding(horizontal = 2.dp)
                         .graphicsLayer {
                             if (!appearance.powerSavingMode) {
@@ -564,12 +558,19 @@ fun LiquidGlassBottomBar(
                         }
                         .clip(pillShape)
                         .background(
-                            primary.copy(alpha = if (appearance.isDark) 0.23f else 0.13f)
+                            if (appearance.isDark) {
+                                Color.White.copy(alpha = 0.12f)
+                            } else {
+                                Color.White.copy(alpha = 0.72f)
+                            }
+                        )
+                        .background(
+                            primary.copy(alpha = if (appearance.isDark) 0.18f else 0.12f)
                         )
                         .drawWithCache {
                             val pillSpecular = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = if (appearance.isDark) 0.16f else 0.55f),
+                                    Color.White.copy(alpha = if (appearance.isDark) 0.18f else 0.65f),
                                     Color.Transparent
                                 )
                             )
@@ -579,6 +580,15 @@ fun LiquidGlassBottomBar(
                                 }
                             }
                         }
+                        .border(
+                            width = 0.6.dp,
+                            color = if (appearance.isDark) {
+                                Color.White.copy(alpha = 0.16f)
+                            } else {
+                                Color.White.copy(alpha = 0.85f)
+                            },
+                            shape = pillShape
+                        )
                 )
 
                 Row(
@@ -594,21 +604,21 @@ fun LiquidGlassBottomBar(
                         }
 
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected && !appearance.powerSavingMode) 1.08f else 1f,
+                            targetValue = if (selected && !appearance.powerSavingMode) 1.07f else 1f,
                             animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
                             label = "nav_icon_scale_$index"
                         )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
+                                .height(itemHeight)
                                 .clip(pillShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = { onSelect(index) }
                                 )
-                                .padding(horizontal = 2.dp, vertical = 6.dp)
+                                .padding(horizontal = 2.dp, vertical = 5.dp)
                                 .testTag(item.testTag),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
@@ -629,6 +639,7 @@ fun LiquidGlassBottomBar(
                                 text = item.label,
                                 color = contentColor,
                                 fontSize = 10.sp,
+                                letterSpacing = (-0.2).sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -763,11 +774,12 @@ fun MarkBadge(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (isAbsent) "Н" else trimmed.removePrefix("~"),
+                text = if (isAbsent) stringResource(R.string.mark_absent_short) else trimmed.removePrefix("~"),
                 color = contentColor,
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = fontSize,
+                style = TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1,
                 textDecoration = if (isCrossedOut) TextDecoration.LineThrough else TextDecoration.None
             )
@@ -805,7 +817,7 @@ fun AnimatedGpaValue(
     )
     Text(
         text = if (value > 0.0) String.format(Locale.US, "%.2f", animated.toDouble()) else "—",
-        style = style,
+        style = style.withTabularNumerals(),
         color = color,
         modifier = modifier
     )
@@ -863,7 +875,7 @@ fun QuarterProgressChart(
                     ) {
                         Text(
                             text = "$sign${String.format(Locale.US, "%.2f", delta)}",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                             fontWeight = FontWeight.Bold,
                             color = deltaColor
                         )
@@ -914,7 +926,7 @@ fun QuarterProgressChart(
                                 String.format(Locale.US, "%.2f", activePoint.average),
                                 activePoint.lastMark
                             ),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                             fontWeight = FontWeight.SemiBold,
                             color = primary,
                             maxLines = 2,
@@ -1071,6 +1083,7 @@ fun EmptyStateIllustrationCard(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
@@ -1120,6 +1133,15 @@ fun EmptyStateIllustrationCard(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                if (isLoading) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.25.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
@@ -1138,11 +1160,10 @@ fun EmptyStateIllustrationCard(
                     textAlign = TextAlign.Center
                 )
 
-                if (!actionLabel.isNullOrBlank() && onAction != null) {
+                if (!isLoading && !actionLabel.isNullOrBlank() && onAction != null) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    TelegramPillChip(
-                        selected = true,
-                        label = actionLabel,
+                    AppleTintedCapsuleButton(
+                        text = actionLabel,
                         onClick = onAction
                     )
                 }

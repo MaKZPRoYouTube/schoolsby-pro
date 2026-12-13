@@ -9,13 +9,14 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Campaign
@@ -54,19 +55,11 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,18 +73,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
 import by.schoolbypro.domain.BelarusSchoolCalendar
+import by.schoolbypro.ui.components.AppleGroupedDivider
+import by.schoolbypro.ui.components.AppleGroupedRow
+import by.schoolbypro.ui.components.AppleInsetSection
+import by.schoolbypro.ui.components.AppleLargeTitleHeader
+import by.schoolbypro.ui.components.ApplePrimaryCapsuleButton
+import by.schoolbypro.ui.components.AppleSegmentedControl
 import by.schoolbypro.ui.components.AppleSprings
+import by.schoolbypro.ui.components.AppleStatusPill
+import by.schoolbypro.ui.components.AppleSwitch
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
-import by.schoolbypro.ui.components.TelegramPillChip
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.AccentPalette
 import by.schoolbypro.ui.theme.LocalAppearance
@@ -100,6 +105,7 @@ import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.ThemeMode
 import by.schoolbypro.ui.theme.concentricRadius
+import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
@@ -113,7 +119,7 @@ fun ProfileSettingsScreen(
     onOpenNews: () -> Unit,
     onLoggedOut: () -> Unit
 ) {
-    val state by settingsViewModel.uiState.collectAsState()
+    val state by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
@@ -138,19 +144,21 @@ fun ProfileSettingsScreen(
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(26.dp),
             title = { Text(stringResource(R.string.settings_logout), fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.settings_logout_confirm)) },
             confirmButton = {
-                Button(
+                ApplePrimaryCapsuleButton(
+                    text = stringResource(R.string.settings_logout),
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = Color.White,
                     onClick = {
                         showLogoutDialog = false
                         authViewModel.logout()
                         onLoggedOut()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(stringResource(R.string.settings_logout))
-                }
+                    }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) {
@@ -161,14 +169,10 @@ fun ProfileSettingsScreen(
     }
 
     val bottomClearance = rememberBottomBarClearance()
-    val fallbackTopClearance = rememberTopBarFallbackClearance(54.dp)
+    val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
-    val isScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
-        }
-    }
+    val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -180,30 +184,40 @@ fun ProfileSettingsScreen(
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
                 end = density.horizontalPadding,
-                top = topBarHeight + 8.dp,
+                top = topBarHeight + 2.dp,
                 bottom = bottomClearance
             ),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Student Profile Card
-            item {
+            item(key = "large_title") {
+                AppleLargeTitleHeader(
+                    title = stringResource(R.string.profile_title),
+                    badgeText = if (state.isDemoMode) stringResource(R.string.demo_mode_badge) else null,
+                    collapseFraction = collapseFraction
+                )
+            }
+
+            // iOS Contact-Style Student Profile Card
+            item(key = "profile_card") {
                 GlassCard {
                     Column(modifier = Modifier.padding(density.cardPadding)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val initial = state.pupilName?.firstOrNull()?.uppercase() ?: "У"
+                            val fallbackInitial = stringResource(R.string.profile_student_fallback).firstOrNull()?.uppercase() ?: "S"
+                            val initial = state.pupilName?.firstOrNull()?.uppercase() ?: fallbackInitial
                             Box(
                                 modifier = Modifier
-                                    .size(54.dp)
+                                    .size(56.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = initial,
-                                    fontSize = 22.sp,
+                                    fontSize = 23.sp,
+                                    fontFamily = PlusJakartaFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -226,39 +240,40 @@ fun ProfileSettingsScreen(
                                 )
                                 Text(
                                     text = stringResource(R.string.profile_id_label, state.pupilId ?: "—"),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
-                            if (state.isRefreshingProfile) {
-                                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = { settingsViewModel.refreshProfileFromNetwork() },
-                                    modifier = Modifier.testTag("profile_refresh_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = stringResource(R.string.common_refresh),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
+                            LiquidGlassIconButton(
+                                onClick = { settingsViewModel.refreshProfileFromNetwork() },
+                                icon = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.common_refresh),
+                                isLoading = state.isRefreshingProfile,
+                                modifier = Modifier.testTag("profile_refresh_button")
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
+                        AppleGroupedDivider(insetStart = 0.dp, insetEnd = 0.dp)
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.School,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.School,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 if (!state.schoolName.isNullOrBlank()) {
                                     Text(
@@ -287,74 +302,25 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            // School News Quick Card
+            // School News Grouped Action Row
             item(key = "profile_news") {
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_news_card"),
-                    onClick = onOpenNews
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Newspaper,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(R.string.home_news_btn),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                GlassCard {
+                    AppleGroupedRow(
+                        title = stringResource(R.string.home_news_btn),
+                        icon = Icons.Outlined.Newspaper,
+                        iconBgColor = Color(0xFF0A84FF),
+                        showChevron = true,
+                        onClick = onOpenNews,
+                        modifier = Modifier.testTag("profile_news_card")
+                    )
                 }
             }
 
-            // Live Appearance Preview + Controls
+            // Appearance & Pantone Color of the Year (2013–2027) Inset Section
             item(key = "appearance_card") {
-                GlassCard {
+                AppleInsetSection(title = stringResource(R.string.settings_appearance)) {
                     Column(modifier = Modifier.padding(density.cardPadding)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Palette,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.settings_appearance),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Live Preview strip with concentric inner surface & active palette chip
+                        // Live Preview strip with concentric surface & active Pantone badge
                         val previewLabel = when (state.languageCode) {
                             "be" -> state.accentPalette.labelBe
                             "en" -> state.accentPalette.labelEn
@@ -365,17 +331,12 @@ fun ProfileSettingsScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .border(
-                                    0.75.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                                    RoundedCornerShape(16.dp)
-                                )
                                 .padding(12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -388,14 +349,10 @@ fun ProfileSettingsScreen(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(concentricRadius(16.dp, 6.dp)))
                                             .background(MaterialTheme.colorScheme.primary)
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
                                     ) {
                                         Text(
-                                            text = if (state.accentPalette.isPantone && state.accentPalette.pantoneYear != null) {
-                                                "$previewLabel '${state.accentPalette.pantoneYear.toString().takeLast(2)}"
-                                            } else {
-                                                previewLabel
-                                            },
+                                            text = "$previewLabel '${state.accentPalette.pantoneYear.toString().takeLast(2)}",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimary,
@@ -408,84 +365,62 @@ fun ProfileSettingsScreen(
                                     MarkBadge(markText = "10", sizeDp = previewSize)
                                     MarkBadge(markText = "9/7", sizeDp = previewSize)
                                     MarkBadge(markText = "6", sizeDp = previewSize)
-                                    MarkBadge(markText = "Н", sizeDp = previewSize)
+                                    MarkBadge(markText = stringResource(R.string.mark_absent_short), sizeDp = previewSize)
                                 }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Theme Switcher
                         Text(
                             text = stringResource(R.string.settings_theme),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(6.dp))
+                        val systemLabel = stringResource(R.string.theme_system)
+                        val lightLabel = stringResource(R.string.theme_light)
+                        val darkLabel = stringResource(R.string.theme_dark)
+                        AppleSegmentedControl(
+                            options = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK),
+                            selected = state.themeMode,
+                            onSelect = { settingsViewModel.setThemeMode(it) },
+                            labelProvider = { mode ->
+                                when (mode) {
+                                    ThemeMode.SYSTEM -> systemLabel
+                                    ThemeMode.LIGHT -> lightLabel
+                                    ThemeMode.DARK -> darkLabel
+                                }
+                            },
+                            optionTagProvider = { "theme_mode_${it.name}" }
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // Single-Row Distinct Pantone Collection (including Pantone 2027 Aqua Splash)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf(
-                                ThemeMode.SYSTEM to R.string.theme_system,
-                                ThemeMode.LIGHT to R.string.theme_light,
-                                ThemeMode.DARK to R.string.theme_dark
-                            ).forEach { (mode, labelRes) ->
-                                TelegramPillChip(
-                                    selected = state.themeMode == mode,
-                                    label = stringResource(labelRes),
-                                    onClick = { settingsViewModel.setThemeMode(mode) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("theme_mode_${mode.name}")
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.settings_accent),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_accent_pantone),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
                         }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Accent Color Picker: Standard + Pantone Color of the Year (2022–2026)
-                        Text(
-                            text = stringResource(R.string.settings_accent),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        Text(
-                            text = stringResource(R.string.settings_accent_standard),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AccentPalette.standardPalettes.forEach { palette ->
-                                AccentSwatchItem(
-                                    palette = palette,
-                                    selected = state.accentPalette == palette,
-                                    isDark = appearance.isDark,
-                                    powerSavingMode = appearance.powerSavingMode,
-                                    languageCode = state.languageCode,
-                                    onClick = { settingsViewModel.setAccentPalette(palette) }
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = stringResource(R.string.settings_accent_pantone),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -504,289 +439,218 @@ fun ProfileSettingsScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        // Mark Style Switcher
                         Text(
                             text = stringResource(R.string.settings_mark_style),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                MarkStyle.GLASS_SQUIRCLE to R.string.mark_style_glass,
-                                MarkStyle.VIVID_PILL to R.string.mark_style_vivid,
-                                MarkStyle.MINIMAL_RING to R.string.mark_style_ring,
-                                MarkStyle.CLASSIC_TILE to R.string.mark_style_classic
-                            ).forEach { (style, labelRes) ->
-                                TelegramPillChip(
-                                    selected = state.markStyle == style,
-                                    label = stringResource(labelRes),
-                                    onClick = { settingsViewModel.setMarkStyle(style) },
-                                    modifier = Modifier.testTag("mark_style_${style.id}")
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Power Saving Mode Switch
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.BatterySaver,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.settings_power_saving),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.settings_power_saving_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                        val glassLabel = stringResource(R.string.mark_style_glass)
+                        val vividLabel = stringResource(R.string.mark_style_vivid)
+                        val ringLabel = stringResource(R.string.mark_style_ring)
+                        val classicLabel = stringResource(R.string.mark_style_classic)
+                        AppleSegmentedControl(
+                            options = listOf(
+                                MarkStyle.GLASS_SQUIRCLE,
+                                MarkStyle.VIVID_PILL,
+                                MarkStyle.MINIMAL_RING,
+                                MarkStyle.CLASSIC_TILE
+                            ),
+                            selected = state.markStyle,
+                            onSelect = { settingsViewModel.setMarkStyle(it) },
+                            labelProvider = { style ->
+                                when (style) {
+                                    MarkStyle.GLASS_SQUIRCLE -> glassLabel
+                                    MarkStyle.VIVID_PILL -> vividLabel
+                                    MarkStyle.MINIMAL_RING -> ringLabel
+                                    MarkStyle.CLASSIC_TILE -> classicLabel
                                 }
-                            }
-                            Switch(
+                            },
+                            optionTagProvider = { "mark_style_${it.id}" }
+                        )
+                    }
+
+                    AppleGroupedDivider(insetStart = 58.dp, insetEnd = 16.dp)
+
+                    AppleGroupedRow(
+                        title = stringResource(R.string.settings_power_saving),
+                        subtitle = stringResource(R.string.settings_power_saving_desc),
+                        icon = Icons.Default.BatterySaver,
+                        iconBgColor = Color(0xFF30D158),
+                        trailingContent = {
+                            AppleSwitch(
                                 checked = state.powerSavingMode,
                                 onCheckedChange = { settingsViewModel.setPowerSavingMode(it, context) },
                                 modifier = Modifier.testTag("power_saving_switch")
                             )
                         }
-                    }
+                    )
                 }
             }
 
-            // Language Switcher Card (RU / BE / EN)
-            item {
-                GlassCard {
+            // Language Section
+            item(key = "language_section") {
+                AppleInsetSection(title = stringResource(R.string.settings_language)) {
                     Column(modifier = Modifier.padding(density.cardPadding)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Language,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.settings_language),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                "ru" to "Русский",
-                                "be" to "Беларуская",
-                                "en" to "English"
-                            ).forEach { (code, label) ->
-                                TelegramPillChip(
-                                    selected = state.languageCode == code,
-                                    label = label,
-                                    onClick = { settingsViewModel.setLanguageCode(code) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("language_$code")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Sync & Notifications Card
-            item {
-                GlassCard {
-                    Column(modifier = Modifier.padding(density.cardPadding)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Sync,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.settings_sync),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.settings_sync_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                        AppleSegmentedControl(
+                            options = listOf("ru", "be", "en"),
+                            selected = state.languageCode,
+                            onSelect = { settingsViewModel.setLanguageCode(it) },
+                            labelProvider = { code ->
+                                when (code) {
+                                    "ru" -> "Русский"
+                                    "be" -> "Беларуская"
+                                    else -> "English"
                                 }
-                            }
-                            Switch(
+                            },
+                            optionTagProvider = { "language_$it" }
+                        )
+                    }
+                }
+            }
+
+            // Sync & Notifications Inset Section
+            item(key = "sync_section") {
+                AppleInsetSection(title = stringResource(R.string.settings_sync)) {
+                    AppleGroupedRow(
+                        title = stringResource(R.string.settings_sync),
+                        subtitle = stringResource(R.string.settings_sync_desc),
+                        icon = Icons.Default.Sync,
+                        iconBgColor = Color(0xFF5856D6),
+                        trailingContent = {
+                            AppleSwitch(
                                 checked = state.autoSyncEnabled,
                                 onCheckedChange = { settingsViewModel.setAutoSyncEnabled(it, context) },
                                 modifier = Modifier.testTag("auto_sync_switch")
                             )
                         }
+                    )
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        OutlinedButton(
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else if (NotificationHelper.sendTestNotification(context)) {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.settings_test_notif),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                    AnimatedVisibility(
+                        visible = state.autoSyncEnabled,
+                        enter = fadeIn(tween(if (appearance.powerSavingMode) 0 else 160)) +
+                            expandVertically(tween(if (appearance.powerSavingMode) 0 else 180)),
+                        exit = fadeOut(tween(if (appearance.powerSavingMode) 0 else 140)) +
+                            shrinkVertically(tween(if (appearance.powerSavingMode) 0 else 160))
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AppleGroupedDivider()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_sync_interval),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                val intervals = listOf(15, 30, 60, 120)
+                                val labels = intervals.associateWith { mins ->
+                                    stringResource(R.string.settings_sync_interval_minutes, mins)
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.settings_test_notif))
+                                AppleSegmentedControl(
+                                    options = intervals,
+                                    selected = state.syncIntervalMinutes,
+                                    onSelect = { settingsViewModel.setSyncIntervalMinutes(it, context) },
+                                    labelProvider = { labels[it] ?: "${it}m" },
+                                    optionTagProvider = { "sync_interval_$it" }
+                                )
+                            }
                         }
                     }
-                }
-            }
 
-            // Community & Support (Telegram https://t.me/ScholarBy)
-            item {
-                GlassCard {
-                    Column(
-                        modifier = Modifier.padding(density.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_community),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                    AppleGroupedDivider()
 
-                        OutlinedButton(
-                            onClick = {
-                                openExternalUrl(context, TELEGRAM_CHANNEL_URL)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tg_channel_button"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Campaign,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.settings_tg_channel),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                val pkgInfo = runCatching {
-                                    context.packageManager.getPackageInfo(context.packageName, 0)
-                                }.getOrNull()
-                                val verName = pkgInfo?.versionName ?: "1.0"
-                                val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                    pkgInfo?.longVersionCode ?: 1L
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    (pkgInfo?.versionCode ?: 1).toLong()
-                                }
-                                val diagInfo = buildString {
-                                    append("Scholar (schools.by)\n")
-                                    append("Version: $verName ($verCode)\n")
-                                    append("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
-                                    append("Device: ${Build.MANUFACTURER} ${Build.MODEL}\n")
-                                    if (!state.className.isNullOrBlank()) {
-                                        append("Class: ${state.className}\n")
-                                    }
-                                }
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("Scholar Diagnostics", diagInfo))
+                    AppleGroupedRow(
+                        title = stringResource(R.string.settings_test_notif),
+                        icon = Icons.Default.Notifications,
+                        iconBgColor = Color(0xFFFF9500),
+                        showChevron = true,
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else if (NotificationHelper.sendTestNotification(context)) {
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.settings_tg_bug_copied),
-                                    Toast.LENGTH_LONG
+                                    context.getString(R.string.settings_test_notif),
+                                    Toast.LENGTH_SHORT
                                 ).show()
-                                openExternalUrl(context, TELEGRAM_CHANNEL_URL)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tg_bug_button"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.BugReport,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.settings_tg_bug),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
+                            }
                         }
-                    }
+                    )
                 }
             }
 
-            // Security Card
-            item {
+            // Community & Support Inset Section
+            item(key = "community_section") {
+                AppleInsetSection(title = stringResource(R.string.settings_community)) {
+                    AppleGroupedRow(
+                        title = stringResource(R.string.settings_tg_channel),
+                        icon = Icons.Default.Campaign,
+                        iconBgColor = Color(0xFF007AFF),
+                        showChevron = true,
+                        onClick = { openExternalUrl(context, TELEGRAM_CHANNEL_URL) },
+                        modifier = Modifier.testTag("tg_channel_button")
+                    )
+
+                    AppleGroupedDivider()
+
+                    AppleGroupedRow(
+                        title = stringResource(R.string.settings_tg_bug),
+                        icon = Icons.Default.BugReport,
+                        iconBgColor = Color(0xFFFF3B30),
+                        showChevron = true,
+                        onClick = {
+                            val pkgInfo = runCatching {
+                                context.packageManager.getPackageInfo(context.packageName, 0)
+                            }.getOrNull()
+                            val verName = pkgInfo?.versionName ?: "1.0"
+                            val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                pkgInfo?.longVersionCode ?: 1L
+                            } else {
+                                @Suppress("DEPRECATION")
+                                (pkgInfo?.versionCode ?: 1).toLong()
+                            }
+                            val diagInfo = buildString {
+                                append("Scholar (schools.by)\n")
+                                append("Version: $verName ($verCode)\n")
+                                append("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
+                                append("Device: ${Build.MANUFACTURER} ${Build.MODEL}\n")
+                                if (!state.className.isNullOrBlank()) {
+                                    append("Class: ${state.className}\n")
+                                }
+                            }
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Scholar Diagnostics", diagInfo))
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.settings_tg_bug_copied),
+                                Toast.LENGTH_LONG
+                            ).show()
+                            openExternalUrl(context, TELEGRAM_CHANNEL_URL)
+                        },
+                        modifier = Modifier.testTag("tg_bug_button")
+                    )
+                }
+            }
+
+            // Security / Demo Status Card
+            item(key = "security_card") {
                 GlassCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    containerColor = if (state.hasSecureStorageError) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    }
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -795,52 +659,95 @@ fun ProfileSettingsScreen(
                         Icon(
                             imageVector = Icons.Default.Security,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = if (state.hasSecureStorageError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.settings_security_aes),
+                            text = when {
+                                state.isDemoMode -> stringResource(R.string.demo_mode_active_desc)
+                                state.hasSecureStorageError -> stringResource(R.string.settings_security_fallback_warning)
+                                else -> stringResource(R.string.settings_security_aes)
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = if (state.hasSecureStorageError) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
                         )
                     }
                 }
             }
 
-            // Logout
-            item {
-                Button(
-                    onClick = { showLogoutDialog = true },
+            // Native iOS Grouped Destructive Logout Row
+            item(key = "logout_row") {
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
                         .testTag("logout_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    onClick = { showLogoutDialog = true }
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.settings_logout), fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_logout),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
 
-        // Pinned Telegram-style floating top bar
+        // Apple iOS 27 Liquid Glass collapsible top navigation bar
         LiquidGlassTopBar(
-            isScrolled = isScrolled,
+            scrollProgress = collapseFraction,
+            isLoading = state.isRefreshingProfile,
             onHeightMeasured = { measured -> topBarHeight = measured },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(2f)
         ) {
-            Text(
-                text = stringResource(R.string.profile_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = PlusJakartaFontFamily,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(horizontal = density.horizontalPadding, vertical = 12.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp)
+                    .graphicsLayer { alpha = collapseFraction },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.profile_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (state.isDemoMode) {
+                    AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
+                }
+            }
         }
     }
 }
@@ -876,20 +783,22 @@ private fun AccentSwatchItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .widthIn(min = 56.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("accent_${palette.id}")
     ) {
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(44.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
                 .border(
-                    width = if (selected) 1.75.dp else 0.dp,
+                    width = if (selected) 2.dp else 0.dp,
                     color = ringColor,
                     shape = CircleShape
                 )
@@ -926,14 +835,18 @@ private fun AccentSwatchItem(
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
-        if (palette.isPantone && palette.pantoneYear != null) {
-            Text(
-                text = palette.pantoneYear.toString(),
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                maxLines = 1
-            )
-        }
+        Text(
+            text = palette.pantoneYear.toString(),
+            fontSize = 10.sp,
+            style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
+            fontWeight = if (palette == AccentPalette.PANTONE_AQUA_SPLASH) FontWeight.Bold else FontWeight.Normal,
+            color = if (palette == AccentPalette.PANTONE_AQUA_SPLASH) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+            },
+            maxLines = 1
+        )
     }
 }
 

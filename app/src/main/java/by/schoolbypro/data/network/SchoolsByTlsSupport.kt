@@ -13,6 +13,7 @@ import java.net.Socket
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
 import java.security.cert.CertificateExpiredException
@@ -49,12 +50,49 @@ object SchoolsByTlsSupport {
     private val OID_CA_ISSUERS_BYTES = byteArrayOf(0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02)
 
     private const val MAX_AIA_DEPTH = 3
+    private const val MAX_AIA_REDIRECTS = 3
     private const val MAX_FETCHED_INTERMEDIATES = 6
     private const val MAX_AIA_RESPONSE_BYTES = 64 * 1024
     private const val AIA_TIMEOUT_MS = 5_000
     private const val MAX_CACHE_ENTRIES = 32
 
     private val intermediateCache = ConcurrentHashMap<String, List<X509Certificate>>()
+
+    private const val GLOBALSIGN_ROOT_R46_SHA256 =
+        "4fa3126d8d3a11d1c4855a4f807cbad6cf919d3a5a88b03bea2c6372d93c40c9"
+
+    private const val GLOBALSIGN_ROOT_R46_PEM =
+        "-----BEGIN CERTIFICATE-----\n" +
+            "MIIFWjCCA0KgAwIBAgISEdK7udcjGJ5AXwqdLdDfJWfRMA0GCSqGSIb3DQEBDAUA\n" +
+            "MEYxCzAJBgNVBAYTAkJFMRkwFwYDVQQKExBHbG9iYWxTaWduIG52LXNhMRwwGgYD\n" +
+            "VQQDExNHbG9iYWxTaWduIFJvb3QgUjQ2MB4XDTE5MDMyMDAwMDAwMFoXDTQ2MDMy\n" +
+            "MDAwMDAwMFowRjELMAkGA1UEBhMCQkUxGTAXBgNVBAoTEEdsb2JhbFNpZ24gbnYt\n" +
+            "c2ExHDAaBgNVBAMTE0dsb2JhbFNpZ24gUm9vdCBSNDYwggIiMA0GCSqGSIb3DQEB\n" +
+            "AQUAA4ICDwAwggIKAoICAQCsrHQy6LNl5brtQyYdpokNRbopiLKkHWPd08EsCVeJ\n" +
+            "OaFV6Wc0dwxu5FUdUiXSE2te4R2pt32JMl8Nnp8semNgQB+msLZ4j5lUlghYruQG\n" +
+            "vGIFAha/r6gjA7aUD7xubMLL1aa7DOn2wQL7Id5m3RerdELv8HQvJfTqa1VbkNud\n" +
+            "316HCkD7rRlr+/fKYIje2sGP1q7Vf9Q8g+7XFkyDRTNrJ9CG0Bwta/OrffGFqfUo\n" +
+            "0q3v84RLHIf8E6M6cqJaESvWJ3En7YEtbWaBkoe0G1h6zD8K+kZPTXhc+CtI4wSE\n" +
+            "y132tGqzZfxCnlEmIyDLPRT5ge1lFgBPGmSXZgjPjHvjK8Cd+RTyG/FWaha/LIWF\n" +
+            "zXg4mutCagI0GIMXTpRW+LaCtfOW3T3zvn8gdz57GSNrLNRyc0NXfeD412lPFzYE\n" +
+            "+cCQYDdF3uYM2HSNrpyibXRdQr4G9dlkbgIQrImwTDsHTUB+JMWKmIJ5jqSngiCN\n" +
+            "I/onccnfxkF0oE32kRbcRoxfKWMxWXEM2G/CtjJ9++ZdU6Z+Ffy7dXxd7Pj2Fxzs\n" +
+            "x2sZy/N78CsHpdlseVR2bJ0cpm4O6XkMqCNqo98bMDGfsVR7/mrLZqrcZdCinkqa\n" +
+            "ByFrgY/bxFn63iLABJzjqls2k+g9vXqhnQt2sQvHnf3PmKgGwvgqo6GDoLclcqUC\n" +
+            "4wIDAQABo0IwQDAOBgNVHQ8BAf8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNV\n" +
+            "HQ4EFgQUA1yrc4GHqMywptWU4jaWSf8FmSwwDQYJKoZIhvcNAQEMBQADggIBAHx4\n" +
+            "7PYCLLtbfpIrXTncvtgdokIzTfnvpCo7RGkerNlFo048p9gkUbJUHJNOxO97k4Vg\n" +
+            "JuoJSOD1u8fpaNK7ajFxzHmuEajwmf3lH7wvqMxX63bEIaZHU1VNaL8FpO7XJqti\n" +
+            "2kM3S+LGteWygxk6x9PbTZ4IevPuzz5i+6zoYMzRx6Fcg0XERczzF2sUyQQCPtIk\n" +
+            "pnnpHs6i58FZFZ8d4kuaPp92CC1r2LpXFNqD6v6MVenQTqnMdzGxRBF6XLE+0xRF\n" +
+            "FRhiJBPSy03OXIPBNvIQtQ6IbbjhVp+J3pZmOUdkLG5NrmJ7v2B0GbhWrJKsFjLt\n" +
+            "rWhV/pi60zTe9Mlhww6G9kuEYO4Ne7UyWHmRVSyBQ7N0H3qqJZ4d16GLuc1CLgSk\n" +
+            "ZoNNiTW2bKg2SnkheCLQQrzRQDGQob4Ez8pn7fXwgNNgyYMqIgXQBztSvwyeqiv5\n" +
+            "u+YfjyW6hY0XHgL+XVAEV8/+LbzvXMAaq7afJMbfc2hIkCwU9D9SGuTSyxTDYWnP\n" +
+            "4vkYxboznxSjBF25cfe1lNj2M8FawTSLfJvdkzrnE6JwYZ+vj+vYxXX4M2bUdGc6\n" +
+            "N3ec592kD3ZDZopD8p/7DEJ4Y9HiD2971KE9dJeFt0g5QdYg/NA6s/rob8SKunE3\n" +
+            "vouXsXgxT7PntgMTzlSdriVZzH81Xwj3QEUxeCp6\n" +
+            "-----END CERTIFICATE-----\n"
 
     fun createPlatformTrustManager(): X509ExtendedTrustManager {
         val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
@@ -65,11 +103,49 @@ object SchoolsByTlsSupport {
             ?: throw IllegalStateException("Platform X509ExtendedTrustManager is unavailable")
     }
 
+    internal fun loadVerifiedGlobalSignRootR46(): X509Certificate {
+        val cf = CertificateFactory.getInstance("X.509")
+        val cert = cf.generateCertificate(
+            ByteArrayInputStream(GLOBALSIGN_ROOT_R46_PEM.toByteArray(StandardCharsets.US_ASCII))
+        ) as X509Certificate
+        val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        check(hex == GLOBALSIGN_ROOT_R46_SHA256) {
+            "Bundled GlobalSign Root R46 SHA-256 mismatch"
+        }
+        cert.checkValidity()
+        return cert
+    }
+
+    internal fun createSchoolsByAugmentedTrustManager(
+        platformDelegate: X509ExtendedTrustManager
+    ): X509ExtendedTrustManager? {
+        return runCatching {
+            val keyStore = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+                load(null, null)
+            }
+            platformDelegate.acceptedIssuers.forEachIndexed { index, cert ->
+                keyStore.setCertificateEntry("platform-$index", cert)
+            }
+            keyStore.setCertificateEntry("globalsign-root-r46", loadVerifiedGlobalSignRootR46())
+
+            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            factory.init(keyStore)
+            factory.trustManagers
+                .filterIsInstance<X509ExtendedTrustManager>()
+                .firstOrNull()
+        }.getOrNull()
+    }
+
     fun createSchoolsByTrustManager(
         delegate: X509ExtendedTrustManager = createPlatformTrustManager(),
         intermediateFetcher: (String) -> List<X509Certificate> = ::fetchCaCertificatesSafely
     ): SchoolsByTrustManager {
-        return SchoolsByTrustManager(delegate, intermediateFetcher)
+        return SchoolsByTrustManager(
+            delegate = delegate,
+            intermediateFetcher = intermediateFetcher,
+            domainFallbackDelegate = createSchoolsByAugmentedTrustManager(delegate)
+        )
     }
 
     fun createSslContext(trustManager: X509TrustManager): SSLContext {
@@ -82,9 +158,12 @@ object SchoolsByTlsSupport {
         val chain = generateSequence(error) { it.cause }.take(10).toList()
         val hasExpired = chain.any { it is CertificateExpiredException }
         val hasNotYetValid = chain.any { it is CertificateNotYetValidException }
-        val hasCertPathError = chain.any { it is CertPathValidatorException || it is CertificateException }
+        val certPathEx = chain.filterIsInstance<CertPathValidatorException>().firstOrNull()
+        val hasCertPathError = certPathEx != null || chain.any { it is CertificateException }
         val hasPeerUnverified = chain.any { it is SSLPeerUnverifiedException }
         val hasHandshake = chain.any { it is SSLHandshakeException }
+
+        val issuerHint = extractIssuerHint(certPathEx)
 
         return when {
             hasExpired || hasNotYetValid -> IOException(
@@ -92,11 +171,24 @@ object SchoolsByTlsSupport {
                 error
             )
             hasCertPathError || hasPeerUnverified || hasHandshake -> IOException(
-                "Не удалось подтвердить подлинность SSL-сертификата schools.by. Проверьте дату на устройстве, настройки VPN или прокси.",
+                if (issuerHint != null) {
+                    "Не удалось подтвердить подлинность SSL-сертификата schools.by ($issuerHint). Проверьте дату на устройстве, настройки VPN или прокси."
+                } else {
+                    "Не удалось подтвердить подлинность SSL-сертификата schools.by. Проверьте дату на устройстве, настройки VPN или прокси."
+                },
                 error
             )
             else -> null
         }
+    }
+
+    private fun extractIssuerHint(certPathEx: CertPathValidatorException?): String? {
+        val certs = certPathEx?.certPath?.certificates?.filterIsInstance<X509Certificate>().orEmpty()
+        val topCert = certs.lastOrNull() ?: return null
+        val issuerDn = topCert.issuerX500Principal?.name ?: return null
+        val cnMatch = Regex("(?:^|,)\\s*CN=([^,]+)").find(issuerDn)
+        val raw = (cnMatch?.groupValues?.get(1) ?: issuerDn).trim()
+        return raw.take(64).takeIf { it.isNotEmpty() }
     }
 
     internal fun isMissingTrustAnchor(error: Throwable): Boolean {
@@ -119,9 +211,19 @@ object SchoolsByTlsSupport {
                 .orEmpty()
         }.getOrDefault(emptyList())
 
-        return sanDnsNames.any { dns ->
-            dns == "schools.by" || dns == "*.schools.by" || dns.endsWith(".schools.by")
+        if (sanDnsNames.any { dns ->
+                dns == "schools.by" || dns == "*.schools.by" || dns.endsWith(".schools.by")
+            }
+        ) {
+            return true
         }
+
+        val subjectCn = runCatching {
+            val name = leaf.subjectX500Principal?.name.orEmpty()
+            Regex("(?:^|,)\\s*CN=([^,]+)").find(name)?.groupValues?.get(1)?.trim()?.lowercase()
+        }.getOrNull() ?: return false
+
+        return subjectCn == "schools.by" || subjectCn == "*.schools.by" || subjectCn.endsWith(".schools.by")
     }
 
     /**
@@ -196,7 +298,6 @@ object SchoolsByTlsSupport {
         if (raw.size == 4) {
             val b0 = raw[0].toInt() and 0xFF
             val b1 = raw[1].toInt() and 0xFF
-            // 0.0.0.0/8, 100.64.0.0/10 (CGNAT), 169.254.0.0/16, 192.0.0.0/24, 198.18.0.0/15, 224.0.0.0/4+
             if (b0 == 0 || b0 == 10 || b0 == 127) return false
             if (b0 == 100 && b1 in 64..127) return false
             if (b0 == 169 && b1 == 254) return false
@@ -217,24 +318,14 @@ object SchoolsByTlsSupport {
         if (!isSafeAiaUrl(rawUrl)) return emptyList()
         intermediateCache[rawUrl]?.let { return it }
 
-        val parsed = rawUrl.toHttpUrlOrNull() ?: return emptyList()
-        val addresses = runCatching { InetAddress.getAllByName(parsed.host) }.getOrNull() ?: return emptyList()
-        val publicAddress = addresses.firstOrNull(::isPublicRoutableAddress) ?: return emptyList()
-
-        // Try HTTPS first (or direct HTTPS if scheme is already https)
-        val httpsUrl = if (parsed.isHttps) rawUrl else "https://" + rawUrl.removePrefix("http://")
-        var bytes = downloadBytesOverHttps(httpsUrl)
-        if (bytes == null && !parsed.isHttps) {
-            // Standard RFC 5280 AIA caIssuers endpoints are commonly HTTP-only (port 80)
-            bytes = downloadBytesOverPublicPort80(parsed.host, parsed.encodedPath + (parsed.encodedQuery?.let { "?$it" } ?: ""), publicAddress)
-        }
-        if (bytes == null || bytes.isEmpty()) return emptyList()
+        val bytes = downloadWithSafeRedirects(rawUrl) ?: return emptyList()
+        if (bytes.isEmpty()) return emptyList()
 
         val certs = runCatching {
             val cf = CertificateFactory.getInstance("X.509")
             cf.generateCertificates(ByteArrayInputStream(bytes))
                 .filterIsInstance<X509Certificate>()
-                .filter { it.basicConstraints >= 0 } // Only accept CA certificates
+                .filter { it.basicConstraints >= 0 }
         }.getOrDefault(emptyList())
 
         if (certs.isNotEmpty()) {
@@ -246,7 +337,45 @@ object SchoolsByTlsSupport {
         return certs
     }
 
-    private fun downloadBytesOverHttps(httpsUrl: String): ByteArray? {
+    internal sealed class FetchOutcome {
+        data class Body(val bytes: ByteArray) : FetchOutcome()
+        data class Redirect(val location: String) : FetchOutcome()
+        data object Failed : FetchOutcome()
+    }
+
+    private fun downloadWithSafeRedirects(initialUrl: String): ByteArray? {
+        var currentUrl = initialUrl
+        for (hop in 0..MAX_AIA_REDIRECTS) {
+            if (!isSafeAiaUrl(currentUrl)) return null
+            val parsed = currentUrl.toHttpUrlOrNull() ?: return null
+            val addresses = runCatching { InetAddress.getAllByName(parsed.host) }.getOrNull() ?: return null
+            val publicAddress = addresses.firstOrNull(::isPublicRoutableAddress) ?: return null
+
+            val outcome = if (parsed.isHttps) {
+                downloadOverHttps(currentUrl)
+            } else {
+                val pathAndQuery = parsed.encodedPath + (parsed.encodedQuery?.let { "?$it" } ?: "")
+                val port80 = downloadOverPublicPort80(parsed.host, pathAndQuery, publicAddress)
+                if (port80 is FetchOutcome.Failed) {
+                    downloadOverHttps("https://" + currentUrl.removePrefix("http://"))
+                } else {
+                    port80
+                }
+            }
+
+            when (outcome) {
+                is FetchOutcome.Body -> return outcome.bytes
+                is FetchOutcome.Redirect -> {
+                    val resolved = parsed.resolve(outcome.location)?.toString() ?: return null
+                    currentUrl = resolved
+                }
+                is FetchOutcome.Failed -> return null
+            }
+        }
+        return null
+    }
+
+    private fun downloadOverHttps(httpsUrl: String): FetchOutcome {
         return runCatching {
             val conn = (URL(httpsUrl).openConnection() as HttpsURLConnection).apply {
                 connectTimeout = AIA_TIMEOUT_MS
@@ -255,22 +384,29 @@ object SchoolsByTlsSupport {
                 requestMethod = "GET"
             }
             try {
-                if (conn.responseCode !in 200..299) return null
-                readBounded(conn.inputStream, MAX_AIA_RESPONSE_BYTES)
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val location = conn.getHeaderField("Location")?.trim()
+                    if (!location.isNullOrBlank()) FetchOutcome.Redirect(location) else FetchOutcome.Failed
+                } else if (code in 200..299) {
+                    FetchOutcome.Body(readBounded(conn.inputStream, MAX_AIA_RESPONSE_BYTES))
+                } else {
+                    FetchOutcome.Failed
+                }
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        }.getOrDefault(FetchOutcome.Failed)
     }
 
-    private fun downloadBytesOverPublicPort80(
+    private fun downloadOverPublicPort80(
         host: String,
         pathAndQuery: String,
         address: InetAddress
-    ): ByteArray? {
+    ): FetchOutcome {
         return runCatching {
             val safePath = pathAndQuery.ifBlank { "/" }
-            if (safePath.any { it.isISOControl() }) return null
+            if (safePath.any { it.isISOControl() }) return FetchOutcome.Failed
             Socket().use { socket ->
                 socket.soTimeout = AIA_TIMEOUT_MS
                 socket.connect(InetSocketAddress(address, 80), AIA_TIMEOUT_MS)
@@ -279,30 +415,101 @@ object SchoolsByTlsSupport {
                 out.write(req.toByteArray(StandardCharsets.US_ASCII))
                 out.flush()
 
-                val rawResponse = readBounded(socket.getInputStream(), MAX_AIA_RESPONSE_BYTES + 8192)
-                extractHttpBody(rawResponse)
+                readHttpResponseIncrementally(socket.getInputStream())
             }
-        }.getOrNull()
+        }.getOrDefault(FetchOutcome.Failed)
+    }
+
+    internal fun readHttpResponseIncrementally(input: InputStream): FetchOutcome {
+        val raw = ByteArrayOutputStream()
+        val buf = ByteArray(2048)
+        var headerEnd = -1
+        var statusCode = -1
+        var contentLength: Int? = null
+        var isChunked = false
+        var redirectLocation: String? = null
+
+        while (true) {
+            val read = input.read(buf)
+            if (read == -1) break
+            if (raw.size() + read > MAX_AIA_RESPONSE_BYTES + 8192) {
+                return FetchOutcome.Failed
+            }
+            raw.write(buf, 0, read)
+            val current = raw.toByteArray()
+
+            if (headerEnd == -1) {
+                val sep = findHeaderBodySeparator(current)
+                if (sep != -1) {
+                    headerEnd = sep + 4
+                    val headerText = String(current, 0, sep, StandardCharsets.ISO_8859_1)
+                    val lines = headerText.split("\r\n")
+                    statusCode = lines.firstOrNull()?.split(" ")?.getOrNull(1)?.toIntOrNull() ?: return FetchOutcome.Failed
+                    for (line in lines.drop(1)) {
+                        val colon = line.indexOf(':')
+                        if (colon <= 0) continue
+                        val name = line.substring(0, colon).trim().lowercase()
+                        val value = line.substring(colon + 1).trim()
+                        when (name) {
+                            "content-length" -> contentLength = value.toIntOrNull()?.takeIf { it in 0..MAX_AIA_RESPONSE_BYTES }
+                            "transfer-encoding" -> if (value.contains("chunked", ignoreCase = true)) isChunked = true
+                            "location" -> redirectLocation = value
+                        }
+                    }
+                    if (statusCode in listOf(301, 302, 303, 307, 308)) {
+                        return if (!redirectLocation.isNullOrBlank()) {
+                            FetchOutcome.Redirect(redirectLocation)
+                        } else {
+                            FetchOutcome.Failed
+                        }
+                    }
+                    if (statusCode !in 200..299) return FetchOutcome.Failed
+                }
+            }
+
+            if (headerEnd != -1) {
+                val bodyLen = current.size - headerEnd
+                val expectedLen = contentLength
+                if (expectedLen != null && bodyLen >= expectedLen) {
+                    val body = current.copyOfRange(headerEnd, headerEnd + expectedLen)
+                    return FetchOutcome.Body(body)
+                }
+                if (isChunked) {
+                    val rawBody = current.copyOfRange(headerEnd, current.size)
+                    val decoded = decodeChunkedBodyIfComplete(rawBody)
+                    if (decoded != null) {
+                        return FetchOutcome.Body(decoded)
+                    }
+                }
+            }
+        }
+
+        if (headerEnd == -1 || statusCode !in 200..299) return FetchOutcome.Failed
+        val full = raw.toByteArray()
+        if (headerEnd >= full.size) return FetchOutcome.Failed
+        val rawBody = full.copyOfRange(headerEnd, full.size)
+        val body = if (isChunked) {
+            decodeChunkedBodyIfComplete(rawBody) ?: return FetchOutcome.Failed
+        } else {
+            val expectedLen = contentLength
+            if (expectedLen != null) {
+                if (rawBody.size < expectedLen) return FetchOutcome.Failed
+                rawBody.copyOfRange(0, expectedLen)
+            } else {
+                rawBody
+            }
+        }
+        return if (body.size <= MAX_AIA_RESPONSE_BYTES) FetchOutcome.Body(body) else FetchOutcome.Failed
     }
 
     internal fun extractHttpBody(rawResponse: ByteArray): ByteArray? {
-        val separator = findHeaderBodySeparator(rawResponse) ?: return null
-        val headerText = String(rawResponse, 0, separator, StandardCharsets.ISO_8859_1)
-        val lines = headerText.split("\r\n")
-        val statusLine = lines.firstOrNull() ?: return null
-        val statusCode = statusLine.split(" ").getOrNull(1)?.toIntOrNull() ?: return null
-        if (statusCode !in 200..299) return null
-
-        val bodyStart = separator + 4
-        if (bodyStart >= rawResponse.size) return null
-        val isChunked = lines.any {
-            it.startsWith("Transfer-Encoding:", ignoreCase = true) && it.contains("chunked", ignoreCase = true)
+        return when (val outcome = readHttpResponseIncrementally(ByteArrayInputStream(rawResponse))) {
+            is FetchOutcome.Body -> outcome.bytes
+            else -> null
         }
-        val rawBody = rawResponse.copyOfRange(bodyStart, rawResponse.size)
-        return if (isChunked) decodeChunkedBody(rawBody) else rawBody
     }
 
-    private fun findHeaderBodySeparator(data: ByteArray): Int? {
+    private fun findHeaderBodySeparator(data: ByteArray): Int {
         for (i in 0..data.size - 4) {
             if (data[i] == 13.toByte() && data[i + 1] == 10.toByte() &&
                 data[i + 2] == 13.toByte() && data[i + 3] == 10.toByte()
@@ -310,10 +517,10 @@ object SchoolsByTlsSupport {
                 return i
             }
         }
-        return null
+        return -1
     }
 
-    private fun decodeChunkedBody(raw: ByteArray): ByteArray? {
+    private fun decodeChunkedBodyIfComplete(raw: ByteArray): ByteArray? {
         val out = ByteArrayOutputStream()
         var idx = 0
         while (idx < raw.size) {
@@ -321,18 +528,20 @@ object SchoolsByTlsSupport {
             while (lineEnd + 1 < raw.size && !(raw[lineEnd] == 13.toByte() && raw[lineEnd + 1] == 10.toByte())) {
                 lineEnd++
             }
-            if (lineEnd + 1 >= raw.size) break
+            if (lineEnd + 1 >= raw.size) return null
             val sizeHex = String(raw, idx, lineEnd - idx, StandardCharsets.US_ASCII)
                 .substringBefore(';')
                 .trim()
             val chunkSize = sizeHex.toIntOrNull(16) ?: return null
             idx = lineEnd + 2
-            if (chunkSize == 0) break
-            if (idx + chunkSize > raw.size || out.size() + chunkSize > MAX_AIA_RESPONSE_BYTES) return null
+            if (chunkSize == 0) {
+                return if (idx + 2 <= raw.size) out.toByteArray() else null
+            }
+            if (idx + chunkSize + 2 > raw.size || out.size() + chunkSize > MAX_AIA_RESPONSE_BYTES) return null
             out.write(raw, idx, chunkSize)
             idx += chunkSize + 2
         }
-        return out.toByteArray()
+        return null
     }
 
     private fun readBounded(stream: InputStream, maxBytes: Int): ByteArray {
@@ -382,6 +591,54 @@ object SchoolsByTlsSupport {
         return result
     }
 
+    /**
+     * Orders [leaf -> intermediate1 -> intermediate2 -> ...] by matching issuer/subject
+     * principals (and signature verification when public keys are usable). Falls back
+     * gracefully to appending remaining non-self-signed intermediates if principals match
+     * only in order.
+     */
+    internal fun orderCertificateChain(
+        initialChain: Array<out X509Certificate>,
+        fetchedIntermediates: List<X509Certificate>
+    ): Array<X509Certificate> {
+        if (initialChain.isEmpty()) return emptyArray()
+        val leaf = initialChain[0]
+        val ordered = mutableListOf(leaf)
+        val pool = (initialChain.drop(1) + fetchedIntermediates)
+            .distinctBy { it.encoded.contentHashCode() }
+            .toMutableList()
+
+        var current = leaf
+        for (step in 0 until 10) {
+            if (current.issuerX500Principal == current.subjectX500Principal) break
+            val targetIssuer = current.issuerX500Principal
+            val candidates = pool.filter { it.subjectX500Principal == targetIssuer }
+            val match = candidates.firstOrNull { candidate ->
+                try {
+                    current.verify(candidate.publicKey)
+                    true
+                } catch (_: UnsupportedOperationException) {
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            } ?: candidates.firstOrNull()
+
+            if (match != null) {
+                ordered.add(match)
+                pool.remove(match)
+                current = match
+            } else {
+                break
+            }
+        }
+
+        if (ordered.size == 1 && pool.isNotEmpty()) {
+            ordered.addAll(pool)
+        }
+        return ordered.toTypedArray()
+    }
+
     private data class DerTlv(val tag: Int, val value: ByteArray, val nextOffset: Int)
 
     private fun readDerTlv(data: ByteArray, offset: Int): DerTlv? {
@@ -408,22 +665,29 @@ object SchoolsByTlsSupport {
 
     class SchoolsByTrustManager(
         private val delegate: X509ExtendedTrustManager,
-        private val intermediateFetcher: (String) -> List<X509Certificate> = ::fetchCaCertificatesSafely
+        private val intermediateFetcher: (String) -> List<X509Certificate> = ::fetchCaCertificatesSafely,
+        private val domainFallbackDelegate: X509ExtendedTrustManager? = null
     ) : X509ExtendedTrustManager() {
 
-        private val delegateExtensions: X509TrustManagerExtensions? = runCatching {
-            val method = delegate.javaClass.getMethod(
-                "checkServerTrusted",
-                Array<X509Certificate>::class.java,
-                String::class.java,
-                String::class.java
-            )
-            if (List::class.java.isAssignableFrom(method.returnType)) {
-                X509TrustManagerExtensions(delegate)
-            } else {
-                null
-            }
-        }.getOrNull()
+        private val delegateExtensions: X509TrustManagerExtensions? = createExtensions(delegate)
+        private val domainFallbackExtensions: X509TrustManagerExtensions? =
+            domainFallbackDelegate?.let(::createExtensions)
+
+        private fun createExtensions(tm: X509ExtendedTrustManager): X509TrustManagerExtensions? {
+            return runCatching {
+                val method = tm.javaClass.getMethod(
+                    "checkServerTrusted",
+                    Array<X509Certificate>::class.java,
+                    String::class.java,
+                    String::class.java
+                )
+                if (List::class.java.isAssignableFrom(method.returnType)) {
+                    X509TrustManagerExtensions(tm)
+                } else {
+                    null
+                }
+            }.getOrNull()
+        }
 
         override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
 
@@ -448,8 +712,8 @@ object SchoolsByTlsSupport {
         }
 
         override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-            verifyWithAiaFallback(chain, host = null) { candidate ->
-                delegate.checkServerTrusted(candidate, authType)
+            verifyWithAiaFallback(chain, host = null) { tm, _, candidate ->
+                tm.checkServerTrusted(candidate, authType)
             }
         }
 
@@ -459,8 +723,8 @@ object SchoolsByTlsSupport {
             socket: Socket?
         ) {
             val host = (socket as? SSLSocket)?.handshakeSession?.peerHost
-            verifyWithAiaFallback(chain, host = host) { candidate ->
-                delegate.checkServerTrusted(candidate, authType, socket)
+            verifyWithAiaFallback(chain, host = host) { tm, _, candidate ->
+                tm.checkServerTrusted(candidate, authType, socket)
             }
         }
 
@@ -470,8 +734,8 @@ object SchoolsByTlsSupport {
             engine: SSLEngine?
         ) {
             val host = engine?.handshakeSession?.peerHost ?: engine?.peerHost
-            verifyWithAiaFallback(chain, host = host) { candidate ->
-                delegate.checkServerTrusted(candidate, authType, engine)
+            verifyWithAiaFallback(chain, host = host) { tm, _, candidate ->
+                tm.checkServerTrusted(candidate, authType, engine)
             }
         }
 
@@ -486,12 +750,11 @@ object SchoolsByTlsSupport {
             authType: String?,
             host: String?
         ): List<X509Certificate> {
-            return verifyWithAiaFallback(chain, host = host) { candidate ->
-                val ext = delegateExtensions
+            return verifyWithAiaFallback(chain, host = host) { tm, ext, candidate ->
                 if (ext != null && !host.isNullOrBlank()) {
                     ext.checkServerTrusted(candidate, authType ?: "RSA", host)
                 } else {
-                    delegate.checkServerTrusted(candidate, authType)
+                    tm.checkServerTrusted(candidate, authType)
                     candidate.toList()
                 }
             }
@@ -500,7 +763,7 @@ object SchoolsByTlsSupport {
         private fun <T> verifyWithAiaFallback(
             chain: Array<out X509Certificate>?,
             host: String?,
-            validator: (Array<X509Certificate>) -> T
+            validator: (X509ExtendedTrustManager, X509TrustManagerExtensions?, Array<X509Certificate>) -> T
         ): T {
             if (chain.isNullOrEmpty()) {
                 throw CertificateException("Empty server certificate chain")
@@ -508,17 +771,38 @@ object SchoolsByTlsSupport {
             @Suppress("UNCHECKED_CAST")
             val typedChain = Array(chain.size) { i -> chain[i] }
             return try {
-                validator(typedChain)
+                validator(delegate, delegateExtensions, typedChain)
             } catch (primaryError: CertificateException) {
                 if (!isMissingTrustAnchor(primaryError) || !isAllowedTarget(host, typedChain)) {
                     throw primaryError
                 }
+
+                var domainError: CertificateException? = null
+                if (domainFallbackDelegate != null) {
+                    try {
+                        return validator(domainFallbackDelegate, domainFallbackExtensions, typedChain)
+                    } catch (err: CertificateException) {
+                        if (!isMissingTrustAnchor(err)) {
+                            throw err
+                        }
+                        domainError = err
+                    }
+                }
+
                 val extras = collectAiaIntermediates(typedChain, intermediateFetcher)
                 if (extras.isEmpty()) {
-                    throw primaryError
+                    throw (domainError ?: primaryError)
                 }
-                val augmented = (typedChain.toList() + extras).toTypedArray()
-                validator(augmented)
+                val augmented = orderCertificateChain(typedChain, extras)
+                try {
+                    validator(delegate, delegateExtensions, augmented)
+                } catch (aiaError: CertificateException) {
+                    if (domainFallbackDelegate != null && isMissingTrustAnchor(aiaError)) {
+                        validator(domainFallbackDelegate, domainFallbackExtensions, augmented)
+                    } else {
+                        throw aiaError
+                    }
+                }
             }
         }
     }

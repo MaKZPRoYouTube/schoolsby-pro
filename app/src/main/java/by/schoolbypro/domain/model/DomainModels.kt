@@ -2,6 +2,27 @@ package by.schoolbypro.domain.model
 
 import by.schoolbypro.data.model.Lesson
 
+object NewMarkKeyBuilder {
+    fun forLesson(
+        dayId: String,
+        lessonIndex: Int,
+        lessonNumber: Int?,
+        subject: String,
+        markToken: String
+    ): String = "${dayId}_${lessonIndex}_${lessonNumber}_${subject}_$markToken"
+
+    fun extractLessonIndex(entityId: String, dayId: String, lessonNumber: Int?): Int {
+        val withoutDay = entityId.removePrefix("${dayId}_")
+        val afterNum = if (lessonNumber != null) {
+            withoutDay.removePrefix("${lessonNumber}_")
+        } else {
+            val firstUnderscore = withoutDay.indexOf('_')
+            if (firstUnderscore >= 0) withoutDay.substring(firstUnderscore + 1) else ""
+        }
+        return afterNum.substringBefore('_').toIntOrNull() ?: 0
+    }
+}
+
 data class DayWithLessons(
     val dayId: String,
     val label: String?,

@@ -9,7 +9,7 @@ import java.time.LocalDate
 class DiaryWeekParserTest {
 
     private fun loadFixture(name: String): String =
-        checkNotNull(DiaryWeekParserTest::class.java.classLoader.getResourceAsStream("fixtures/$name")) {
+        checkNotNull(DiaryWeekParserTest::class.java.classLoader?.getResourceAsStream("fixtures/$name")) {
             "Fixture $name not found on test classpath"
         }.bufferedReader(Charsets.UTF_8).readText()
 

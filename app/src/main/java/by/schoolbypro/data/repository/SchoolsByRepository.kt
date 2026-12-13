@@ -6,20 +6,29 @@ import by.schoolbypro.data.db.LessonEntity
 import by.schoolbypro.data.db.NewsEntity
 import by.schoolbypro.data.db.QuarterEntity
 import by.schoolbypro.data.db.SubjectSummaryEntity
+import by.schoolbypro.data.db.TermMarkEntity
+import by.schoolbypro.data.demo.DemoSchoolData
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.LoginResult
 import by.schoolbypro.data.model.MessageDialog
 import by.schoolbypro.data.model.NewsItem
 import by.schoolbypro.data.model.QuarterTab
+import by.schoolbypro.data.model.TermMarkItem
+import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.NewMarkEvent
+import by.schoolbypro.domain.model.NewMarkKeyBuilder
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,9 +45,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 
 interface SchoolsByRepository {
     fun isUserLoggedIn(): Boolean
+    fun isDemoMode(): Boolean
     fun getStudentName(): String?
     fun getSchoolName(): String?
     fun getClassName(): String?
@@ -47,6 +58,7 @@ interface SchoolsByRepository {
     fun getLastSyncTimestamp(): Long
 
     suspend fun login(username: String, password: String): Result<LoginResult>
+    suspend fun enterDemoMode(): Result<LoginResult>
     suspend fun refreshProfile(): Result<Unit>
     fun logout()
 
@@ -57,10 +69,14 @@ interface SchoolsByRepository {
     fun getUpcomingTests(quarterId: String): Flow<List<Lesson>>
     fun getNews(): Flow<List<NewsItem>>
     suspend fun getMessages(): Result<List<MessageDialog>>
-    fun getTermMarks(): Flow<List<by.schoolbypro.data.model.TermMarkItem>>
+    fun getTermMarks(): Flow<List<TermMarkItem>>
     suspend fun syncTermMarks(): Result<Unit>
 
-    val currentWeek: StateFlow<by.schoolbypro.data.model.WeekEntry?>
+    val currentWeek: StateFlow<WeekEntry?>
+    val isPrefetchingWeeksFlow: StateFlow<Boolean>
+    val completedHomeworkKeysFlow: StateFlow<Set<String>>
+    val unseenNewMarkKeysFlow: StateFlow<Set<String>>
+
     suspend fun syncDiary(
         quarterId: String? = null,
         force: Boolean = false,
@@ -89,16 +105,31 @@ class SchoolsByRepositoryImpl(
     private val newsDao = database.newsDao()
     private val termMarkDao = database.termMarkDao()
 
-    private val _currentWeek = MutableStateFlow<by.schoolbypro.data.model.WeekEntry?>(null)
-    override val currentWeek: StateFlow<by.schoolbypro.data.model.WeekEntry?> = _currentWeek.asStateFlow()
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var backgroundPrefetchJob: Job? = null
+    private var backgroundTermMarksJob: Job? = null
+    private val prefetchGeneration = AtomicLong(0L)
+
+    private val _currentWeek = MutableStateFlow<WeekEntry?>(null)
+    override val currentWeek: StateFlow<WeekEntry?> = _currentWeek.asStateFlow()
+    private val _isPrefetchingWeeks = MutableStateFlow(false)
+    override val isPrefetchingWeeksFlow: StateFlow<Boolean> = _isPrefetchingWeeks.asStateFlow()
+    override val completedHomeworkKeysFlow: StateFlow<Set<String>>
+        get() = sessionStorage.completedHomeworkKeysFlow
+    override val unseenNewMarkKeysFlow: StateFlow<Set<String>>
+        get() = sessionStorage.unseenNewMarkKeysFlow
+
     private val syncMutex = Mutex()
     private val termMarksMutex = Mutex()
+
     @Volatile
     private var lastDefaultDiarySyncAt: Long = 0L
+
     @Volatile
     private var lastTermMarksSyncAt: Long = 0L
 
     override fun isUserLoggedIn(): Boolean = sessionStorage.isLoggedIn()
+    override fun isDemoMode(): Boolean = sessionStorage.isDemoMode()
     override fun getStudentName(): String? = sessionStorage.getPupilName()
     override fun getSchoolName(): String? = sessionStorage.getSchoolName()
     override fun getClassName(): String? = sessionStorage.getClassName()
@@ -117,8 +148,20 @@ class SchoolsByRepositoryImpl(
     override fun markSingleMarkSeen(key: String) = sessionStorage.removeUnseenNewMarkKey(key)
 
     override suspend fun login(username: String, password: String): Result<LoginResult> {
+        val previousPupilId = sessionStorage.getPupilId()
         val result = remoteDataSource.login(username, password)
-        result.onSuccess { loginResult ->
+        if (result.isSuccess) {
+            sessionStorage.setDemoMode(false)
+            val loginResult = result.getOrThrow()
+            if (previousPupilId != null && previousPupilId != loginResult.pupilId) {
+                cancelActiveBackgroundWork()
+                syncMutex.withLock {
+                    termMarksMutex.withLock {
+                        database.clearAllTables()
+                    }
+                }
+                sessionStorage.clearUnseenNewMarkKeys()
+            }
             sessionStorage.saveSession(
                 subdomain = loginResult.subdomain,
                 pupilId = loginResult.pupilId,
@@ -136,7 +179,75 @@ class SchoolsByRepositoryImpl(
         return result
     }
 
+    override suspend fun enterDemoMode(): Result<LoginResult> {
+        cancelActiveBackgroundWork()
+        lastDefaultDiarySyncAt = 0L
+        lastTermMarksSyncAt = 0L
+        _currentWeek.value = null
+        syncMutex.withLock {
+            termMarksMutex.withLock {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    database.clearAllTables()
+                }
+            }
+        }
+        sessionStorage.clearUnseenNewMarkKeys()
+        cookieJar.clear()
+
+        val loginResult = DemoSchoolData.loginResult()
+        sessionStorage.saveSession(
+            subdomain = loginResult.subdomain,
+            pupilId = loginResult.pupilId,
+            pupilName = loginResult.pupilName,
+            schoolName = loginResult.schoolName,
+            sessionCookie = "demo_session",
+            csrfToken = "demo_csrf"
+        )
+        sessionStorage.saveProfileDetails(
+            pupilName = loginResult.pupilName,
+            schoolName = loginResult.schoolName,
+            className = loginResult.className
+        )
+        sessionStorage.setDemoMode(true)
+
+        val quarters = DemoSchoolData.quarters()
+        diaryDao.insertQuarters(
+            quarters.map {
+                QuarterEntity(
+                    id = it.id,
+                    pupilId = loginResult.pupilId,
+                    label = it.label,
+                    isCurrent = it.isCurrent
+                )
+            }
+        )
+        val activeQuarterId = quarters.firstOrNull { it.isCurrent }?.id ?: quarters.first().id
+        val firstWeek = DemoSchoolData.getWeeksForQuarter(activeQuarterId).first()
+        _currentWeek.value = firstWeek
+        saveWeekData(
+            quarterId = activeQuarterId,
+            weekKey = extractCanonicalWeekKey(firstWeek, firstWeek.weekDate),
+            week = firstWeek,
+            subdomain = loginResult.subdomain,
+            existingGradeKeys = emptySet(),
+            newMarkEvents = mutableListOf()
+        )
+        recalculateSummaries(loginResult.pupilId, activeQuarterId)
+        sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
+
+        return Result.success(loginResult)
+    }
+
     override suspend fun refreshProfile(): Result<Unit> {
+        if (sessionStorage.isDemoMode()) {
+            val demo = DemoSchoolData.loginResult()
+            sessionStorage.saveProfileDetails(
+                pupilName = demo.pupilName,
+                schoolName = demo.schoolName,
+                className = demo.className
+            )
+            return Result.success(Unit)
+        }
         val subdomain = sessionStorage.getSubdomain() ?: return Result.failure(IOException("Не указан поддомен"))
         val pupilId = sessionStorage.getPupilId() ?: return Result.failure(IOException("Не указан ID учащегося"))
         val result = remoteDataSource.getPupilProfile(subdomain, pupilId)
@@ -150,16 +261,28 @@ class SchoolsByRepositoryImpl(
         return result.map { Unit }
     }
 
+    private fun cancelActiveBackgroundWork() {
+        prefetchGeneration.incrementAndGet()
+        backgroundPrefetchJob?.cancel()
+        backgroundPrefetchJob = null
+        _isPrefetchingWeeks.value = false
+        backgroundTermMarksJob?.cancel()
+        backgroundTermMarksJob = null
+    }
+
     override fun logout() {
+        cancelActiveBackgroundWork()
         lastDefaultDiarySyncAt = 0L
         lastTermMarksSyncAt = 0L
         _currentWeek.value = null
         sessionStorage.clearSession()
         cookieJar.clear()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                database.clearAllTables()
-            } catch (ignored: Exception) {}
+        repoScope.launch {
+            syncMutex.withLock {
+                termMarksMutex.withLock {
+                    runCatching { database.clearAllTables() }
+                }
+            }
         }
     }
 
@@ -170,6 +293,21 @@ class SchoolsByRepositoryImpl(
             QuarterTab(id = "3", label = "3 четверть", isCurrent = false),
             QuarterTab(id = "4", label = "4 четверть", isCurrent = false)
         )
+
+        internal fun weekBelongsToQuarter(weekId: String?, quarterId: String): Boolean {
+            if (weekId == null) return true
+            val boundaryRegex = Regex("_${Regex.escape(quarterId)}(?:_|$)")
+            return boundaryRegex.containsMatchIn(weekId)
+        }
+
+        internal fun parseStoredHomeworkLinks(raw: String): List<String> {
+            if (raw.isBlank()) return emptyList()
+            return if (raw.contains("\n")) {
+                raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+            } else {
+                raw.split(Regex(",(?=https?://|/)")).map { it.trim() }.filter { it.isNotEmpty() }
+            }
+        }
     }
 
     override fun getQuarters(): Flow<List<QuarterTab>> {
@@ -185,6 +323,7 @@ class SchoolsByRepositoryImpl(
         }.distinctUntilChanged()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun getDaysWithLessons(quarterId: String, weekId: String?): Flow<List<DayWithLessons>> {
         val targetWeekId = weekId?.takeIf { it.isNotBlank() }
         return diaryDao.getDaysForQuarter(quarterId, targetWeekId).flatMapLatest { dayEntities ->
@@ -196,7 +335,9 @@ class SchoolsByRepositoryImpl(
                 diaryDao.getLessonsForDayPrefix(prefix).map { lessonEntities ->
                     val lessonsByDayId = lessonEntities.groupBy { it.dayId }
                     dayEntities.map { dayEntity ->
-                        val domainLessons = lessonsByDayId[dayEntity.id].orEmpty().map { it.toDomain() }
+                        val domainLessons = lessonsByDayId[dayEntity.id].orEmpty()
+                            .sortedBy { NewMarkKeyBuilder.extractLessonIndex(it.id, it.dayId, it.number) }
+                            .map { it.toDomain() }
                         DayWithLessons(
                             dayId = dayEntity.id,
                             label = dayEntity.label,
@@ -216,10 +357,13 @@ class SchoolsByRepositoryImpl(
         ) { dayEntities, lessonEntities ->
             val lessonsByDayId = lessonEntities.groupBy { it.dayId }
             dayEntities.map { dayEntity ->
+                val sortedLessons = lessonsByDayId[dayEntity.id].orEmpty()
+                    .sortedBy { NewMarkKeyBuilder.extractLessonIndex(it.id, it.dayId, it.number) }
+                    .map { it.toDomain() }
                 DayWithLessons(
                     dayId = dayEntity.id,
                     label = dayEntity.label,
-                    lessons = lessonsByDayId[dayEntity.id].orEmpty().map { it.toDomain() },
+                    lessons = sortedLessons,
                     dateIso = dayEntity.dateIso
                 )
             }
@@ -282,11 +426,11 @@ class SchoolsByRepositoryImpl(
         return remoteDataSource.getMessages(subdomain)
     }
 
-    override fun getTermMarks(): Flow<List<by.schoolbypro.data.model.TermMarkItem>> {
+    override fun getTermMarks(): Flow<List<TermMarkItem>> {
         val pupilId = sessionStorage.getPupilId() ?: return flowOf(emptyList())
         return termMarkDao.getTermMarks(pupilId).map { entities ->
             entities.map {
-                by.schoolbypro.data.model.TermMarkItem(
+                TermMarkItem(
                     subject = it.subject,
                     quarter1 = it.quarter1,
                     quarter2 = it.quarter2,
@@ -301,35 +445,52 @@ class SchoolsByRepositoryImpl(
     }
 
     override suspend fun syncTermMarks(): Result<Unit> = termMarksMutex.withLock {
+        val pupilId = sessionStorage.getPupilId() ?: return@withLock Result.failure(IOException("Не указан ID учащегося"))
+        if (sessionStorage.isDemoMode()) {
+            val entities = DemoSchoolData.getTermMarks().map {
+                TermMarkEntity(
+                    id = "${pupilId}_${it.subject}",
+                    pupilId = pupilId,
+                    subject = it.subject,
+                    quarter1 = it.quarter1,
+                    quarter2 = it.quarter2,
+                    quarter3 = it.quarter3,
+                    quarter4 = it.quarter4,
+                    yearMark = it.yearMark,
+                    examMark = it.examMark,
+                    finalMark = it.finalMark
+                )
+            }
+            termMarkDao.replaceTermMarks(pupilId, entities)
+            lastTermMarksSyncAt = System.currentTimeMillis()
+            return@withLock Result.success(Unit)
+        }
+
         val now = System.currentTimeMillis()
         if (now - lastTermMarksSyncAt < 15_000L) {
             return@withLock Result.success(Unit)
         }
         val subdomain = sessionStorage.getSubdomain() ?: return@withLock Result.failure(IOException("Не указан поддомен"))
-        val pupilId = sessionStorage.getPupilId() ?: return@withLock Result.failure(IOException("Не указан ID учащегося"))
 
         val result = remoteDataSource.getDiaryLastPage(subdomain, pupilId)
         if (result.isSuccess) {
             lastTermMarksSyncAt = System.currentTimeMillis()
             val items = result.getOrThrow()
-            if (items.isNotEmpty()) {
-                val entities = items.map {
-                    by.schoolbypro.data.db.TermMarkEntity(
-                        id = "${pupilId}_${it.subject}",
-                        pupilId = pupilId,
-                        subject = it.subject,
-                        quarter1 = it.quarter1,
-                        quarter2 = it.quarter2,
-                        quarter3 = it.quarter3,
-                        quarter4 = it.quarter4,
-                        yearMark = it.yearMark,
-                        examMark = it.examMark,
-                        finalMark = it.finalMark
-                    )
-                }
-                termMarkDao.clearTermMarks(pupilId)
-                termMarkDao.insertTermMarks(entities)
+            val entities = items.map {
+                TermMarkEntity(
+                    id = "${pupilId}_${it.subject}",
+                    pupilId = pupilId,
+                    subject = it.subject,
+                    quarter1 = it.quarter1,
+                    quarter2 = it.quarter2,
+                    quarter3 = it.quarter3,
+                    quarter4 = it.quarter4,
+                    yearMark = it.yearMark,
+                    examMark = it.examMark,
+                    finalMark = it.finalMark
+                )
             }
+            termMarkDao.replaceTermMarks(pupilId, entities)
             return@withLock Result.success(Unit)
         }
         return@withLock Result.failure(result.exceptionOrNull() ?: IOException("Ошибка получения последней страницы"))
@@ -340,10 +501,14 @@ class SchoolsByRepositoryImpl(
         force: Boolean,
         weekDate: LocalDate?
     ): Result<List<NewMarkEvent>> = syncMutex.withLock {
+        if (sessionStorage.isDemoMode()) {
+            return@withLock syncDemoDiaryLocked(quarterId, force, weekDate)
+        }
+
         val subdomain = sessionStorage.getSubdomain()
-            ?: return Result.failure(IOException("Не указан поддомен школы"))
+            ?: return@withLock Result.failure(IOException("Не указан поддомен школы"))
         val pupilId = sessionStorage.getPupilId()
-            ?: return Result.failure(IOException("Не указан ID учащегося"))
+            ?: return@withLock Result.failure(IOException("Не указан ID учащегося"))
 
         val cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
         val targetQuarter = if (quarterId != null) {
@@ -365,6 +530,10 @@ class SchoolsByRepositoryImpl(
 
         if (cachedQuarters.size < 4 || cachedQuarters.none { it.isCurrent } || (weekDate == null && quarterId == null && force)) {
             val containerResult = remoteDataSource.getDiaryContainer(subdomain, pupilId)
+            if (containerResult.isFailure && cachedQuarters.isEmpty()) {
+                val err = containerResult.exceptionOrNull()
+                if (err != null) return@withLock Result.failure(err)
+            }
             if (containerResult.isSuccess && containerResult.getOrThrow().quarters.isNotEmpty()) {
                 val container = containerResult.getOrThrow()
                 activeQuarters = container.quarters
@@ -405,23 +574,30 @@ class SchoolsByRepositoryImpl(
         }
 
         val existingGradedLessons = diaryDao.getAllGradedLessons(effectiveQuarterId)
-        val existingGradeKeys = existingGradedLessons.map {
-            "${it.dayId}_${it.number}_${it.subject}_${it.mark ?: it.grade}"
+        val existingGradeKeys = existingGradedLessons.mapNotNull { entity ->
+            val token = entity.mark?.takeIf { it.isNotBlank() } ?: entity.grade?.toString() ?: return@mapNotNull null
+            val idx = NewMarkKeyBuilder.extractLessonIndex(entity.id, entity.dayId, entity.number)
+            NewMarkKeyBuilder.forLesson(
+                dayId = entity.dayId,
+                lessonIndex = idx,
+                lessonNumber = entity.number,
+                subject = entity.subject,
+                markToken = token
+            )
         }.toSet()
 
         val weekResult = remoteDataSource.getDiaryWeek(subdomain, pupilId, effectiveQuarterId, weekDate)
         if (weekResult.isFailure) {
-            return Result.failure(weekResult.exceptionOrNull()!!)
+            return@withLock Result.failure(weekResult.exceptionOrNull()!!)
         }
 
         val week = weekResult.getOrThrow()
 
-        val weekBelongsToQuarter = week.weekId == null ||
-            week.weekId.contains("_$effectiveQuarterId") ||
+        val belongs = weekBelongsToQuarter(week.weekId, effectiveQuarterId) ||
             (weekDate == null && targetQuarter?.isCurrent == true)
-        if (!weekBelongsToQuarter) {
+        if (!belongs) {
             if (weekDate == null) {
-                val emptyWeek = by.schoolbypro.data.model.WeekEntry(
+                _currentWeek.value = WeekEntry(
                     weekId = null,
                     weekDate = null,
                     hasExtendedPackage = week.hasExtendedPackage,
@@ -432,9 +608,8 @@ class SchoolsByRepositoryImpl(
                     nextWeekDate = null,
                     days = emptyList()
                 )
-                _currentWeek.value = emptyWeek
             }
-            return Result.success(emptyList())
+            return@withLock Result.success(emptyList())
         }
 
         _currentWeek.value = week
@@ -446,13 +621,15 @@ class SchoolsByRepositoryImpl(
         recalculateSummaries(pupilId, effectiveQuarterId)
 
         if (weekDate == null) {
-            CoroutineScope(Dispatchers.IO).launch {
+            backgroundPrefetchJob?.cancel()
+            val myGen = prefetchGeneration.incrementAndGet()
+            _isPrefetchingWeeks.value = true
+            backgroundPrefetchJob = repoScope.launch {
                 try {
-                    // Refresh pupil class/school info if missing
+                    if (!sessionStorage.isLoggedIn()) return@launch
                     if (sessionStorage.getClassName().isNullOrBlank()) {
                         refreshProfile()
                     }
-                    // Also fetch next week gently if tomorrow / next school day isn't in current week
                     val today = LocalDate.now()
                     val hasFutureDayInCurrentWeek = week.days.any { day ->
                         val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -461,34 +638,171 @@ class SchoolsByRepositoryImpl(
                     val nextDate = week.nextWeekDate
                     if (!hasFutureDayInCurrentWeek && nextDate != null) {
                         delay(900)
+                        if (!sessionStorage.isLoggedIn()) return@launch
                         val nextResult = remoteDataSource.getDiaryWeek(subdomain, pupilId, effectiveQuarterId, nextDate)
                         if (nextResult.isSuccess) {
                             val nextWeek = nextResult.getOrThrow()
-                            if (nextWeek.weekId == null || nextWeek.weekId.contains("_$effectiveQuarterId")) {
+                            if (weekBelongsToQuarter(nextWeek.weekId, effectiveQuarterId)) {
                                 val nextKey = extractCanonicalWeekKey(nextWeek, nextDate)
-                                saveWeekData(effectiveQuarterId, nextKey, nextWeek, subdomain, existingGradeKeys, mutableListOf())
+                                syncMutex.withLock {
+                                    if (!sessionStorage.isLoggedIn()) return@withLock
+                                    saveWeekData(effectiveQuarterId, nextKey, nextWeek, subdomain, existingGradeKeys, mutableListOf())
+                                    recalculateSummaries(pupilId, effectiveQuarterId)
+                                }
                             }
                         }
                     }
-                    syncPastWeeksOfQuarter(subdomain, pupilId, effectiveQuarterId, week.prevWeekDate, currentWeekKey)
-                } catch (ignored: Exception) {}
+                    syncPastWeeksOfQuarter(
+                        subdomain = subdomain,
+                        pupilId = pupilId,
+                        quarterId = effectiveQuarterId,
+                        initialPrevDate = week.prevWeekDate,
+                        currentCanonicalKey = currentWeekKey,
+                        holdLockPerWeek = true
+                    )
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                } finally {
+                    if (prefetchGeneration.get() == myGen) {
+                        _isPrefetchingWeeks.value = false
+                    }
+                }
             }
         }
 
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                syncTermMarks()
-            } catch (ignored: Exception) {}
+        backgroundTermMarksJob?.cancel()
+        backgroundTermMarksJob = repoScope.launch {
+            runCatching {
+                if (sessionStorage.isLoggedIn()) {
+                    syncTermMarks()
+                }
+            }
         }
 
         if (isDefaultCurrentTarget) {
             lastDefaultDiarySyncAt = System.currentTimeMillis()
         }
         sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
-        return Result.success(newMarkEvents)
+        return@withLock Result.success(newMarkEvents)
     }
 
-    private fun extractCanonicalWeekKey(week: by.schoolbypro.data.model.WeekEntry, weekDate: LocalDate?): String {
+    private suspend fun syncDemoDiaryLocked(
+        quarterId: String?,
+        force: Boolean,
+        weekDate: LocalDate?
+    ): Result<List<NewMarkEvent>> {
+        val pupilId = sessionStorage.getPupilId() ?: DemoSchoolData.DEMO_PUPIL_ID
+        val subdomain = sessionStorage.getSubdomain() ?: DemoSchoolData.DEMO_SUBDOMAIN
+
+        var cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
+        if (cachedQuarters.isEmpty()) {
+            val quarters = DemoSchoolData.quarters()
+            diaryDao.insertQuarters(
+                quarters.map {
+                    QuarterEntity(
+                        id = it.id,
+                        pupilId = pupilId,
+                        label = it.label,
+                        isCurrent = it.isCurrent
+                    )
+                }
+            )
+            cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
+        }
+
+        val targetQuarter = if (quarterId != null) {
+            cachedQuarters.find { it.id == quarterId }
+        } else {
+            cachedQuarters.find { it.isCurrent } ?: cachedQuarters.firstOrNull()
+        }
+        val effectiveQuarterId = targetQuarter?.id ?: quarterId ?: cachedQuarters.firstOrNull()?.id ?: "demo_q2"
+
+        val now = System.currentTimeMillis()
+        val isDefaultCurrentTarget = weekDate == null && (quarterId == null || targetQuarter?.isCurrent == true)
+        if (!force && isDefaultCurrentTarget &&
+            _currentWeek.value != null && now - lastDefaultDiarySyncAt < 20_000L
+        ) {
+            return Result.success(emptyList())
+        }
+
+        val weeks = DemoSchoolData.getWeeksForQuarter(effectiveQuarterId)
+        if (weekDate != null) {
+            delay(320)
+            val week = DemoSchoolData.getWeekForDate(effectiveQuarterId, weekDate)
+            _currentWeek.value = week
+            saveWeekData(
+                quarterId = effectiveQuarterId,
+                weekKey = extractCanonicalWeekKey(week, weekDate),
+                week = week,
+                subdomain = subdomain,
+                existingGradeKeys = emptySet(),
+                newMarkEvents = mutableListOf()
+            )
+            recalculateSummaries(pupilId, effectiveQuarterId)
+            sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
+            return Result.success(emptyList())
+        }
+
+        val firstWeek = weeks.first()
+        _currentWeek.value = firstWeek
+        saveWeekData(
+            quarterId = effectiveQuarterId,
+            weekKey = extractCanonicalWeekKey(firstWeek, firstWeek.weekDate),
+            week = firstWeek,
+            subdomain = subdomain,
+            existingGradeKeys = emptySet(),
+            newMarkEvents = mutableListOf()
+        )
+        recalculateSummaries(pupilId, effectiveQuarterId)
+
+        backgroundPrefetchJob?.cancel()
+        val myGen = prefetchGeneration.incrementAndGet()
+        _isPrefetchingWeeks.value = true
+        backgroundPrefetchJob = repoScope.launch {
+            try {
+                for (pastWeek in weeks.drop(1)) {
+                    delay(1100)
+                    if (!sessionStorage.isLoggedIn() || !sessionStorage.isDemoMode()) return@launch
+                    val weekKey = extractCanonicalWeekKey(pastWeek, pastWeek.weekDate)
+                    syncMutex.withLock {
+                        if (!sessionStorage.isLoggedIn() || !sessionStorage.isDemoMode()) return@withLock
+                        saveWeekData(
+                            quarterId = effectiveQuarterId,
+                            weekKey = weekKey,
+                            week = pastWeek,
+                            subdomain = subdomain,
+                            existingGradeKeys = emptySet(),
+                            newMarkEvents = mutableListOf()
+                        )
+                        recalculateSummaries(pupilId, effectiveQuarterId)
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            } finally {
+                if (prefetchGeneration.get() == myGen) {
+                    _isPrefetchingWeeks.value = false
+                }
+            }
+        }
+
+        backgroundTermMarksJob?.cancel()
+        backgroundTermMarksJob = repoScope.launch {
+            runCatching {
+                if (sessionStorage.isLoggedIn() && sessionStorage.isDemoMode()) {
+                    syncTermMarks()
+                }
+            }
+        }
+
+        if (isDefaultCurrentTarget) {
+            lastDefaultDiarySyncAt = System.currentTimeMillis()
+        }
+        sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
+        return Result.success(emptyList())
+    }
+
+    private fun extractCanonicalWeekKey(week: WeekEntry, weekDate: LocalDate?): String {
         if (week.weekDate != null) return week.weekDate.toString()
         val match = Regex("\\d{4}-\\d{2}-\\d{2}").find(week.weekId.orEmpty())
         if (match != null) return match.value
@@ -499,18 +813,13 @@ class SchoolsByRepositoryImpl(
     private suspend fun saveWeekData(
         quarterId: String,
         weekKey: String,
-        week: by.schoolbypro.data.model.WeekEntry,
+        week: WeekEntry,
         subdomain: String,
         existingGradeKeys: Set<String>,
         newMarkEvents: MutableList<NewMarkEvent>
     ) {
         val canonicalKey = extractCanonicalWeekKey(week, runCatching { LocalDate.parse(weekKey) }.getOrNull())
-
         val keysToDelete = setOf(canonicalKey, weekKey).filter { it.isNotBlank() }
-        for (k in keysToDelete) {
-            diaryDao.deleteDaysForWeek(quarterId, k)
-            diaryDao.deleteLessonsForWeek(quarterId, "${quarterId}_${k}_%")
-        }
 
         val dayEntities = mutableListOf<DayEntryEntity>()
         val lessonEntities = mutableListOf<LessonEntity>()
@@ -542,7 +851,7 @@ class SchoolsByRepositoryImpl(
                     number = lesson.number,
                     subject = lesson.subject,
                     homework = lesson.homework,
-                    homeworkLinksJoined = absoluteLinks.joinToString(","),
+                    homeworkLinksJoined = absoluteLinks.joinToString("\n"),
                     hasAttachment = lesson.hasAttachment,
                     grade = lesson.grade,
                     mark = lesson.mark,
@@ -553,7 +862,13 @@ class SchoolsByRepositoryImpl(
                 val numeric = lesson.numericGrades
                 if (numeric.isNotEmpty()) {
                     val markToken = lesson.mark ?: numeric.joinToString("/")
-                    val key = "${dayId}_${lesson.number}_${lesson.subject}_$markToken"
+                    val key = NewMarkKeyBuilder.forLesson(
+                        dayId = dayId,
+                        lessonIndex = lessonIdx,
+                        lessonNumber = lesson.number,
+                        subject = lesson.subject,
+                        markToken = markToken
+                    )
                     if (existingGradeKeys.isNotEmpty() && !existingGradeKeys.contains(key)) {
                         newlyDiscoveredKeys.add(key)
                         newMarkEvents.add(
@@ -573,14 +888,35 @@ class SchoolsByRepositoryImpl(
             sessionStorage.addUnseenNewMarkKeys(newlyDiscoveredKeys)
         }
 
-        diaryDao.insertDays(dayEntities)
-        diaryDao.insertLessons(lessonEntities)
-        diaryDao.cleanupOrphanLessons(quarterId)
+        diaryDao.replaceWeekData(
+            quarterId = quarterId,
+            keysToDelete = keysToDelete,
+            days = dayEntities,
+            lessons = lessonEntities
+        )
     }
 
-    override suspend fun syncAllWeeksForQuarter(quarterId: String): Result<Unit> {
-        val subdomain = sessionStorage.getSubdomain() ?: return Result.failure(IOException("Не указан поддомен школы"))
-        val pupilId = sessionStorage.getPupilId() ?: return Result.failure(IOException("Не указан ID учащегося"))
+    override suspend fun syncAllWeeksForQuarter(quarterId: String): Result<Unit> = syncMutex.withLock {
+        val pupilId = sessionStorage.getPupilId()
+            ?: return@withLock Result.failure(IOException("Не указан ID учащегося"))
+        if (sessionStorage.isDemoMode()) {
+            val subdomain = sessionStorage.getSubdomain() ?: DemoSchoolData.DEMO_SUBDOMAIN
+            val cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
+            val effectiveQuarterId = cachedQuarters.find { it.id == quarterId }?.id ?: quarterId
+            val weeks = DemoSchoolData.getWeeksForQuarter(effectiveQuarterId)
+            diaryDao.replaceQuarterWeeks(effectiveQuarterId, emptyList(), emptyList())
+            weeks.forEach { week ->
+                delay(350)
+                val key = extractCanonicalWeekKey(week, week.weekDate)
+                saveWeekData(effectiveQuarterId, key, week, subdomain, emptySet(), mutableListOf())
+                recalculateSummaries(pupilId, effectiveQuarterId)
+            }
+            sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
+            return@withLock Result.success(Unit)
+        }
+
+        val subdomain = sessionStorage.getSubdomain()
+            ?: return@withLock Result.failure(IOException("Не указан поддомен школы"))
 
         val cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
         val effectiveQuarterId = if (cachedQuarters.isNotEmpty()) {
@@ -597,18 +933,25 @@ class SchoolsByRepositoryImpl(
 
         val currentWeekResult = remoteDataSource.getDiaryWeek(subdomain, pupilId, effectiveQuarterId, null)
         if (currentWeekResult.isFailure) {
-            return Result.failure(currentWeekResult.exceptionOrNull()!!)
+            return@withLock Result.failure(currentWeekResult.exceptionOrNull()!!)
         }
         val currentWeek = currentWeekResult.getOrThrow()
 
-        diaryDao.clearDaysForQuarter(effectiveQuarterId)
-        diaryDao.clearLessonsForQuarter(effectiveQuarterId)
+        diaryDao.replaceQuarterWeeks(effectiveQuarterId, emptyList(), emptyList())
 
         val currentCanonicalKey = extractCanonicalWeekKey(currentWeek, null)
         saveWeekData(effectiveQuarterId, currentCanonicalKey, currentWeek, subdomain, emptySet(), mutableListOf())
+        recalculateSummaries(pupilId, effectiveQuarterId)
 
-        syncPastWeeksOfQuarter(subdomain, pupilId, effectiveQuarterId, currentWeek.prevWeekDate, currentCanonicalKey)
-        return Result.success(Unit)
+        syncPastWeeksOfQuarter(
+            subdomain = subdomain,
+            pupilId = pupilId,
+            quarterId = effectiveQuarterId,
+            initialPrevDate = currentWeek.prevWeekDate,
+            currentCanonicalKey = currentCanonicalKey,
+            holdLockPerWeek = false
+        )
+        return@withLock Result.success(Unit)
     }
 
     private suspend fun syncPastWeeksOfQuarter(
@@ -616,7 +959,8 @@ class SchoolsByRepositoryImpl(
         pupilId: String,
         quarterId: String,
         initialPrevDate: LocalDate?,
-        currentCanonicalKey: String? = null
+        currentCanonicalKey: String? = null,
+        holdLockPerWeek: Boolean = false
     ) {
         var prevDate = initialPrevDate
         val loadedWeekIds = diaryDao.getLoadedWeekIds(quarterId).toMutableSet()
@@ -625,24 +969,35 @@ class SchoolsByRepositoryImpl(
         var safetyCounter = 0
 
         while (prevDate != null && safetyCounter < 12) {
+            if (!sessionStorage.isLoggedIn()) return
             safetyCounter++
             val weekDateStr = prevDate.toString()
             if (!loadedWeekIds.contains(weekDateStr)) {
                 delay(1200)
+                if (!sessionStorage.isLoggedIn()) return
                 val result = remoteDataSource.getDiaryWeek(subdomain, pupilId, quarterId, prevDate)
                 if (result.isSuccess) {
                     val pastWeek = result.getOrThrow()
                     val canonicalKey = extractCanonicalWeekKey(pastWeek, prevDate)
 
                     if (visitedKeys.contains(canonicalKey)) break
-                    if (pastWeek.weekId != null && !pastWeek.weekId.contains("_$quarterId")) break
+                    if (!weekBelongsToQuarter(pastWeek.weekId, quarterId)) break
                     if (pastWeek.days.isEmpty()) break
 
                     visitedKeys.add(canonicalKey)
                     loadedWeekIds.add(canonicalKey)
                     loadedWeekIds.add(weekDateStr)
 
-                    saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
+                    if (holdLockPerWeek) {
+                        syncMutex.withLock {
+                            if (!sessionStorage.isLoggedIn()) return@withLock
+                            saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
+                            recalculateSummaries(pupilId, quarterId)
+                        }
+                    } else {
+                        saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
+                        recalculateSummaries(pupilId, quarterId)
+                    }
 
                     val nextPrev = pastWeek.prevWeekDate
                     if (nextPrev == null || nextPrev >= prevDate || (pastWeek.weekDate != null && nextPrev >= pastWeek.weekDate)) {
@@ -656,7 +1011,15 @@ class SchoolsByRepositoryImpl(
                 prevDate = prevDate.minusWeeks(1)
             }
         }
-        recalculateSummaries(pupilId, quarterId)
+        if (holdLockPerWeek) {
+            syncMutex.withLock {
+                if (sessionStorage.isLoggedIn()) {
+                    recalculateSummaries(pupilId, quarterId)
+                }
+            }
+        } else {
+            recalculateSummaries(pupilId, quarterId)
+        }
     }
 
     private suspend fun recalculateSummaries(pupilId: String, quarterId: String) {
@@ -704,13 +1067,24 @@ class SchoolsByRepositoryImpl(
             )
         }
 
-        if (summariesToInsert.isNotEmpty()) {
-            summaryDao.clearSummariesForQuarter(pupilId, quarterId)
-            summaryDao.insertSummaries(summariesToInsert)
-        }
+        summaryDao.replaceSummariesForQuarter(pupilId, quarterId, summariesToInsert)
     }
 
     override suspend fun syncNews(): Result<Unit> {
+        if (sessionStorage.isDemoMode()) {
+            val newsEntities = DemoSchoolData.getNews().map {
+                NewsEntity(
+                    id = it.id,
+                    title = it.title,
+                    date = it.date,
+                    snippet = it.snippet,
+                    url = it.url,
+                    fetchedAt = System.currentTimeMillis()
+                )
+            }
+            newsDao.replaceAllNews(newsEntities)
+            return Result.success(Unit)
+        }
         val subdomain = sessionStorage.getSubdomain() ?: return Result.failure(IOException("Не указан поддомен"))
         val newsResult = remoteDataSource.getSchoolNews(subdomain)
         if (newsResult.isFailure) return Result.failure(newsResult.exceptionOrNull()!!)
@@ -725,7 +1099,7 @@ class SchoolsByRepositoryImpl(
                 fetchedAt = System.currentTimeMillis()
             )
         }
-        newsDao.insertNews(newsEntities)
+        newsDao.replaceAllNews(newsEntities)
         return Result.success(Unit)
     }
 
@@ -733,7 +1107,7 @@ class SchoolsByRepositoryImpl(
         number = number,
         subject = subject,
         homework = homework,
-        homeworkLinks = if (homeworkLinksJoined.isBlank()) emptyList() else homeworkLinksJoined.split(","),
+        homeworkLinks = parseStoredHomeworkLinks(homeworkLinksJoined),
         hasAttachment = hasAttachment,
         grade = grade ?: mark?.let { GradeForecastCalculator.parseMarkString(it).firstOrNull() },
         mark = mark,

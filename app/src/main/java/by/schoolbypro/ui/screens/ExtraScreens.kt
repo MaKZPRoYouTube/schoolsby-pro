@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,62 +22,80 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
+import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.ui.components.AmbientBackdrop
+import by.schoolbypro.ui.components.AppleLargeTitleHeader
+import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.openExternalUrl
+import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 
 @Composable
 fun NewsScreen(
     viewModel: NewsViewModel,
+    sessionStorage: SessionStorage,
+    onSyncCookies: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    val news by viewModel.news.collectAsState()
+    val news by viewModel.news.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    if (uiState.showCaptchaDialog && uiState.captchaUrl != null) {
+        CaptchaDialog(
+            captchaUrl = uiState.captchaUrl!!,
+            sessionStorage = sessionStorage,
+            onSyncCookies = onSyncCookies,
+            onSolved = { viewModel.onCaptchaSolved(it) },
+            onDismiss = { viewModel.dismissCaptcha() }
+        )
+    }
+
     val context = LocalContext.current
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
     val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val fallbackTopClearance = rememberTopBarFallbackClearance(60.dp)
+    val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
-    val isScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
-        }
-    }
+    val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     LaunchedEffect(Unit) {
         if (news.isEmpty()) viewModel.refresh()
@@ -100,10 +119,17 @@ fun NewsScreen(
                 ) {
                     EmptyStateIllustrationCard(
                         imageRes = R.drawable.img_empty_news_1797074169106,
-                        title = stringResource(R.string.empty_news_title),
+                        isLoading = uiState.isRefreshing,
+                        title = if (uiState.isRefreshing) {
+                            stringResource(R.string.news_loading)
+                        } else {
+                            stringResource(R.string.empty_news_title)
+                        },
                         subtitle = stringResource(R.string.empty_news_subtitle),
-                        actionLabel = stringResource(R.string.common_refresh),
-                        onAction = { viewModel.refresh() }
+                        actionLabel = if (!uiState.isRefreshing) stringResource(R.string.common_refresh) else null,
+                        onAction = if (!uiState.isRefreshing) {
+                            { viewModel.refresh() }
+                        } else null
                     )
                 }
             } else {
@@ -116,11 +142,18 @@ fun NewsScreen(
                     contentPadding = PaddingValues(
                         start = density.horizontalPadding,
                         end = density.horizontalPadding,
-                        top = topBarHeight + 8.dp,
+                        top = topBarHeight + 2.dp,
                         bottom = 24.dp + navBottomPadding
                     ),
                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
                 ) {
+                    item(key = "large_title") {
+                        AppleLargeTitleHeader(
+                            title = stringResource(R.string.home_news_btn),
+                            collapseFraction = collapseFraction
+                        )
+                    }
+
                     itemsIndexed(news, key = { index, it -> "${index}_${it.id}" }) { _, item ->
                         GlassCard(
                             modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem()
@@ -129,7 +162,7 @@ fun NewsScreen(
                                 if (!item.date.isNullOrBlank()) {
                                     Text(
                                         text = item.date,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -151,26 +184,34 @@ fun NewsScreen(
                                     )
                                 }
                                 if (!item.url.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.clickable {
-                                            openExternalUrl(context, item.url)
-                                        },
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .clickable { openExternalUrl(context, item.url) },
+                                        contentAlignment = Alignment.CenterStart
                                     ) {
-                                        Text(
-                                            text = "schools.by",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.11f))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "schools.by",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(13.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -179,9 +220,10 @@ fun NewsScreen(
                 }
             }
 
-            // Full-bleed Telegram floating top bar
+            // Apple iOS 27 Liquid Glass collapsible top navigation bar
             LiquidGlassTopBar(
-                isScrolled = isScrolled,
+                scrollProgress = if (news.isEmpty()) 1f else collapseFraction,
+                isLoading = uiState.isRefreshing,
                 onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -190,44 +232,45 @@ fun NewsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        LiquidGlassIconButton(
                             onClick = onBack,
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.testTag("news_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.common_close),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.home_news_btn),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontFamily = PlusJakartaFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = if (news.isEmpty()) 1f else collapseFraction
+                            }
                         )
                     }
 
-                    IconButton(onClick = { viewModel.refresh() }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.common_refresh),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.refresh() },
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.common_refresh),
+                        isLoading = uiState.isRefreshing
+                    )
                 }
             }
 
-            // Soft bottom gradient fade into the system navigation bar
             if (navBottomPadding > 0.dp) {
                 Box(
                     modifier = Modifier
@@ -237,9 +280,10 @@ fun NewsScreen(
                         .zIndex(2f)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.90f)
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.36f),
+                                    1.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.78f)
                                 )
                             )
                         )

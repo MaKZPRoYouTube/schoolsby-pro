@@ -5,9 +5,11 @@ import by.schoolbypro.data.model.LoginResult
 import by.schoolbypro.data.model.MessageDialog
 import by.schoolbypro.data.model.NewsItem
 import by.schoolbypro.data.model.PupilProfile
+import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
+import by.schoolbypro.data.parser.TermMarksParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
@@ -21,6 +23,15 @@ import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
+class CaptchaRequiredException(
+    val captchaUrl: String,
+    message: String = "schools.by запросил подтверждение безопасности (капча)"
+) : IOException(message)
+
+class SessionExpiredException(
+    message: String = "Сессия истекла, необходимо войти заново"
+) : IOException(message)
+
 interface SchoolsByRemoteDataSource {
     suspend fun login(username: String, password: String): Result<LoginResult>
     suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile>
@@ -33,7 +44,7 @@ interface SchoolsByRemoteDataSource {
     ): Result<WeekEntry>
     suspend fun getSchoolNews(subdomain: String): Result<List<NewsItem>>
     suspend fun getMessages(subdomain: String): Result<List<MessageDialog>>
-    suspend fun getDiaryLastPage(subdomain: String, pupilId: String): Result<List<by.schoolbypro.data.model.TermMarkItem>>
+    suspend fun getDiaryLastPage(subdomain: String, pupilId: String): Result<List<TermMarkItem>>
 }
 
 class SchoolsByRemoteDataSourceImpl(
@@ -43,8 +54,9 @@ class SchoolsByRemoteDataSourceImpl(
 
     companion object {
         private const val BASE_URL = "https://schools.by"
-        private const val USER_AGENT =
+        const val SCHOOLS_BY_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
+
         private val PUPIL_URL_REGEX = Regex("https?://([a-zA-Z0-9_\\-]+)\\.schools\\.by/(?:m/)?pupil/(\\d+)")
         private val PUPIL_HREF_REGEX = Regex("/(?:m/)?pupil/(\\d+)")
         private val CLASS_REGEX = Regex("\\b(1[01]|[1-9])\\s*[«\"']?([А-ЯA-ZЁІЎа-яa-zёіў])[»\"']?")
@@ -72,6 +84,50 @@ class SchoolsByRemoteDataSourceImpl(
             return lower == "schools.by" || lower.endsWith(".schools.by")
         }
 
+        internal fun resolveCaptchaUrl(subdomain: String?, finalUrl: String? = null): String {
+            val candidate = finalUrl?.trim()?.toHttpUrlOrNull()
+            if (candidate != null &&
+                candidate.isHttps &&
+                isAllowedSchoolsByHost(candidate.host) &&
+                candidate.encodedPath.contains("/captcha", ignoreCase = true)
+            ) {
+                return candidate.toString()
+            }
+            val safeSub = subdomain?.trim()?.takeIf { SUBDOMAIN_PATTERN.matches(it) }
+            return if (safeSub != null) {
+                "https://$safeSub.schools.by/captcha/"
+            } else {
+                "$BASE_URL/captcha/"
+            }
+        }
+
+        internal fun isCaptchaChallenge(finalUrl: String, html: String): Boolean {
+            if (finalUrl.contains("/captcha/", ignoreCase = true)) return true
+            val lowerHtml = html.lowercase()
+            return lowerHtml.contains("captcha_response") ||
+                lowerHtml.contains("captcha_wrapper") ||
+                lowerHtml.contains("id_captcha") ||
+                lowerHtml.contains("g-recaptcha") ||
+                lowerHtml.contains("smart-captcha") ||
+                lowerHtml.contains("cf-challenge") ||
+                lowerHtml.contains("challenge-form")
+        }
+
+        internal fun isLoginRedirect(finalUrl: String, html: String): Boolean {
+            val parsedUrl = finalUrl.toHttpUrlOrNull()
+            val path = parsedUrl?.encodedPath.orEmpty().lowercase()
+            if (path == "/login" || path.startsWith("/login/") || path.startsWith("/m/login")) {
+                return true
+            }
+            if (html.isBlank()) return false
+            val doc = Jsoup.parse(html)
+            val hasLoginForm = doc.selectFirst(
+                "form[action*='/login'], form[action='login'], form[action*='login'] input[name=password], form input[name=username]"
+            ) != null
+            val hasLogoutLink = doc.selectFirst("a[href*='/logout']") != null
+            return hasLoginForm && !hasLogoutLink
+        }
+
         internal fun resolveSafeLoginPostUrl(rawAction: String): String {
             val trimmed = rawAction.trim()
             if (trimmed.isEmpty()) return "$BASE_URL/login"
@@ -89,16 +145,27 @@ class SchoolsByRemoteDataSourceImpl(
             }
         }
 
-        fun Request.Builder.withBrowserHeaders(referer: String? = null): Request.Builder {
-            header("User-Agent", USER_AGENT)
-            header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
-            header("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
+        fun Request.Builder.withBrowserHeaders(
+            referer: String? = null,
+            isAjax: Boolean = false
+        ): Request.Builder {
+            header("User-Agent", SCHOOLS_BY_USER_AGENT)
+            header(
+                "Accept",
+                if (isAjax) "text/html, */*; q=0.01" else "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            )
+            header("Accept-Language", "ru-RU,ru;q=0.9,be-BY;q=0.8,en-US;q=0.7,en;q=0.6")
             header("Sec-Ch-Ua", "\"Chromium\";v=\"128\", \"Not;A=Brand\";v=\"24\"")
             header("Sec-Ch-Ua-Mobile", "?1")
             header("Sec-Ch-Ua-Platform", "\"Android\"")
             header("Sec-Fetch-Site", if (referer != null) "same-origin" else "none")
-            header("Sec-Fetch-Mode", "navigate")
-            header("Sec-Fetch-Dest", "document")
+            header("Sec-Fetch-Mode", if (isAjax) "cors" else "navigate")
+            header("Sec-Fetch-Dest", if (isAjax) "empty" else "document")
+            if (isAjax) {
+                header("X-Requested-With", "XMLHttpRequest")
+            } else {
+                header("Upgrade-Insecure-Requests", "1")
+            }
             if (referer != null) {
                 header("Referer", referer)
             }
@@ -106,133 +173,215 @@ class SchoolsByRemoteDataSourceImpl(
         }
     }
 
+    /**
+     * Silently warms up root clearance/CSRF cookies using full browser headers.
+     */
+    private fun warmUpClearanceCookies(baseUrl: String) {
+        val urlsToWarm = linkedSetOf("$BASE_URL/", baseUrl)
+        for (url in urlsToWarm) {
+            val request = Request.Builder()
+                .url(url)
+                .withBrowserHeaders()
+                .build()
+            runCatching {
+                client.newCall(request).execute().use { response ->
+                    response.body?.string()
+                }
+            }
+        }
+    }
+
+    private fun <T> executeAuthenticatedRequest(
+        subdomain: String?,
+        requestBuilder: () -> Request,
+        transform: (finalUrl: String, html: String) -> T
+    ): T {
+        val safeSub = subdomain?.trim()?.takeIf { SUBDOMAIN_PATTERN.matches(it) }
+        val warmUpBase = if (safeSub != null) "https://$safeSub.schools.by/" else "$BASE_URL/"
+
+        for (attempt in 0..1) {
+            client.newCall(requestBuilder()).execute().use { response ->
+                val finalUrl = response.request.url.toString()
+                val html = response.body?.string().orEmpty()
+
+                if (isCaptchaChallenge(finalUrl, html)) {
+                    if (attempt == 0) {
+                        warmUpClearanceCookies(warmUpBase)
+                        return@use
+                    }
+                    throw CaptchaRequiredException(resolveCaptchaUrl(safeSub, finalUrl))
+                }
+
+                if (isLoginRedirect(finalUrl, html)) {
+                    throw SessionExpiredException()
+                }
+
+                if (!response.isSuccessful) {
+                    throw IOException("HTTP ${response.code} for $finalUrl")
+                }
+
+                return transform(finalUrl, html)
+            }
+        }
+        throw CaptchaRequiredException(resolveCaptchaUrl(safeSub))
+    }
+
     override suspend fun login(username: String, password: String): Result<LoginResult> =
         withContext(Dispatchers.IO) {
             try {
-                val getLoginRequest = Request.Builder()
-                    .url("$BASE_URL/login")
-                    .header("User-Agent", USER_AGENT)
-                    .build()
+                for (attempt in 0..1) {
+                    val getLoginRequest = Request.Builder()
+                        .url("$BASE_URL/login")
+                        .withBrowserHeaders(referer = "$BASE_URL/")
+                        .build()
 
-                val getLoginResponse = client.newCall(getLoginRequest).execute()
-                val loginHtml = getLoginResponse.body?.string().orEmpty()
-                getLoginResponse.close()
-
-                val doc = Jsoup.parse(loginHtml)
-
-                val formBuilder = FormBody.Builder()
-                var hasCsrf = false
-
-                doc.select("form input[type=hidden]").forEach { input ->
-                    val name = input.attr("name")
-                    val value = input.attr("value")
-                    if (name.isNotBlank()) {
-                        formBuilder.add(name, value)
-                        if (name == "csrfmiddlewaretoken") hasCsrf = true
+                    var loginPageUrl = "$BASE_URL/login"
+                    val loginHtml = client.newCall(getLoginRequest).execute().use { resp ->
+                        loginPageUrl = resp.request.url.toString()
+                        val body = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful && resp.code >= 400) {
+                            return@withContext Result.failure(IOException("HTTP error ${resp.code} loading login page"))
+                        }
+                        body
                     }
-                }
 
-                if (!hasCsrf) {
-                    cookieJar.getCsrfToken()?.let {
-                        formBuilder.add("csrfmiddlewaretoken", it)
+                    if (isCaptchaChallenge(loginPageUrl, loginHtml)) {
+                        if (attempt == 0) {
+                            warmUpClearanceCookies("$BASE_URL/")
+                            continue
+                        }
+                        return@withContext Result.failure(
+                            CaptchaRequiredException(resolveCaptchaUrl(null, loginPageUrl))
+                        )
                     }
-                }
 
-                formBuilder.add("username", username.trim())
-                formBuilder.add("password", password)
-                val formBody = formBuilder.build()
+                    val doc = Jsoup.parse(loginHtml)
+                    val formBuilder = FormBody.Builder()
+                    var hasCsrf = false
 
-                val rawAction = doc.selectFirst("form[action*='login'], form")?.attr("action")?.trim().orEmpty()
-                val postUrl = resolveSafeLoginPostUrl(rawAction)
-
-                val postRequest = Request.Builder()
-                    .url(postUrl)
-                    .header("User-Agent", USER_AGENT)
-                    .header("Referer", "$BASE_URL/login")
-                    .header("Origin", BASE_URL)
-                    .post(formBody)
-                    .build()
-
-                val response = client.newCall(postRequest).execute()
-                val responseUrl = response.request.url.toString()
-                val responseBody = response.body?.string().orEmpty()
-                val statusCode = response.code
-                response.close()
-
-                if (statusCode !in 200..399) {
-                    return@withContext Result.failure(IOException("HTTP error $statusCode during login"))
-                }
-
-                if (responseUrl.contains("/captcha/") || responseBody.contains("captcha_response") || responseBody.contains("captcha_wrapper")) {
-                    return@withContext Result.failure(IOException("schools.by запросил капчу (проверку на человека)"))
-                }
-
-                val directMatch = PUPIL_URL_REGEX.find(responseUrl)
-                var subdomain = directMatch?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
-                var pupilId = directMatch?.groupValues?.get(2)?.takeIf { it.isNotBlank() }
-
-                val responseDoc = Jsoup.parse(responseBody)
-
-                if (subdomain == null || pupilId == null) {
-                    val bodyMatch = PUPIL_URL_REGEX.find(responseBody)
-                    if (bodyMatch != null) {
-                        subdomain = bodyMatch.groupValues[1].takeIf { it.isNotBlank() }
-                        pupilId = bodyMatch.groupValues[2].takeIf { it.isNotBlank() }
+                    doc.select("form input[type=hidden]").forEach { input ->
+                        val name = input.attr("name")
+                        val value = input.attr("value")
+                        if (name.isNotBlank()) {
+                            formBuilder.add(name, value)
+                            if (name == "csrfmiddlewaretoken") hasCsrf = true
+                        }
                     }
-                }
 
-                if (subdomain == null || pupilId == null) {
-                    val pupilAnchor = responseDoc.select("a[href*=/pupil/]").firstOrNull()
-                    val href = pupilAnchor?.attr("href").orEmpty()
-                    val matchInHref = PUPIL_URL_REGEX.find(href)
-                    if (matchInHref != null) {
-                        subdomain = matchInHref.groupValues[1]
-                        pupilId = matchInHref.groupValues[2]
+                    if (!hasCsrf) {
+                        cookieJar.getCsrfToken()?.let {
+                            formBuilder.add("csrfmiddlewaretoken", it)
+                        }
+                    }
+
+                    formBuilder.add("username", username.trim())
+                    formBuilder.add("password", password)
+                    val formBody = formBuilder.build()
+
+                    val rawAction = doc.selectFirst("form[action*='login'], form")?.attr("action")?.trim().orEmpty()
+                    val postUrl = resolveSafeLoginPostUrl(rawAction)
+
+                    val postRequest = Request.Builder()
+                        .url(postUrl)
+                        .withBrowserHeaders(referer = "$BASE_URL/login")
+                        .header("Origin", BASE_URL)
+                        .post(formBody)
+                        .build()
+
+                    var responseUrl = postUrl
+                    var responseHost = postUrl.toHttpUrlOrNull()?.host.orEmpty()
+                    var responseBody = ""
+                    var statusCode = 0
+
+                    client.newCall(postRequest).execute().use { response ->
+                        responseUrl = response.request.url.toString()
+                        responseHost = response.request.url.host
+                        responseBody = response.body?.string().orEmpty()
+                        statusCode = response.code
+                    }
+
+                    if (statusCode !in 200..399) {
+                        return@withContext Result.failure(IOException("HTTP error $statusCode during login"))
+                    }
+
+                    if (isCaptchaChallenge(responseUrl, responseBody)) {
+                        if (attempt == 0) {
+                            warmUpClearanceCookies("$BASE_URL/")
+                            continue
+                        }
+                        return@withContext Result.failure(
+                            CaptchaRequiredException(resolveCaptchaUrl(null, responseUrl))
+                        )
+                    }
+
+                    val directMatch = PUPIL_URL_REGEX.find(responseUrl)
+                    var subdomain = directMatch?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+                    var pupilId = directMatch?.groupValues?.get(2)?.takeIf { it.isNotBlank() }
+
+                    val responseDoc = Jsoup.parse(responseBody)
+
+                    if (subdomain == null || pupilId == null) {
+                        val bodyMatch = PUPIL_URL_REGEX.find(responseBody)
+                        if (bodyMatch != null) {
+                            subdomain = bodyMatch.groupValues[1].takeIf { it.isNotBlank() }
+                            pupilId = bodyMatch.groupValues[2].takeIf { it.isNotBlank() }
+                        }
+                    }
+
+                    if (subdomain == null || pupilId == null) {
+                        val pupilAnchor = responseDoc.select("a[href*=/pupil/]").firstOrNull()
+                        val href = pupilAnchor?.attr("href").orEmpty()
+                        val matchInHref = PUPIL_URL_REGEX.find(href)
+                        if (matchInHref != null) {
+                            subdomain = matchInHref.groupValues[1]
+                            pupilId = matchInHref.groupValues[2]
+                        } else {
+                            pupilId = PUPIL_HREF_REGEX.find(href)?.groupValues?.get(1)
+                        }
+                    }
+
+                    if (subdomain == null) {
+                        val schoolLink = responseDoc.select("a[href*=.schools.by]").map { it.attr("href") }
+                            .firstOrNull { it.contains(".schools.by") && !it.contains("://schools.by") }
+                        if (schoolLink != null) {
+                            val subMatch = Regex("https?://([a-zA-Z0-9_\\-]+)\\.schools\\.by").find(schoolLink)
+                            subdomain = subMatch?.groupValues?.get(1)
+                        }
+                    }
+
+                    if (subdomain == null) {
+                        if (responseHost.endsWith(".schools.by") && responseHost != "schools.by") {
+                            subdomain = responseHost.removeSuffix(".schools.by")
+                        }
+                    }
+
+                    if (subdomain.isNullOrBlank() || pupilId.isNullOrBlank()) {
+                        val errorMsg = responseDoc.select(".errorlist, .alert-danger, .error_msg").text()
+                        if (errorMsg.isNotBlank()) {
+                            return@withContext Result.failure(IOException("Ошибка авторизации: $errorMsg"))
+                        }
+                        return@withContext Result.failure(IOException("Не удалось обнаружить профиль учащегося после входа"))
+                    }
+
+                    val initialProfile = extractProfileFromDoc(responseDoc)
+                    val fetchedProfile = if (initialProfile.className.isNullOrBlank() || initialProfile.schoolName.isNullOrBlank()) {
+                        runCatching { fetchPupilProfileInternal(subdomain, pupilId) }.getOrNull()
                     } else {
-                        pupilId = PUPIL_HREF_REGEX.find(href)?.groupValues?.get(1)
+                        null
                     }
-                }
 
-                if (subdomain == null) {
-                    val schoolLink = responseDoc.select("a[href*=.schools.by]").map { it.attr("href") }
-                        .firstOrNull { it.contains(".schools.by") && !it.contains("://schools.by") }
-                    if (schoolLink != null) {
-                        val subMatch = Regex("https?://([a-zA-Z0-9_\\-]+)\\.schools\\.by").find(schoolLink)
-                        subdomain = subMatch?.groupValues?.get(1)
-                    }
-                }
-
-                if (subdomain == null) {
-                    val host = response.request.url.host
-                    if (host.endsWith(".schools.by") && host != "schools.by") {
-                        subdomain = host.removeSuffix(".schools.by")
-                    }
-                }
-
-                if (subdomain.isNullOrBlank() || pupilId.isNullOrBlank()) {
-                    val errorMsg = responseDoc.select(".errorlist, .alert-danger, .error_msg").text()
-                    if (errorMsg.isNotBlank()) {
-                        return@withContext Result.failure(IOException("Ошибка авторизации: $errorMsg"))
-                    }
-                    return@withContext Result.failure(IOException("Не удалось обнаружить профиль учащегося после входа"))
-                }
-
-                val initialProfile = extractProfileFromDoc(responseDoc)
-                val fetchedProfile = if (initialProfile.className.isNullOrBlank() || initialProfile.schoolName.isNullOrBlank()) {
-                    fetchPupilProfileInternal(subdomain, pupilId)
-                } else {
-                    null
-                }
-
-                Result.success(
-                    LoginResult(
-                        subdomain = subdomain,
-                        pupilId = pupilId,
-                        pupilName = fetchedProfile?.pupilName ?: initialProfile.pupilName,
-                        schoolName = fetchedProfile?.schoolName ?: initialProfile.schoolName,
-                        className = fetchedProfile?.className ?: initialProfile.className
+                    return@withContext Result.success(
+                        LoginResult(
+                            subdomain = subdomain,
+                            pupilId = pupilId,
+                            pupilName = fetchedProfile?.pupilName ?: initialProfile.pupilName,
+                            schoolName = fetchedProfile?.schoolName ?: initialProfile.schoolName,
+                            className = fetchedProfile?.className ?: initialProfile.className
+                        )
                     )
-                )
+                }
+
+                Result.failure(CaptchaRequiredException(resolveCaptchaUrl(null)))
             } catch (e: Exception) {
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
@@ -242,29 +391,27 @@ class SchoolsByRemoteDataSourceImpl(
         withContext(Dispatchers.IO) {
             try {
                 val profile = fetchPupilProfileInternal(subdomain, pupilId)
-                    ?: return@withContext Result.failure(IOException("Не удалось загрузить профиль"))
                 Result.success(profile)
             } catch (e: Exception) {
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
 
-    private fun fetchPupilProfileInternal(subdomain: String, pupilId: String): PupilProfile? {
-        return runCatching {
-            val safeSub = validateSubdomain(subdomain)
-            val safePupilId = validatePupilId(pupilId)
-            val url = "https://$safeSub.schools.by/pupil/$safePupilId"
-            val request = Request.Builder()
-                .url(url)
-                .withBrowserHeaders(referer = "https://$safeSub.schools.by/")
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val html = response.body?.string().orEmpty()
-                if (response.request.url.toString().contains("/captcha/")) return null
-                extractProfileFromDoc(Jsoup.parse(html))
+    private fun fetchPupilProfileInternal(subdomain: String, pupilId: String): PupilProfile {
+        val safeSub = validateSubdomain(subdomain)
+        val safePupilId = validatePupilId(pupilId)
+        val url = "https://$safeSub.schools.by/pupil/$safePupilId"
+        return executeAuthenticatedRequest(
+            subdomain = safeSub,
+            requestBuilder = {
+                Request.Builder()
+                    .url(url)
+                    .withBrowserHeaders(referer = "https://$safeSub.schools.by/")
+                    .build()
             }
-        }.getOrNull()
+        ) { _, html ->
+            extractProfileFromDoc(Jsoup.parse(html))
+        }
     }
 
     private fun extractProfileFromDoc(doc: Document): PupilProfile {
@@ -319,25 +466,21 @@ class SchoolsByRemoteDataSourceImpl(
             val safeSub = validateSubdomain(subdomain)
             val safePupilId = validatePupilId(pupilId)
             val url = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik"
-            val request = Request.Builder()
-                .url(url)
-                .withBrowserHeaders(referer = "https://$safeSub.schools.by/pupil/$safePupilId")
-                .header("X-Requested-With", "XMLHttpRequest")
-                .header("Accept", "text/html, */*")
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                val finalUrl = response.request.url.toString()
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("HTTP error ${response.code} fetching diary container"))
+            val container = executeAuthenticatedRequest(
+                subdomain = safeSub,
+                requestBuilder = {
+                    Request.Builder()
+                        .url(url)
+                        .withBrowserHeaders(
+                            referer = "https://$safeSub.schools.by/pupil/$safePupilId",
+                            isAjax = true
+                        )
+                        .build()
                 }
-                val html = response.body?.string().orEmpty()
-                if (finalUrl.contains("/captcha/")) {
-                    return@withContext Result.failure(IOException("schools.by запросил капчу (проверку на человека)"))
-                }
-                val container = DiaryContainerParser.parse(html, finalUrl)
-                Result.success(container)
+            ) { finalUrl, html ->
+                DiaryContainerParser.parse(html, finalUrl)
             }
+            Result.success(container)
         } catch (e: Exception) {
             Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
@@ -360,25 +503,18 @@ class SchoolsByRemoteDataSourceImpl(
             val dateSuffix = if (weekDate != null) "/week/$weekDate" else ""
             val url = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik/quarter/$safeQuarter$dateSuffix"
             val referer = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik"
-            val request = Request.Builder()
-                .url(url)
-                .withBrowserHeaders(referer = referer)
-                .header("X-Requested-With", "XMLHttpRequest")
-                .header("Accept", "text/html, */*")
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                val finalUrl = response.request.url.toString()
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("HTTP error ${response.code} fetching diary week"))
+            val week = executeAuthenticatedRequest(
+                subdomain = safeSub,
+                requestBuilder = {
+                    Request.Builder()
+                        .url(url)
+                        .withBrowserHeaders(referer = referer, isAjax = true)
+                        .build()
                 }
-                val html = response.body?.string().orEmpty()
-                if (finalUrl.contains("/captcha/")) {
-                    return@withContext Result.failure(IOException("schools.by запросил капчу"))
-                }
-                val week = DiaryWeekParser.parse(html)
-                Result.success(week)
+            ) { _, html ->
+                DiaryWeekParser.parse(html)
             }
+            Result.success(week)
         } catch (e: Exception) {
             Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
@@ -389,18 +525,17 @@ class SchoolsByRemoteDataSourceImpl(
             try {
                 val safeSub = validateSubdomain(subdomain)
                 val url = "https://$safeSub.schools.by/news"
-                val request = Request.Builder()
-                    .url(url)
-                    .withBrowserHeaders()
-                    .build()
-
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(IOException("HTTP ${response.code} fetching news"))
+                val items = executeAuthenticatedRequest(
+                    subdomain = safeSub,
+                    requestBuilder = {
+                        Request.Builder()
+                            .url(url)
+                            .withBrowserHeaders(referer = "https://$safeSub.schools.by/")
+                            .build()
                     }
-                    val html = response.body?.string().orEmpty()
+                ) { _, html ->
                     val doc = Jsoup.parse(html)
-                    val items = mutableListOf<NewsItem>()
+                    val parsedItems = mutableListOf<NewsItem>()
 
                     doc.select(".sch_news_item, .news_item, article.news, div.news_block, .b-news-item").forEachIndexed { index, el ->
                         val titleEl = el.selectFirst(".title a, h2 a, h3 a, .news_title") ?: el.selectFirst("a[href*='/news/']")
@@ -417,11 +552,11 @@ class SchoolsByRemoteDataSourceImpl(
                         val snippet = el.selectFirst(".text p, .text, .content, .news_text, p")?.text()?.trim().orEmpty()
                         val id = el.id().takeIf { it.isNotBlank() } ?: link?.substringAfterLast("/")?.takeIf { it.isNotBlank() } ?: "news_$index"
 
-                        items.add(NewsItem(id = id, title = title, date = date, snippet = snippet, url = link))
+                        parsedItems.add(NewsItem(id = id, title = title, date = date, snippet = snippet, url = link))
                     }
-
-                    Result.success(items)
+                    parsedItems
                 }
+                Result.success(items)
             } catch (e: Exception) {
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
@@ -434,17 +569,24 @@ class SchoolsByRemoteDataSourceImpl(
                 val url = "https://$safeSub.schools.by/messages"
                 val request = Request.Builder()
                     .url(url)
-                    .withBrowserHeaders()
+                    .withBrowserHeaders(referer = "https://$safeSub.schools.by/")
                     .build()
 
                 client.newCall(request).execute().use { response ->
                     if (response.code == 404) {
                         return@withContext Result.success(emptyList())
                     }
+                    val finalUrl = response.request.url.toString()
+                    val html = response.body?.string().orEmpty()
+                    if (isCaptchaChallenge(finalUrl, html)) {
+                        return@withContext Result.failure(CaptchaRequiredException(resolveCaptchaUrl(safeSub, finalUrl)))
+                    }
+                    if (isLoginRedirect(finalUrl, html)) {
+                        return@withContext Result.failure(SessionExpiredException())
+                    }
                     if (!response.isSuccessful) {
                         return@withContext Result.failure(IOException("HTTP ${response.code} fetching messages"))
                     }
-                    val html = response.body?.string().orEmpty()
                     val doc = Jsoup.parse(html)
                     val dialogs = mutableListOf<MessageDialog>()
 
@@ -476,27 +618,24 @@ class SchoolsByRemoteDataSourceImpl(
     override suspend fun getDiaryLastPage(
         subdomain: String,
         pupilId: String
-    ): Result<List<by.schoolbypro.data.model.TermMarkItem>> = withContext(Dispatchers.IO) {
+    ): Result<List<TermMarkItem>> = withContext(Dispatchers.IO) {
         try {
             val safeSub = validateSubdomain(subdomain)
             val safePupilId = validatePupilId(pupilId)
             val url = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik/last-page"
             val referer = "https://$safeSub.schools.by/pupil/$safePupilId/dnevnik"
-            val request = Request.Builder()
-                .url(url)
-                .withBrowserHeaders(referer = referer)
-                .header("X-Requested-With", "XMLHttpRequest")
-                .header("Accept", "text/html, */*")
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("HTTP ${response.code} fetching last page"))
+            val marks = executeAuthenticatedRequest(
+                subdomain = safeSub,
+                requestBuilder = {
+                    Request.Builder()
+                        .url(url)
+                        .withBrowserHeaders(referer = referer, isAjax = true)
+                        .build()
                 }
-                val html = response.body?.string().orEmpty()
-                val marks = by.schoolbypro.data.parser.TermMarksParser.parse(html)
-                Result.success(marks)
+            ) { _, html ->
+                TermMarksParser.parse(html)
             }
+            Result.success(marks)
         } catch (e: Exception) {
             Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }

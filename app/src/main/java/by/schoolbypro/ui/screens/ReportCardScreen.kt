@@ -1,7 +1,7 @@
 package by.schoolbypro.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,14 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,27 +35,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
 import by.schoolbypro.data.model.TermMarkItem
+import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
 import by.schoolbypro.ui.components.AnimatedGpaValue
+import by.schoolbypro.ui.components.AppleLargeTitleHeader
+import by.schoolbypro.ui.components.AppleStatusPill
+import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 
 private data class MergedReportRow(
@@ -80,11 +86,23 @@ private data class MergedReportRow(
 
 @Composable
 fun ReportCardScreen(
-    viewModel: AnalyticsViewModel
+    viewModel: AnalyticsViewModel,
+    sessionStorage: SessionStorage,
+    onSyncCookies: (String) -> Unit
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
+
+    if (state.showCaptchaDialog && state.captchaUrl != null) {
+        CaptchaDialog(
+            captchaUrl = state.captchaUrl!!,
+            sessionStorage = sessionStorage,
+            onSyncCookies = onSyncCookies,
+            onSolved = { viewModel.onCaptchaSolved(it) },
+            onDismiss = { viewModel.dismissCaptcha() }
+        )
+    }
 
     val mergedRows = remember(
         state.termMarks,
@@ -107,14 +125,11 @@ fun ReportCardScreen(
     }
 
     val bottomClearance = rememberBottomBarClearance()
-    val fallbackTopClearance = rememberTopBarFallbackClearance(64.dp)
+    val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
-    val isScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
-        }
-    }
+    val collapseFraction = rememberHeaderCollapseFraction(listState)
+    val isBusy = state.isSyncingTermMarks || state.isPrefetchingWeeks
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -126,181 +141,210 @@ fun ReportCardScreen(
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
                 end = density.horizontalPadding,
-                top = topBarHeight + 8.dp,
+                top = topBarHeight + 2.dp,
                 bottom = bottomClearance
             ),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
         ) {
-                item(key = "report_summary_hero") {
-                    GlassCard(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(density.cardPadding + 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.report_avg),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                AnimatedGpaValue(
-                                    value = overallYearGpa,
-                                    style = MaterialTheme.typography.headlineLarge.copy(
-                                        fontFamily = PlusJakartaFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(R.string.report_subjects_count, mergedRows.size),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+            item(key = "large_title") {
+                AppleLargeTitleHeader(
+                    title = stringResource(R.string.report_title),
+                    subtitle = stringResource(R.string.report_subtitle),
+                    collapseFraction = collapseFraction
+                )
+            }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
-                            ) {
-                                MarkBadge(
-                                    markText = "9",
-                                    isForecast = true,
-                                    sizeDp = 26.dp
-                                )
-                                Text(
-                                    text = stringResource(R.string.report_forecast_legend),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+            item(key = "report_summary_hero") {
+                GlassCard(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.cardPadding + 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.report_avg),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            AnimatedGpaValue(
+                                value = overallYearGpa,
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.report_subjects_count, mergedRows.size),
+                                style = MaterialTheme.typography.bodySmall.withTabularNumerals(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            AnimatedVisibility(visible = isBusy) {
+                                Column {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    AppleStatusPill(
+                                        text = if (state.isSyncingTermMarks) {
+                                            stringResource(R.string.report_loading)
+                                        } else {
+                                            stringResource(R.string.home_prefetching_weeks)
+                                        },
+                                        isLoading = true
+                                    )
+                                }
                             }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            MarkBadge(
+                                markText = "9",
+                                isForecast = true,
+                                sizeDp = 26.dp
+                            )
+                            Text(
+                                text = stringResource(R.string.report_forecast_legend),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
+            }
 
-                if (mergedRows.isEmpty()) {
-                    item(key = "report_empty") {
-                        EmptyStateIllustrationCard(
-                            imageRes = R.drawable.img_empty_analytics_1797074168580,
-                            title = stringResource(R.string.report_empty),
-                            subtitle = stringResource(R.string.empty_report_subtitle),
-                            actionLabel = if (!state.isSyncingTermMarks) stringResource(R.string.common_refresh) else null,
-                            onAction = if (!state.isSyncingTermMarks) {
-                                { viewModel.syncTermMarks() }
-                            } else null
-                        )
-                    }
-                } else {
-                    itemsIndexed(mergedRows, key = { index, row -> "${index}_${row.subject}" }) { _, row ->
-                        GlassCard(
-                            modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem()
-                        ) {
-                            Column(modifier = Modifier.padding(density.cardPadding)) {
-                                Text(
-                                    text = row.subject,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+            if (mergedRows.isEmpty()) {
+                item(key = "report_empty") {
+                    EmptyStateIllustrationCard(
+                        imageRes = R.drawable.img_empty_analytics_1797074168580,
+                        isLoading = isBusy,
+                        title = if (state.isSyncingTermMarks) {
+                            stringResource(R.string.report_loading)
+                        } else {
+                            stringResource(R.string.report_empty)
+                        },
+                        subtitle = stringResource(R.string.empty_report_subtitle),
+                        actionLabel = if (!isBusy) stringResource(R.string.common_refresh) else null,
+                        onAction = if (!isBusy) {
+                            { viewModel.syncTermMarks() }
+                        } else null
+                    )
+                }
+            } else {
+                itemsIndexed(mergedRows, key = { index, row -> "${index}_${row.subject}" }) { _, row ->
+                    GlassCard(
+                        modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem()
+                    ) {
+                        Column(modifier = Modifier.padding(density.cardPadding)) {
+                            Text(
+                                text = row.subject,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontFamily = PlusJakartaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ReportCellChip(
+                                    label = stringResource(R.string.report_q1),
+                                    mark = row.q1,
+                                    isForecast = row.q1Forecast
                                 )
-                                Spacer(modifier = Modifier.height(10.dp))
+                                ReportCellChip(
+                                    label = stringResource(R.string.report_q2),
+                                    mark = row.q2,
+                                    isForecast = row.q2Forecast
+                                )
+                                ReportCellChip(
+                                    label = stringResource(R.string.report_q3),
+                                    mark = row.q3,
+                                    isForecast = row.q3Forecast
+                                )
+                                ReportCellChip(
+                                    label = stringResource(R.string.report_q4),
+                                    mark = row.q4,
+                                    isForecast = row.q4Forecast
+                                )
+                                ReportCellChip(
+                                    label = if (row.yearForecast) {
+                                        stringResource(R.string.report_year_forecast)
+                                    } else {
+                                        stringResource(R.string.report_year)
+                                    },
+                                    mark = row.year,
+                                    isForecast = row.yearForecast
+                                )
+                                if (row.exam != null) {
+                                    ReportCellChip(
+                                        label = stringResource(R.string.report_exam),
+                                        mark = row.exam,
+                                        isForecast = false
+                                    )
+                                }
+                                if (row.finalMark != null) {
+                                    ReportCellChip(
+                                        label = stringResource(R.string.report_final),
+                                        mark = row.finalMark,
+                                        isForecast = false
+                                    )
+                                }
+                            }
 
+                            if (state.gradeLevel == 10 && BelarusSchoolCalendar.is10thGradeDpySubject(row.subject)) {
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    ReportCellChip(
-                                        label = stringResource(R.string.report_q1),
-                                        mark = row.q1,
-                                        isForecast = row.q1Forecast
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
-                                    ReportCellChip(
-                                        label = stringResource(R.string.report_q2),
-                                        mark = row.q2,
-                                        isForecast = row.q2Forecast
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.report_dpy_camp_note),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
-                                    ReportCellChip(
-                                        label = stringResource(R.string.report_q3),
-                                        mark = row.q3,
-                                        isForecast = row.q3Forecast
-                                    )
-                                    ReportCellChip(
-                                        label = stringResource(R.string.report_q4),
-                                        mark = row.q4,
-                                        isForecast = row.q4Forecast
-                                    )
-                                    ReportCellChip(
-                                        label = if (row.yearForecast) {
-                                            stringResource(R.string.report_year_forecast)
-                                        } else {
-                                            stringResource(R.string.report_year)
-                                        },
-                                        mark = row.year,
-                                        isForecast = row.yearForecast
-                                    )
-                                    if (row.exam != null) {
-                                        ReportCellChip(
-                                            label = stringResource(R.string.report_exam),
-                                            mark = row.exam,
-                                            isForecast = false
-                                        )
-                                    }
-                                    if (row.finalMark != null) {
-                                        ReportCellChip(
-                                            label = stringResource(R.string.report_final),
-                                            mark = row.finalMark,
-                                            isForecast = false
-                                        )
-                                    }
-                                }
-
-                                if (state.gradeLevel == 10 && BelarusSchoolCalendar.is10thGradeDpySubject(row.subject)) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Info,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(R.string.report_dpy_camp_note),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
 
-        // Pinned Telegram-style floating top bar
+        // Apple iOS 27 Liquid Glass collapsible top navigation bar
         LiquidGlassTopBar(
-            isScrolled = isScrolled,
+            scrollProgress = collapseFraction,
+            isLoading = isBusy,
             onHeightMeasured = { measured -> topBarHeight = measured },
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -309,45 +353,29 @@ fun ReportCardScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 10.dp),
+                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.report_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = stringResource(R.string.report_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.report_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer { alpha = collapseFraction }
+                )
 
-                if (state.isSyncingTermMarks) {
-                    Box(
-                        modifier = Modifier.size(48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    }
-                } else {
-                    IconButton(
-                        onClick = { viewModel.syncTermMarks() },
-                        modifier = Modifier.testTag("report_refresh_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.common_refresh),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
+                LiquidGlassIconButton(
+                    onClick = { viewModel.syncTermMarks() },
+                    icon = Icons.Default.Refresh,
+                    contentDescription = stringResource(R.string.common_refresh),
+                    isLoading = state.isSyncingTermMarks,
+                    modifier = Modifier.testTag("report_refresh_button")
+                )
             }
         }
     }

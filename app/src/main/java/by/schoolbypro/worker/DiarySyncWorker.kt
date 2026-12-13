@@ -11,9 +11,12 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.db.AppDatabase
+import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
+import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.repository.SchoolsByRepositoryImpl
 import by.schoolbypro.data.security.EncryptedSessionStorage
 import kotlinx.coroutines.CancellationException
@@ -27,16 +30,19 @@ class DiarySyncWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val sessionStorage = EncryptedSessionStorage(applicationContext)
+            val app = applicationContext as? SchoolByApplication
+            val sessionStorage = app?.sessionStorage ?: EncryptedSessionStorage(applicationContext)
 
-            if (!sessionStorage.isLoggedIn() || !sessionStorage.isAutoSyncEnabled()) {
+            if (!sessionStorage.isLoggedIn() || sessionStorage.isDemoMode() || !sessionStorage.isAutoSyncEnabled()) {
                 return Result.success()
             }
 
-            val cookieJar = PersistentCookieJar(sessionStorage)
-            val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar)
-            val database = AppDatabase.getInstance(applicationContext)
-            val repository = SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
+            val repository = app?.repository ?: run {
+                val cookieJar = PersistentCookieJar(sessionStorage)
+                val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar)
+                val database = AppDatabase.getInstance(applicationContext)
+                SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
+            }
 
             val syncResult = repository.syncDiary()
             if (syncResult.isSuccess) {
@@ -65,7 +71,10 @@ class DiarySyncWorker(
 
     private fun handleFailure(error: Throwable?): Result {
         val shouldRetry = runAttemptCount < MAX_RETRY_ATTEMPTS && when (error) {
-            is SecurityException, is IllegalArgumentException -> false
+            is SecurityException,
+            is IllegalArgumentException,
+            is CaptchaRequiredException,
+            is SessionExpiredException -> false
             is IOException -> true
             else -> true
         }
@@ -85,7 +94,8 @@ class DiarySyncWorker(
         private const val KEY_SYNC_ERROR = "sync_error"
 
         fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 30) {
-            val storage = EncryptedSessionStorage(context)
+            val storage = (context.applicationContext as? SchoolByApplication)?.sessionStorage
+                ?: EncryptedSessionStorage(context)
             val effectiveInterval = if (storage.isPowerSavingEnabled()) {
                 maxOf(60L, intervalMinutes)
             } else {

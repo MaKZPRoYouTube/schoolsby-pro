@@ -11,6 +11,7 @@ import android.content.res.Resources
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -35,7 +36,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -50,28 +57,37 @@ import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
+import by.schoolbypro.data.repository.SchoolsByRepository
+import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
+import by.schoolbypro.ui.components.LiquidGlassNavigationRail
 import by.schoolbypro.ui.components.LiquidNavItem
+import by.schoolbypro.ui.components.LocalUseNavigationRail
 import by.schoolbypro.ui.screens.DiaryScreen
 import by.schoolbypro.ui.screens.HomeScreen
 import by.schoolbypro.ui.screens.LoginScreen
@@ -89,6 +105,7 @@ import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import by.schoolbypro.ui.viewmodel.HomeViewModel
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
+import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
 import java.util.Locale
 
@@ -163,23 +180,28 @@ class MainActivity : ComponentActivity() {
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
         }
 
         val app = application as SchoolByApplication
         val repository = app.repository
         val sessionStorage = app.sessionStorage
+        val syncWebCookies: (String) -> Unit = { verifiedUrl ->
+            app.cookieJar.updateCookiesFromWeb(verifiedUrl)
+        }
 
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel {
                 SettingsViewModel(sessionStorage, repository)
             }
-            val settingsState by settingsViewModel.uiState.collectAsState()
+            val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(settingsState.languageCode) {
+                Locale.setDefault(Locale(settingsState.languageCode))
+            }
 
             val baseConfig = LocalConfiguration.current
             val localizedConfig = remember(settingsState.languageCode, baseConfig) {
                 val locale = Locale(settingsState.languageCode)
-                Locale.setDefault(locale)
                 Configuration(baseConfig).apply {
                     setLocale(locale)
                 }
@@ -215,12 +237,20 @@ class MainActivity : ComponentActivity() {
                         )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             this@MainActivity.window.isNavigationBarContrastEnforced = false
-                            this@MainActivity.window.isStatusBarContrastEnforced = false
                         }
                     }
 
-                    val authViewModel: AuthViewModel = viewModel { AuthViewModel(repository) }
-                    val authState by authViewModel.uiState.collectAsState()
+                    val authViewModel: AuthViewModel = viewModel {
+                        AuthViewModel(repository) {
+                            if (sessionStorage.isAutoSyncEnabled()) {
+                                DiarySyncWorker.schedulePeriodicSync(
+                                    this@MainActivity.applicationContext,
+                                    sessionStorage.getSyncIntervalMinutes().toLong()
+                                )
+                            }
+                        }
+                    }
+                    val authState by authViewModel.uiState.collectAsStateWithLifecycle()
 
                     LaunchedEffect(authState.isLoggedIn) {
                         settingsViewModel.reloadProfile()
@@ -228,7 +258,11 @@ class MainActivity : ComponentActivity() {
 
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val uiDensity = remember(maxWidth) { UiDensity.forWidth(maxWidth) }
-                        CompositionLocalProvider(LocalUiDensity provides uiDensity) {
+                        val useNavigationRail = maxWidth >= 600.dp
+                        CompositionLocalProvider(
+                            LocalUiDensity provides uiDensity,
+                            LocalUseNavigationRail provides useNavigationRail
+                        ) {
                             AnimatedContent(
                                 targetState = authState.isLoggedIn,
                                 transitionSpec = {
@@ -244,10 +278,16 @@ class MainActivity : ComponentActivity() {
                                     LoginScreen(
                                         viewModel = authViewModel,
                                         settingsViewModel = settingsViewModel,
+                                        sessionStorage = sessionStorage,
+                                        onSyncCookies = syncWebCookies,
                                         onLoginSuccess = { settingsViewModel.reloadProfile() }
                                     )
                                 } else {
                                     MainAppContent(
+                                        repository = repository,
+                                        sessionStorage = sessionStorage,
+                                        onSyncCookies = syncWebCookies,
+                                        useNavigationRail = useNavigationRail,
                                         authViewModel = authViewModel,
                                         settingsViewModel = settingsViewModel,
                                         pendingTabRequest = pendingTabRequest,
@@ -266,6 +306,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 internal fun MainAppContent(
+    repository: SchoolsByRepository,
+    sessionStorage: SessionStorage,
+    onSyncCookies: (String) -> Unit,
+    useNavigationRail: Boolean,
     authViewModel: AuthViewModel,
     settingsViewModel: SettingsViewModel,
     pendingTabRequest: PendingTabRequest?,
@@ -274,9 +318,8 @@ internal fun MainAppContent(
 ) {
     val context = LocalContext.current
     val appearance = LocalAppearance.current
-    val repository = SchoolByApplication.instance.repository
-    var currentTab by remember { mutableStateOf(NavigationTab.HOME) }
-    var showNewsOverlay by remember { mutableStateOf(false) }
+    var currentTab by rememberSaveable { mutableStateOf(NavigationTab.HOME) }
+    var showNewsOverlay by rememberSaveable { mutableStateOf(false) }
 
     val visitedTabs = remember { mutableStateListOf(NavigationTab.HOME) }
     LaunchedEffect(currentTab) {
@@ -308,6 +351,32 @@ internal fun MainAppContent(
     val analyticsViewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel(repository) }
     val newsViewModel: NewsViewModel = viewModel { NewsViewModel(repository) }
 
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val diaryState by diaryViewModel.uiState.collectAsStateWithLifecycle()
+    val analyticsState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
+    val newsState by newsViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(
+        homeState.sessionExpired,
+        diaryState.sessionExpired,
+        analyticsState.sessionExpired,
+        newsState.sessionExpired
+    ) {
+        if (homeState.sessionExpired || diaryState.sessionExpired || analyticsState.sessionExpired || newsState.sessionExpired) {
+            homeViewModel.acknowledgeSessionExpired()
+            diaryViewModel.acknowledgeSessionExpired()
+            analyticsViewModel.acknowledgeSessionExpired()
+            newsViewModel.acknowledgeSessionExpired()
+            Toast.makeText(
+                context,
+                context.getString(R.string.session_expired_error),
+                Toast.LENGTH_LONG
+            ).show()
+            authViewModel.logout()
+            onLoggedOut()
+        }
+    }
+
     LaunchedEffect(pendingTabRequest) {
         val request = pendingTabRequest ?: return@LaunchedEffect
         showNewsOverlay = false
@@ -320,6 +389,9 @@ internal fun MainAppContent(
     }
 
     BackHandler(enabled = showNewsOverlay) { showNewsOverlay = false }
+    BackHandler(enabled = !showNewsOverlay && currentTab != NavigationTab.HOME) {
+        currentTab = NavigationTab.HOME
+    }
 
     val navLabels = NavigationTab.entries.map { tab ->
         LiquidNavItem(
@@ -332,75 +404,123 @@ internal fun MainAppContent(
 
     AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
-            visitedTabs.forEach { tab ->
-                val isSelected = tab == currentTab
-                val enterProgress by animateFloatAsState(
-                    targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = if (!isSelected || appearance.powerSavingMode) {
-                        tween(0)
-                    } else {
-                        by.schoolbypro.ui.components.AppleSprings.Transition
-                    },
-                    label = "tab_enter_${tab.name}"
-                )
+            val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->
+                Box(modifier = areaModifier) {
+                    visitedTabs.forEach { tab ->
+                        val isSelected = tab == currentTab
+                        val enterProgress by animateFloatAsState(
+                            targetValue = if (isSelected) 1f else 0f,
+                            animationSpec = if (!isSelected || appearance.powerSavingMode) {
+                                tween(0)
+                            } else {
+                                by.schoolbypro.ui.components.AppleSprings.Transition
+                            },
+                            label = "tab_enter_${tab.name}"
+                        )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(if (isSelected) 1f else 0f)
-                        .layout { measurable, constraints ->
-                            if (!isSelected) {
-                                layout(0, 0) {}
-                            } else {
-                                val placeable = measurable.measure(constraints)
-                                layout(placeable.width, placeable.height) {
-                                    placeable.placeRelative(0, 0)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(if (isSelected) 1f else 0f)
+                                .layout { measurable, constraints ->
+                                    if (!isSelected) {
+                                        layout(0, 0) {}
+                                    } else {
+                                        val placeable = measurable.measure(constraints)
+                                        layout(placeable.width, placeable.height) {
+                                            placeable.placeRelative(0, 0)
+                                        }
+                                    }
                                 }
+                                .graphicsLayer {
+                                    if (isSelected && !appearance.powerSavingMode) {
+                                        alpha = 0.60f + (0.40f * enterProgress)
+                                        val scale = 0.988f + (0.012f * enterProgress)
+                                        scaleX = scale
+                                        scaleY = scale
+                                    } else {
+                                        alpha = if (isSelected) 1f else 0f
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                    }
+                                }
+                        ) {
+                            when (tab) {
+                                NavigationTab.HOME -> HomeScreen(
+                                    viewModel = homeViewModel,
+                                    sessionStorage = sessionStorage,
+                                    onSyncCookies = onSyncCookies,
+                                    onOpenNews = { showNewsOverlay = true },
+                                    onOpenDiary = { currentTab = NavigationTab.DIARY },
+                                    onOpenSubjects = { currentTab = NavigationTab.SUBJECTS }
+                                )
+                                NavigationTab.DIARY -> DiaryScreen(
+                                    viewModel = diaryViewModel,
+                                    sessionStorage = sessionStorage,
+                                    onSyncCookies = onSyncCookies
+                                )
+                                NavigationTab.REPORT -> ReportCardScreen(
+                                    viewModel = analyticsViewModel,
+                                    sessionStorage = sessionStorage,
+                                    onSyncCookies = onSyncCookies
+                                )
+                                NavigationTab.SUBJECTS -> SubjectsForecastScreen(
+                                    viewModel = analyticsViewModel,
+                                    sessionStorage = sessionStorage,
+                                    onSyncCookies = onSyncCookies
+                                )
+                                NavigationTab.PROFILE -> ProfileSettingsScreen(
+                                    authViewModel = authViewModel,
+                                    settingsViewModel = settingsViewModel,
+                                    onOpenNews = { showNewsOverlay = true },
+                                    onLoggedOut = onLoggedOut
+                                )
                             }
                         }
-                        .graphicsLayer {
-                            if (isSelected && !appearance.powerSavingMode) {
-                                alpha = 0.60f + (0.40f * enterProgress)
-                                val scale = 0.988f + (0.012f * enterProgress)
-                                scaleX = scale
-                                scaleY = scale
-                            } else {
-                                alpha = if (isSelected) 1f else 0f
-                                scaleX = 1f
-                                scaleY = 1f
-                            }
-                        }
-                ) {
-                    when (tab) {
-                        NavigationTab.HOME -> HomeScreen(
-                            viewModel = homeViewModel,
-                            onOpenNews = { showNewsOverlay = true },
-                            onOpenDiary = { currentTab = NavigationTab.DIARY },
-                            onOpenSubjects = { currentTab = NavigationTab.SUBJECTS }
-                        )
-                        NavigationTab.DIARY -> DiaryScreen(viewModel = diaryViewModel)
-                        NavigationTab.REPORT -> ReportCardScreen(viewModel = analyticsViewModel)
-                        NavigationTab.SUBJECTS -> SubjectsForecastScreen(viewModel = analyticsViewModel)
-                        NavigationTab.PROFILE -> ProfileSettingsScreen(
-                            authViewModel = authViewModel,
-                            settingsViewModel = settingsViewModel,
-                            onOpenNews = { showNewsOverlay = true },
-                            onLoggedOut = onLoggedOut
-                        )
                     }
                 }
             }
 
-            LiquidGlassBottomBar(
-                items = navLabels,
-                selectedIndex = currentTab.ordinal,
-                onSelect = { index ->
-                    currentTab = NavigationTab.entries[index]
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .zIndex(10f)
-            )
+            if (useNavigationRail) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LiquidGlassNavigationRail(
+                            items = navLabels,
+                            selectedIndex = currentTab.ordinal,
+                            onSelect = { index ->
+                                currentTab = NavigationTab.entries[index]
+                            }
+                        )
+                    }
+                    contentArea(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    contentArea(Modifier.fillMaxSize())
+
+                    LiquidGlassBottomBar(
+                        items = navLabels,
+                        selectedIndex = currentTab.ordinal,
+                        onSelect = { index ->
+                            currentTab = NavigationTab.entries[index]
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .zIndex(10f)
+                    )
+                }
+            }
 
             AnimatedVisibility(
                 visible = showNewsOverlay,
@@ -425,6 +545,8 @@ internal fun MainAppContent(
             ) {
                 NewsScreen(
                     viewModel = newsViewModel,
+                    sessionStorage = sessionStorage,
+                    onSyncCookies = onSyncCookies,
                     onBack = { showNewsOverlay = false }
                 )
             }

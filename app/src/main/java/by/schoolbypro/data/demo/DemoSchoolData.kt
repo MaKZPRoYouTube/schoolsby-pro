@@ -1,0 +1,311 @@
+package by.schoolbypro.data.demo
+
+import by.schoolbypro.data.model.DayEntry
+import by.schoolbypro.data.model.Lesson
+import by.schoolbypro.data.model.LoginResult
+import by.schoolbypro.data.model.NewsItem
+import by.schoolbypro.data.model.QuarterTab
+import by.schoolbypro.data.model.TermMarkItem
+import by.schoolbypro.data.model.WeekEntry
+import by.schoolbypro.domain.BelarusSchoolCalendar
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+
+/**
+ * Isolated offline Demo dataset for testing the full Scholar UI, iOS 27 animations,
+ * and live progressive weekly GPA recalculation without connecting to geo-blocked schools.by.
+ */
+object DemoSchoolData {
+
+    const val DEMO_SUBDOMAIN = "demo"
+    const val DEMO_PUPIL_ID = "demo_10a"
+    const val DEMO_PUPIL_NAME = "Артём Ковалёв"
+    const val DEMO_SCHOOL_NAME = "Гимназия № 1 им. Ф. Скорины"
+    const val DEMO_CLASS_NAME = "10 «А»"
+
+    fun loginResult(): LoginResult = LoginResult(
+        subdomain = DEMO_SUBDOMAIN,
+        pupilId = DEMO_PUPIL_ID,
+        pupilName = DEMO_PUPIL_NAME,
+        schoolName = DEMO_SCHOOL_NAME,
+        className = DEMO_CLASS_NAME
+    )
+
+    fun quarters(today: LocalDate = LocalDate.now()): List<QuarterTab> {
+        val cal = BelarusSchoolCalendar.getStatus(today = today, className = DEMO_CLASS_NAME)
+        val activeIdx = (cal.quarterNumber ?: cal.nextQuarterNumber ?: 2).coerceIn(1, 4)
+        return (1..4).map { q ->
+            QuarterTab(
+                id = "demo_q$q",
+                label = "$q четверть",
+                isCurrent = q == activeIdx
+            )
+        }
+    }
+
+    fun resolveQuarterNumber(quarterId: String?): Int {
+        val digits = quarterId?.filter { it.isDigit() }?.toIntOrNull()
+        return digits?.coerceIn(1, 4) ?: 2
+    }
+
+    private fun formatDayLabel(date: LocalDate): String {
+        val dow = when (date.dayOfWeek) {
+            DayOfWeek.MONDAY -> "Понедельник"
+            DayOfWeek.TUESDAY -> "Вторник"
+            DayOfWeek.WEDNESDAY -> "Среда"
+            DayOfWeek.THURSDAY -> "Четверг"
+            DayOfWeek.FRIDAY -> "Пятница"
+            DayOfWeek.SATURDAY -> "Суббота"
+            DayOfWeek.SUNDAY -> "Воскресенье"
+        }
+        val dateStr = date.format(DateTimeFormatter.ofPattern("d MMM", Locale("ru")))
+        return "$dow, $dateStr"
+    }
+
+    /**
+     * Returns weeks for a quarter sorted newest-first (`weeks[0]` = current/latest week, `weeks[1..3]` = past weeks).
+     * Marks are intentionally arranged so week 0 starts around ~7.80 GPA and climbs progressively to ~8.85 as weeks 1..3 stream in.
+     */
+    fun getWeeksForQuarter(
+        quarterId: String,
+        today: LocalDate = LocalDate.now()
+    ): List<WeekEntry> {
+        val currentMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val qNum = resolveQuarterNumber(quarterId)
+        val isCurrentQuarter = quarters(today).firstOrNull { it.isCurrent }?.id == quarterId
+
+        val baseMonday = if (isCurrentQuarter) {
+            currentMonday
+        } else {
+            val cal = BelarusSchoolCalendar.getStatus(today = today, className = DEMO_CLASS_NAME)
+            val currentQ = (cal.quarterNumber ?: cal.nextQuarterNumber ?: 2).coerceIn(1, 4)
+            currentMonday.minusWeeks(((currentQ - qNum) * 9L).coerceAtLeast(1L))
+        }
+
+        // Build 4 weeks (offset 0, -1, -2, -3)
+        return (0..3).map { offset ->
+            val weekMon = baseMonday.minusWeeks(offset.toLong())
+            val prevMon = if (offset < 3) weekMon.minusWeeks(1) else null
+            val nextMon = if (offset > 0) weekMon.plusWeeks(1) else null
+            val weekId = "${DEMO_PUPIL_ID}_${quarterId}_$weekMon"
+
+            val days = buildDaysForWeek(weekMon, offset, qNum)
+            WeekEntry(
+                weekId = weekId,
+                weekDate = weekMon,
+                hasExtendedPackage = true,
+                missedLessons = if (offset == 0) 1 else 0,
+                missedUnexcused = 0,
+                isSigned = offset > 0,
+                prevWeekDate = prevMon,
+                nextWeekDate = nextMon,
+                days = days
+            )
+        }
+    }
+
+    fun getWeekForDate(
+        quarterId: String,
+        weekDate: LocalDate?,
+        today: LocalDate = LocalDate.now()
+    ): WeekEntry {
+        val all = getWeeksForQuarter(quarterId, today)
+        if (weekDate == null) return all.first()
+        val targetMonday = weekDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        return all.minByOrNull {
+            kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(it.weekDate ?: targetMonday, targetMonday))
+        } ?: all.first()
+    }
+
+    private fun buildDaysForWeek(monday: LocalDate, weekOffset: Int, qNum: Int): List<DayEntry> {
+        val tue = monday.plusDays(1)
+        val wed = monday.plusDays(2)
+        val thu = monday.plusDays(3)
+        val fri = monday.plusDays(4)
+
+        return when (weekOffset) {
+            // Current week (loaded first -> modest starting marks so GPA clearly improves as past weeks arrive)
+            0 -> listOf(
+                DayEntry(
+                    label = formatDayLabel(monday),
+                    dateIso = monday.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Математика", "§ 14, № 2.41–2.45", emptyList(), false, 8, "8", false),
+                        Lesson(2, "Русский язык", "Упр. 184, повторить орфограммы", emptyList(), false, 7, "7", false),
+                        Lesson(3, "Физика", "Задачи с. 92 № 3–5", listOf("https://schools.by"), true, 8, "8", false),
+                        Lesson(4, "Английский язык", "WB p. 44 ex. 1–3", emptyList(), false, 9, "9", false),
+                        Lesson(5, "История Беларуси", "§ 11, конспект", emptyList(), false, 7, "7", false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(tue),
+                    dateIso = tue.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Беларуская мова", "Практ. 112 (пісьмова)", emptyList(), false, 8, "8", false),
+                        Lesson(2, "Информатика", "Подготовиться к практической работе (Python)", emptyList(), false, null, null, false),
+                        Lesson(3, "Химия", "Подготовиться к контрольной работе по теме «Спирты»", emptyList(), false, 7, "7", true),
+                        Lesson(4, "Биология", "§ 18, таблица в тетради", emptyList(), false, null, "н", false),
+                        Lesson(5, "Английский язык", "SB p. 51 reading", emptyList(), false, null, null, false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(wed),
+                    dateIso = wed.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Математика", "§ 15, № 2.50, 2.52", emptyList(), false, null, null, false),
+                        Lesson(2, "Физика", "Лабораторная работа № 3 — оформить вывод", listOf("https://schools.by"), true, null, null, false),
+                        Lesson(3, "Всемирная история", "§ 14, вопросы устно", emptyList(), false, 8, "8", false),
+                        Lesson(4, "Допризывная подготовка (ДПЮ)", "Повторить устав, подготовить форму", emptyList(), false, null, null, false),
+                        Lesson(5, "Обществоведение", "Подготовить сообщение по теме", emptyList(), false, null, null, false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(thu),
+                    dateIso = thu.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Русская литература", "Подготовиться к сочинению", emptyList(), false, null, null, true),
+                        Lesson(2, "Информатика", "Решить 3 задачи на списки", emptyList(), false, null, null, false),
+                        Lesson(3, "География", "Контурная карта с. 12", emptyList(), false, null, null, false),
+                        Lesson(4, "Физика", "§ 19, формулы", emptyList(), false, null, null, false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(fri),
+                    dateIso = fri.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Математика", "Самостоятельная работа: подготовка по вариантам", emptyList(), false, null, null, true),
+                        Lesson(2, "Английский язык", "Essay draft (120 words)", emptyList(), false, null, null, false),
+                        Lesson(3, "Беларуская літаратура", "Вывучыць верш на памяць", emptyList(), false, null, null, false),
+                        Lesson(4, "Химия", "Повторить § 12", emptyList(), false, null, null, false)
+                    )
+                )
+            )
+
+            // Past week 1
+            1 -> listOf(
+                DayEntry(
+                    label = formatDayLabel(monday),
+                    dateIso = monday.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Математика", "№ 2.28–2.32", emptyList(), false, 9, "9", false),
+                        Lesson(2, "Русский язык", "Сочинение-рассуждение", emptyList(), false, 9, "9/8", false),
+                        Lesson(3, "Информатика", "Алгоритмы сортировки", emptyList(), false, 10, "10", false),
+                        Lesson(4, "Физика", "§ 17", emptyList(), false, 9, "9", false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(wed),
+                    dateIso = wed.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Беларуская мова", "Практ. 104", emptyList(), false, 9, "9", false),
+                        Lesson(2, "История Беларуси", "§ 10", emptyList(), false, 9, "9", false),
+                        Lesson(3, "Английский язык", "Unit 4 test", emptyList(), false, 10, "10", false),
+                        Lesson(4, "Допризывная подготовка (ДПЮ)", "Строевая подготовка", emptyList(), false, 10, "10", false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(fri),
+                    dateIso = fri.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Химия", "§ 11, задачи", emptyList(), false, 8, "8", false),
+                        Lesson(2, "Биология", "§ 17", emptyList(), false, 9, "9", false),
+                        Lesson(3, "Русская литература", "Анализ текста", emptyList(), false, 9, "9", false)
+                    )
+                )
+            )
+
+            // Past week 2
+            2 -> listOf(
+                DayEntry(
+                    label = formatDayLabel(monday),
+                    dateIso = monday.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Математика", "№ 2.15–2.20", emptyList(), false, 10, "10", false),
+                        Lesson(2, "Физика", "Лаб. работа № 2", emptyList(), false, 10, "10", false),
+                        Lesson(3, "Информатика", "Функции и модули", emptyList(), false, 10, "10", false),
+                        Lesson(4, "Всемирная история", "§ 12", emptyList(), false, 9, "9", false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(thu),
+                    dateIso = thu.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Беларуская мова", "Дыктант", emptyList(), false, 9, "9/9", false),
+                        Lesson(2, "Беларуская літаратура", "Пераказ", emptyList(), false, 9, "9", false),
+                        Lesson(3, "География", "§ 9", emptyList(), false, 8, "8", false),
+                        Lesson(4, "Обществоведение", "§ 8", emptyList(), false, 9, "9", false)
+                    )
+                )
+            )
+
+            // Past week 3
+            else -> listOf(
+                DayEntry(
+                    label = formatDayLabel(tue),
+                    dateIso = tue.toString(),
+                    lessons = listOf(
+                        Lesson(1, "Математика", "Повторение (ч. $qNum)", emptyList(), false, 9, "9", false),
+                        Lesson(2, "Русский язык", "Упр. 160", emptyList(), false, 9, "9", false),
+                        Lesson(3, "Английский язык", "Listening quiz", emptyList(), false, 9, "9", false),
+                        Lesson(4, "Допризывная подготовка (ДПЮ)", "Основы безопасности", emptyList(), false, 10, "10", false)
+                    )
+                ),
+                DayEntry(
+                    label = formatDayLabel(thu),
+                    dateIso = thu.toString(),
+                    lessons = listOf(
+                        Lesson(1, "История Беларуси", "§ 9", emptyList(), false, 9, "9", false),
+                        Lesson(2, "Химия", "§ 10", emptyList(), false, 9, "9", false),
+                        Lesson(3, "Биология", "§ 15", emptyList(), false, 9, "9", false),
+                        Lesson(4, "Информатика", "Тест по массивам", emptyList(), false, 10, "10", false)
+                    )
+                )
+            )
+        }
+    }
+
+    fun getTermMarks(): List<TermMarkItem> = listOf(
+        TermMarkItem("Математика", quarter1 = "9"),
+        TermMarkItem("Физика", quarter1 = "9"),
+        TermMarkItem("Информатика", quarter1 = "10"),
+        TermMarkItem("Английский язык", quarter1 = "9"),
+        TermMarkItem("Русский язык", quarter1 = "8"),
+        TermMarkItem("Русская литература", quarter1 = "9"),
+        TermMarkItem("Беларуская мова", quarter1 = "9"),
+        TermMarkItem("Беларуская літаратура", quarter1 = "9"),
+        TermMarkItem("История Беларуси", quarter1 = "8"),
+        TermMarkItem("Всемирная история", quarter1 = "9"),
+        TermMarkItem("Химия", quarter1 = "8"),
+        TermMarkItem("Биология", quarter1 = "9"),
+        TermMarkItem("География", quarter1 = "8"),
+        TermMarkItem("Обществоведение", quarter1 = "9"),
+        TermMarkItem("Допризывная подготовка (ДПЮ)", quarter1 = "10")
+    )
+
+    fun getNews(): List<NewsItem> = listOf(
+        NewsItem(
+            id = "demo_news_1",
+            title = "Зимний олимпиадный интенсив по информатике и математике",
+            date = "12 декабря",
+            snippet = "Приглашаем учащихся 9–11 классов на разбор олимпиадных задач в кабинете 304 по субботам в 10:00.",
+            url = "https://schools.by"
+        ),
+        NewsItem(
+            id = "demo_news_2",
+            title = "График сдачи учебников и работы читального зала перед каникулами",
+            date = "10 декабря",
+            snippet = "Библиотека открыта ежедневно с 08:30 до 17:00. Просьба проверить задолженности до конца четверти.",
+            url = "https://schools.by"
+        ),
+        NewsItem(
+            id = "demo_news_3",
+            title = "Консультации по подготовке к республиканским контрольным",
+            date = "8 декабря",
+            snippet = "Актуальное расписание дополнительных занятий размещено на стенде учебного корпуса.",
+            url = "https://schools.by"
+        )
+    )
+}

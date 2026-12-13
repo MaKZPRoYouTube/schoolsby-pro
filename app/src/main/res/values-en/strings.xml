@@ -155,6 +155,7 @@
     <string name="settings_tg_bug">Report a Bug</string>
     <string name="settings_tg_bug_copied">Device info copied, opening Telegram…</string>
     <string name="settings_security_aes">Session protected by Android Keystore (AES-256-GCM)</string>
+    <string name="settings_security_fallback_warning">Hardware encryption unavailable — session cannot be persisted securely on this device.</string>
     <string name="settings_logout">Log Out</string>
     <string name="settings_logout_confirm">Are you sure you want to log out? Local cache will be cleared.</string>
 
@@ -168,4 +169,39 @@
     <string name="empty_subjects_subtitle">Sync quarter weeks to unlock subject analytics and forecast</string>
     <string name="empty_news_title">No school news yet</string>
     <string name="empty_news_subtitle">School announcements and updates will appear here once loaded</string>
+
+    <!-- Captcha & Browser -->
+    <string name="captcha_title">Security Check (Captcha)</string>
+    <string name="captcha_instruction">schools.by requested verification. Enter the verification code shown below:</string>
+    <string name="captcha_ssl_blocked">Connection blocked due to an SSL certificate verification error.</string>
+    <string name="captcha_load_error">Failed to load the verification page. Check your connection and try again.</string>
+    <string name="browser_load_error">Failed to load page. Check your internet connection.</string>
+    <string name="common_retry">Retry</string>
+    <string name="session_expired_error">Session expired. Please sign in again.</string>
+
+    <!-- Marks & Intervals -->
+    <string name="mark_absent_short">N</string>
+    <string name="mark_not_attested">N/A</string>
+    <string name="settings_sync_interval_minutes">%1$d min</string>
+
+    <!-- Notifications -->
+    <string name="notif_group_name">School Notifications</string>
+    <string name="notif_channel_name">New Marks</string>
+    <string name="notif_channel_desc">Alerts for new grades from your electronic diary</string>
+    <string name="notif_single_mark_title">New mark: %1$s (%2$s)</string>
+    <string name="notif_multi_mark_title">New marks (%1$d)</string>
+    <string name="notif_today_default">Today</string>
+    <string name="notif_test_subject">Mathematics</string>
+    <string name="notif_test_mark_text">Grade 9 for classwork</string>
+
+    <!-- Demo Mode & Loading States -->
+    <string name="login_demo_button">Demo Mode (No Sign-In)</string>
+    <string name="login_demo_hint">Sample data without schools.by access</string>
+    <string name="login_connecting">Connecting…</string>
+    <string name="demo_mode_badge">Demo</string>
+    <string name="demo_mode_active_desc">Using offline sample data without connecting to schools.by</string>
+    <string name="home_prefetching_weeks">Loading weeks…</string>
+    <string name="report_loading">Loading report card…</string>
+    <string name="news_loading">Loading news…</string>
+    <string name="settings_sync_interval">Interval</string>
 </resources>

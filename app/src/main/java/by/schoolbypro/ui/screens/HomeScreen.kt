@@ -1,12 +1,11 @@
 package by.schoolbypro.ui.screens
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,27 +30,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,23 +66,33 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
 import by.schoolbypro.data.model.Lesson
+import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
 import by.schoolbypro.ui.components.AnimatedGpaValue
+import by.schoolbypro.ui.components.AppleChecklistButton
+import by.schoolbypro.ui.components.AppleGroupedDivider
+import by.schoolbypro.ui.components.AppleLargeTitleHeader
+import by.schoolbypro.ui.components.AppleStatusPill
+import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.getGradeColor
+import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.HomeViewModel
 import java.text.SimpleDateFormat
 import java.time.LocalTime
@@ -98,14 +104,26 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
+    sessionStorage: SessionStorage,
+    onSyncCookies: (String) -> Unit,
     onOpenNews: () -> Unit,
     onOpenDiary: () -> Unit = {},
     onOpenSubjects: () -> Unit = {}
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
     var allMarksExpanded by rememberSaveable { mutableStateOf(false) }
+
+    if (state.showCaptchaDialog && state.captchaUrl != null) {
+        CaptchaDialog(
+            captchaUrl = state.captchaUrl!!,
+            sessionStorage = sessionStorage,
+            onSyncCookies = onSyncCookies,
+            onSolved = { viewModel.onCaptchaSolved(it) },
+            onDismiss = { viewModel.dismissCaptcha() }
+        )
+    }
 
     val greetingRes = remember {
         when (LocalTime.now().hour) {
@@ -114,6 +132,22 @@ fun HomeScreen(
             else -> R.string.home_greeting_evening
         }
     }
+    val studentName = state.studentName?.takeIf { it.isNotBlank() }
+    val greetingTitle = if (studentName != null) {
+        "${stringResource(greetingRes)}, $studentName"
+    } else {
+        stringResource(greetingRes)
+    }
+    val syncText = if (state.lastSyncTimestamp > 0L) {
+        val formatted = remember(state.lastSyncTimestamp) {
+            SimpleDateFormat("HH:mm, dd.MM", Locale.getDefault()).format(Date(state.lastSyncTimestamp))
+        }
+        stringResource(R.string.home_updated_ago, formatted)
+    } else {
+        stringResource(R.string.home_offline_cache)
+    }
+    val classBadge = state.className?.takeIf { it.isNotBlank() }
+    val headerSubtitle = if (classBadge != null) "$classBadge • $syncText" else syncText
 
     val newMarks = remember(state.quarterMarksFeed) {
         state.quarterMarksFeed.filter { it.isNew }
@@ -123,14 +157,10 @@ fun HomeScreen(
     }
 
     val bottomClearance = rememberBottomBarClearance()
-    val fallbackTopClearance = rememberTopBarFallbackClearance(74.dp)
+    val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
-    val isScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
-        }
-    }
+    val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -142,11 +172,20 @@ fun HomeScreen(
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
                 end = density.horizontalPadding,
-                top = topBarHeight + 8.dp,
+                top = topBarHeight + 2.dp,
                 bottom = bottomClearance
             ),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
         ) {
+            item(key = "large_title") {
+                AppleLargeTitleHeader(
+                    title = greetingTitle,
+                    subtitle = headerSubtitle,
+                    badgeText = if (state.isDemoMode) stringResource(R.string.demo_mode_badge) else null,
+                    collapseFraction = collapseFraction
+                )
+            }
+
             if (state.syncError != null) {
                 item(key = "sync_error") {
                     GlassCard(
@@ -168,7 +207,7 @@ fun HomeScreen(
                 CalendarStatusCard(status = state.calendarStatus)
             }
 
-            // Quarter GPA Card + Progress Chart (tappable to Subjects & Forecast)
+            // Quarter GPA Card + Live Weekly Progress Indicator + Chart
             item(key = "gpa_card") {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -199,6 +238,15 @@ fun HomeScreen(
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                AnimatedVisibility(visible = state.isPrefetchingWeeks) {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        AppleStatusPill(
+                                            text = stringResource(R.string.home_prefetching_weeks),
+                                            isLoading = true
+                                        )
+                                    }
+                                }
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -278,7 +326,7 @@ fun HomeScreen(
                             state.atRiskSubjects.forEach { subject ->
                                 Text(
                                     text = "• ${subject.subject}: ${subject.grades.size}/3",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.withTabularNumerals(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.error
                                 )
@@ -329,7 +377,7 @@ fun HomeScreen(
             if (tomorrowDay == null || tomorrowDay.lessons.isEmpty()) {
                 item(key = "tomorrow_empty") {
                     InlineEmptyPillCard(
-                        icon = Icons.Default.MenuBook,
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
                         text = stringResource(R.string.home_no_hw_tomorrow)
                     )
                 }
@@ -402,7 +450,6 @@ fun HomeScreen(
                     )
                 }
             } else {
-                // New marks always shown on top right away
                 if (newMarks.isNotEmpty()) {
                     items(
                         items = newMarks,
@@ -416,7 +463,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Remaining marks inside an expandable frosted dropdown
                 if (otherMarks.isNotEmpty()) {
                     item(key = "marks_dropdown_toggle") {
                         val chevronRotation by animateFloatAsState(
@@ -431,13 +477,13 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("home_marks_dropdown_toggle"),
-                            cornerRadius = 18.dp,
+                            cornerRadius = 22.dp,
                             onClick = { allMarksExpanded = !allMarksExpanded }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -454,7 +500,11 @@ fun HomeScreen(
                                     )
                                     if (!allMarksExpanded) {
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
                                             otherMarks.take(5).forEach { preview ->
                                                 MarkBadge(markText = preview.markDisplay, sizeDp = 28.dp)
                                             }
@@ -491,9 +541,10 @@ fun HomeScreen(
             }
         }
 
-        // Pinned Telegram-style floating top bar (transparent at rest, frosted when scrolled)
+        // Apple iOS 27 Liquid Glass collapsible top navigation bar
         LiquidGlassTopBar(
-            isScrolled = isScrolled,
+            scrollProgress = collapseFraction,
+            isLoading = state.isSyncing || state.isPrefetchingWeeks,
             onHeightMeasured = { measured -> topBarHeight = measured },
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -502,81 +553,49 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 10.dp),
+                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    val name = state.studentName?.takeIf { it.isNotBlank() }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer { alpha = collapseFraction },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        text = if (name != null) "${stringResource(greetingRes)}, $name" else stringResource(greetingRes),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.Bold,
+                        text = greetingTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    val syncText = if (state.lastSyncTimestamp > 0L) {
-                        val formatted = remember(state.lastSyncTimestamp) {
-                            SimpleDateFormat("HH:mm, dd.MM", Locale.getDefault()).format(Date(state.lastSyncTimestamp))
-                        }
-                        stringResource(R.string.home_updated_ago, formatted)
-                    } else {
-                        stringResource(R.string.home_offline_cache)
+                    if (state.isDemoMode) {
+                        AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
                     }
-                    val classBadge = state.className?.takeIf { it.isNotBlank() }
-                    Text(
-                        text = if (classBadge != null) "$classBadge • $syncText" else syncText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
-
-                Spacer(modifier = Modifier.width(8.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    IconButton(
+                    LiquidGlassIconButton(
                         onClick = onOpenNews,
+                        icon = Icons.Outlined.Newspaper,
+                        contentDescription = stringResource(R.string.home_news_btn),
                         modifier = Modifier.testTag("home_news_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Newspaper,
-                            contentDescription = stringResource(R.string.home_news_btn),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                    )
 
-                    if (state.isSyncing) {
-                        Box(
-                            modifier = Modifier.size(48.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp
-                            )
-                        }
-                    } else {
-                        IconButton(
-                            onClick = { viewModel.refresh(force = true) },
-                            modifier = Modifier.testTag("home_refresh_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.common_refresh),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.refresh(force = true) },
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.common_refresh),
+                        isLoading = state.isSyncing,
+                        modifier = Modifier.testTag("home_refresh_button")
+                    )
                 }
             }
         }
@@ -646,7 +665,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -670,7 +689,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
                         )
                         Text(
                             text = subline,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.withTabularNumerals(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -679,12 +698,12 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "${status.phaseStart.format(dateFormatter)}–${status.phaseEnd.format(dateFormatter)}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -700,10 +719,10 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
                     .height(6.dp)
                     .clip(RoundedCornerShape(50)),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                strokeCap = StrokeCap.Round
             )
 
-            // Special grade-aware RB reminders in Q4
             if (status.phase == BelarusSchoolCalendar.AcademicPhase.QUARTER && status.quarterNumber == 4) {
                 val grade = status.gradeLevel
                 if (grade == 9 || grade == 11) {
@@ -739,7 +758,7 @@ private fun SectionHeader(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -778,7 +797,6 @@ private fun HomeDayScheduleCard(
     onToggleHomework: (String) -> Unit,
     testTagPrefix: String
 ) {
-    val appearance = LocalAppearance.current
     val hwLessons = remember(day.lessons) { day.lessons.filter { !it.homework.isNullOrBlank() } }
     val doneCount = remember(hwLessons, completedKeys) {
         hwLessons.count { completedKeys.contains("${day.dayId}_${it.number}_${it.subject}") }
@@ -789,7 +807,7 @@ private fun HomeDayScheduleCard(
             if (hwLessons.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.home_hw_progress, doneCount, hwLessons.size),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
@@ -806,11 +824,7 @@ private fun HomeDayScheduleCard(
                     checkboxTag = "${testTagPrefix}_hw_checkbox_${index}"
                 )
                 if (index < day.lessons.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 58.dp, end = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                    )
+                    AppleGroupedDivider(insetStart = 58.dp, insetEnd = 16.dp)
                 }
             }
         }
@@ -843,8 +857,8 @@ private fun HomeLessonRow(
         ) {
             Text(
                 text = "${lesson.number ?: "•"}",
+                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -863,7 +877,7 @@ private fun HomeLessonRow(
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
-                        imageVector = Icons.Default.MenuBook,
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
                         contentDescription = null,
                         modifier = Modifier
                             .padding(top = 2.dp)
@@ -897,29 +911,34 @@ private fun HomeLessonRow(
                             } else {
                                 stringResource(R.string.diary_link) + if (lesson.homeworkLinks.size > 1) " #${idx + 1}" else ""
                             }
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                    .clickable {
-                                        openExternalUrl(context, link)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { openExternalUrl(context, link) },
+                                contentAlignment = Alignment.CenterStart
                             ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     } else if (lesson.hasAttachment) {
@@ -959,9 +978,10 @@ private fun HomeLessonRow(
         }
 
         if (!lesson.homework.isNullOrBlank()) {
-            Checkbox(
+            AppleChecklistButton(
                 checked = isCompleted,
-                onCheckedChange = { onToggleHomework() },
+                onToggle = onToggleHomework,
+                contentDescription = lesson.subject,
                 modifier = Modifier.testTag(checkboxTag)
             )
         }
@@ -972,7 +992,7 @@ private fun HomeLessonRow(
             MarkBadge(markText = markDisplay, sizeDp = density.badgeSize)
         } else if (lesson.isAbsent) {
             Spacer(modifier = Modifier.width(4.dp))
-            MarkBadge(markText = "Н", sizeDp = density.badgeSize)
+            MarkBadge(markText = stringResource(R.string.mark_absent_short), sizeDp = density.badgeSize)
         }
     }
 }
@@ -1011,7 +1031,7 @@ private fun QuarterMarkFeedRow(
                 if (!dateCaption.isNullOrBlank()) {
                     Text(
                         text = dateCaption,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.withTabularNumerals(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

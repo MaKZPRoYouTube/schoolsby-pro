@@ -155,6 +155,7 @@
     <string name="settings_tg_bug">Сообщить об ошибке</string>
     <string name="settings_tg_bug_copied">Данные устройства скопированы, открываем Telegram…</string>
     <string name="settings_security_aes">Сессия защищена Android Keystore (AES-256-GCM)</string>
+    <string name="settings_security_fallback_warning">Хранилище шифрования недоступно на устройстве — сессия не сохраняется в защищённом ключе.</string>
     <string name="settings_logout">Выйти из аккаунта</string>
     <string name="settings_logout_confirm">Вы действительно хотите выйти из аккаунта? Локальный кеш будет очищен.</string>
 
@@ -168,4 +169,39 @@
     <string name="empty_subjects_subtitle">Загрузите недели четверти, чтобы увидеть аналитику и прогноз</string>
     <string name="empty_news_title">Новостей пока нет</string>
     <string name="empty_news_subtitle">Школьные объявления и новости появятся здесь после загрузки</string>
+
+    <!-- Captcha & Browser -->
+    <string name="captcha_title">Проверка безопасности (Капча)</string>
+    <string name="captcha_instruction">schools.by запросил подтверждение. Введите проверочный код с картинки ниже:</string>
+    <string name="captcha_ssl_blocked">Соединение заблокировано из-за ошибки проверки SSL-сертификата.</string>
+    <string name="captcha_load_error">Не удалось загрузить страницу проверки. Проверьте соединение и повторите.</string>
+    <string name="browser_load_error">Не удалось загрузить страницу. Проверьте подключение к интернету.</string>
+    <string name="common_retry">Повторить</string>
+    <string name="session_expired_error">Сессия истекла. Войдите в аккаунт заново.</string>
+
+    <!-- Marks & Intervals -->
+    <string name="mark_absent_short">Н</string>
+    <string name="mark_not_attested">Н/А</string>
+    <string name="settings_sync_interval_minutes">%1$d мин</string>
+
+    <!-- Notifications -->
+    <string name="notif_group_name">Школьные уведомления</string>
+    <string name="notif_channel_name">Новые отметки</string>
+    <string name="notif_channel_desc">Уведомления о новых оценках из электронного дневника</string>
+    <string name="notif_single_mark_title">Новая отметка: %1$s (%2$s)</string>
+    <string name="notif_multi_mark_title">Новые отметки (%1$d)</string>
+    <string name="notif_today_default">Сегодня</string>
+    <string name="notif_test_subject">Математика</string>
+    <string name="notif_test_mark_text">Оценка 9 за работу на уроке</string>
+
+    <!-- Demo Mode & Loading States -->
+    <string name="login_demo_button">Демо-режим (без входа)</string>
+    <string name="login_demo_hint">Тестовые данные без доступа к schools.by</string>
+    <string name="login_connecting">Подключение…</string>
+    <string name="demo_mode_badge">Демо</string>
+    <string name="demo_mode_active_desc">Используются тестовые данные без подключения к schools.by</string>
+    <string name="home_prefetching_weeks">Догрузка недель…</string>
+    <string name="report_loading">Загрузка табеля…</string>
+    <string name="news_loading">Загрузка новостей…</string>
+    <string name="settings_sync_interval">Интервал</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -22,7 +23,13 @@ interface DiaryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDays(days: List<DayEntryEntity>)
 
-    @Query("SELECT * FROM days WHERE quarterId = :quarterId AND weekId = CASE WHEN :weekId IS NOT NULL AND :weekId != '' THEN :weekId ELSE (SELECT weekId FROM days WHERE quarterId = :quarterId ORDER BY id DESC LIMIT 1) END ORDER BY orderIndex ASC")
+    @Query(
+        "SELECT * FROM days WHERE quarterId = :quarterId AND weekId = " +
+            "CASE WHEN :weekId IS NOT NULL AND :weekId != '' THEN :weekId " +
+            "ELSE (SELECT weekId FROM days WHERE quarterId = :quarterId AND weekId != '' " +
+            "ORDER BY (weekId LIKE '____-__-__') DESC, weekId DESC LIMIT 1) END " +
+            "ORDER BY orderIndex ASC"
+    )
     fun getDaysForQuarter(quarterId: String, weekId: String? = null): Flow<List<DayEntryEntity>>
 
     @Query("SELECT * FROM days WHERE quarterId = :quarterId ORDER BY weekId ASC, orderIndex ASC")
@@ -63,6 +70,35 @@ interface DiaryDao {
 
     @Query("DELETE FROM lessons WHERE quarterId = :quarterId AND dayId NOT IN (SELECT id FROM days WHERE quarterId = :quarterId)")
     suspend fun cleanupOrphanLessons(quarterId: String)
+
+    @Transaction
+    suspend fun replaceWeekData(
+        quarterId: String,
+        keysToDelete: List<String>,
+        days: List<DayEntryEntity>,
+        lessons: List<LessonEntity>
+    ) {
+        for (k in keysToDelete) {
+            deleteDaysForWeek(quarterId, k)
+            deleteLessonsForWeek(quarterId, "${quarterId}_${k}_%")
+        }
+        insertDays(days)
+        insertLessons(lessons)
+        cleanupOrphanLessons(quarterId)
+    }
+
+    @Transaction
+    suspend fun replaceQuarterWeeks(
+        quarterId: String,
+        days: List<DayEntryEntity>,
+        lessons: List<LessonEntity>
+    ) {
+        clearDaysForQuarter(quarterId)
+        clearLessonsForQuarter(quarterId)
+        insertDays(days)
+        insertLessons(lessons)
+        cleanupOrphanLessons(quarterId)
+    }
 }
 
 @Dao
@@ -79,6 +115,18 @@ interface SubjectSummaryDao {
 
     @Query("DELETE FROM subject_summaries WHERE pupilId = :pupilId AND quarterId = :quarterId")
     suspend fun clearSummariesForQuarter(pupilId: String, quarterId: String)
+
+    @Transaction
+    suspend fun replaceSummariesForQuarter(
+        pupilId: String,
+        quarterId: String,
+        summaries: List<SubjectSummaryEntity>
+    ) {
+        clearSummariesForQuarter(pupilId, quarterId)
+        if (summaries.isNotEmpty()) {
+            insertSummaries(summaries)
+        }
+    }
 }
 
 @Dao
@@ -87,8 +135,19 @@ interface NewsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNews(news: List<NewsEntity>)
 
+    @Query("DELETE FROM news")
+    suspend fun clearNews()
+
     @Query("SELECT * FROM news ORDER BY fetchedAt DESC")
     fun getAllNews(): Flow<List<NewsEntity>>
+
+    @Transaction
+    suspend fun replaceAllNews(news: List<NewsEntity>) {
+        clearNews()
+        if (news.isNotEmpty()) {
+            insertNews(news)
+        }
+    }
 }
 
 @Dao
@@ -102,6 +161,14 @@ interface TermMarkDao {
 
     @Query("DELETE FROM term_marks WHERE pupilId = :pupilId")
     suspend fun clearTermMarks(pupilId: String)
+
+    @Transaction
+    suspend fun replaceTermMarks(pupilId: String, marks: List<TermMarkEntity>) {
+        clearTermMarks(pupilId)
+        if (marks.isNotEmpty()) {
+            insertTermMarks(marks)
+        }
+    }
 }
 
 @Database(

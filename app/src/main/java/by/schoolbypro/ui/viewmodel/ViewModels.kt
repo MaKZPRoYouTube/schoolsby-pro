@@ -3,16 +3,19 @@ package by.schoolbypro.ui.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.NewsItem
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
+import by.schoolbypro.data.network.CaptchaRequiredException
+import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
+import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.GpaTrendPoint
+import by.schoolbypro.domain.model.NewMarkKeyBuilder
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
@@ -25,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -37,17 +41,20 @@ import java.time.temporal.TemporalAdjusters
 // ---------------- SETTINGS & APPEARANCE ----------------
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentPalette: AccentPalette = AccentPalette.AZURE,
+    val accentPalette: AccentPalette = AccentPalette.PANTONE_CLASSIC_BLUE,
     val markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     val powerSavingMode: Boolean = false,
     val languageCode: String = "ru",
     val autoSyncEnabled: Boolean = true,
+    val syncIntervalMinutes: Int = 30,
+    val hasSecureStorageError: Boolean = false,
     val pupilName: String? = null,
     val schoolName: String? = null,
     val className: String? = null,
     val pupilId: String? = null,
     val subdomain: String? = null,
-    val isRefreshingProfile: Boolean = false
+    val isRefreshingProfile: Boolean = false,
+    val isDemoMode: Boolean = false
 )
 
 class SettingsViewModel(
@@ -66,11 +73,14 @@ class SettingsViewModel(
             powerSavingMode = sessionStorage.isPowerSavingEnabled(),
             languageCode = sessionStorage.getLanguageCode(),
             autoSyncEnabled = sessionStorage.isAutoSyncEnabled(),
+            syncIntervalMinutes = sessionStorage.getSyncIntervalMinutes(),
+            hasSecureStorageError = sessionStorage.hasSecureStorageError(),
             pupilName = sessionStorage.getPupilName(),
             schoolName = sessionStorage.getSchoolName(),
             className = sessionStorage.getClassName(),
             pupilId = sessionStorage.getPupilId(),
-            subdomain = sessionStorage.getSubdomain()
+            subdomain = sessionStorage.getSubdomain(),
+            isDemoMode = sessionStorage.isDemoMode()
         )
     }
 
@@ -123,6 +133,15 @@ class SettingsViewModel(
             DiarySyncWorker.cancelPeriodicSync(context)
         }
     }
+
+    fun setSyncIntervalMinutes(minutes: Int, context: Context) {
+        val normalized = minutes.coerceAtLeast(15)
+        sessionStorage.setSyncIntervalMinutes(normalized)
+        _uiState.value = _uiState.value.copy(syncIntervalMinutes = normalized)
+        if (sessionStorage.isLoggedIn() && sessionStorage.isAutoSyncEnabled()) {
+            DiarySyncWorker.schedulePeriodicSync(context, normalized.toLong())
+        }
+    }
 }
 
 // ---------------- AUTH ----------------
@@ -134,11 +153,13 @@ data class AuthUiState(
     val schoolName: String? = null,
     val className: String? = null,
     val showCaptchaDialog: Boolean = false,
-    val captchaUrl: String? = null
+    val captchaUrl: String? = null,
+    val isDemoMode: Boolean = false
 )
 
 class AuthViewModel(
-    private val repository: SchoolsByRepository
+    private val repository: SchoolsByRepository,
+    private val onScheduleSync: () -> Unit = {}
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -146,19 +167,68 @@ class AuthViewModel(
             isLoggedIn = repository.isUserLoggedIn(),
             studentName = repository.getStudentName(),
             schoolName = repository.getSchoolName(),
-            className = repository.getClassName()
+            className = repository.getClassName(),
+            isDemoMode = repository.isDemoMode()
         )
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    // In-memory only for silent auto-retry after emergency captcha completion
+    private var pendingUsername: String? = null
+    private var pendingPassword: String? = null
 
     fun login(username: String, pass: String, emptyFieldsMessage: String = "Введите логин и пароль") {
         if (username.isBlank() || pass.isBlank()) {
             _uiState.value = _uiState.value.copy(errorMessage = emptyFieldsMessage)
             return
         }
+        pendingUsername = username
+        pendingPassword = pass
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             val result = repository.login(username, pass)
+            if (result.isSuccess) {
+                pendingUsername = null
+                pendingPassword = null
+                val data = result.getOrThrow()
+                _uiState.value = AuthUiState(
+                    isLoggedIn = true,
+                    isLoading = false,
+                    studentName = data.pupilName,
+                    schoolName = data.schoolName,
+                    className = data.className,
+                    isDemoMode = false
+                )
+                runCatching { onScheduleSync() }
+                runCatching { repository.syncNews() }
+            } else {
+                val ex = result.exceptionOrNull()
+                val err = ex?.message ?: "Ошибка входа"
+                val isCaptcha = ex is CaptchaRequiredException || err.contains("капч", ignoreCase = true)
+                val captchaUrl = if (isCaptcha) {
+                    (ex as? CaptchaRequiredException)?.captchaUrl
+                        ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
+                } else {
+                    pendingUsername = null
+                    pendingPassword = null
+                    null
+                }
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = err,
+                    showCaptchaDialog = isCaptcha && captchaUrl != null,
+                    captchaUrl = captchaUrl
+                )
+            }
+        }
+    }
+
+    fun enterDemoMode() {
+        pendingUsername = null
+        pendingPassword = null
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            val result = repository.enterDemoMode()
             if (result.isSuccess) {
                 val data = result.getOrThrow()
                 _uiState.value = AuthUiState(
@@ -166,35 +236,44 @@ class AuthViewModel(
                     isLoading = false,
                     studentName = data.pupilName,
                     schoolName = data.schoolName,
-                    className = data.className
+                    className = data.className,
+                    isDemoMode = true
                 )
-                runCatching { DiarySyncWorker.schedulePeriodicSync(SchoolByApplication.instance) }
                 runCatching { repository.syncNews() }
+                runCatching { repository.syncTermMarks() }
             } else {
-                val err = result.exceptionOrNull()?.message ?: "Ошибка входа"
-                val isCaptcha = err.contains("капч", ignoreCase = true)
-                val sub = repository.getSubdomain() ?: "schools"
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = err,
-                    showCaptchaDialog = isCaptcha,
-                    captchaUrl = if (isCaptcha) "https://$sub.schools.by/captcha/" else null
+                    errorMessage = result.exceptionOrNull()?.message ?: "Ошибка запуска демо-режима"
                 )
             }
         }
     }
 
-    fun onCaptchaSolved() {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, errorMessage = null)
+    fun onCaptchaSolved(verifiedUrl: String? = null) {
+        _uiState.value = _uiState.value.copy(
+            showCaptchaDialog = false,
+            captchaUrl = null,
+            errorMessage = null
+        )
+        val user = pendingUsername
+        val pass = pendingPassword
+        if (!user.isNullOrBlank() && !pass.isNullOrBlank()) {
+            login(user, pass)
+        }
     }
 
     fun dismissCaptcha() {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false)
+        pendingUsername = null
+        pendingPassword = null
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
     }
 
     fun logout() {
+        pendingUsername = null
+        pendingPassword = null
         repository.logout()
-        _uiState.value = AuthUiState(isLoggedIn = false)
+        _uiState.value = AuthUiState(isLoggedIn = false, isDemoMode = false)
     }
 }
 
@@ -214,7 +293,19 @@ data class HomeUiState(
     val completedHomeworkKeys: Set<String> = emptySet(),
     val lastSyncTimestamp: Long = 0L,
     val isSyncing: Boolean = false,
-    val syncError: String? = null
+    val isPrefetchingWeeks: Boolean = false,
+    val isDemoMode: Boolean = false,
+    val syncError: String? = null,
+    val showCaptchaDialog: Boolean = false,
+    val captchaUrl: String? = null,
+    val sessionExpired: Boolean = false
+)
+
+private data class HomeCombinedInput(
+    val allDays: List<DayWithLessons>,
+    val dbSummaries: List<SubjectSummary>,
+    val unseenKeys: Set<String>,
+    val completedKeys: Set<String>
 )
 
 class HomeViewModel(
@@ -228,18 +319,35 @@ class HomeViewModel(
             schoolName = repository.getSchoolName(),
             calendarStatus = BelarusSchoolCalendar.getStatus(className = repository.getClassName()),
             completedHomeworkKeys = repository.getCompletedHomeworkKeys(),
-            lastSyncTimestamp = repository.getLastSyncTimestamp()
+            lastSyncTimestamp = repository.getLastSyncTimestamp(),
+            isDemoMode = repository.isDemoMode()
         )
     )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private var activeQuarterId: String? = null
-    private var daysJob: Job? = null
-    private var summariesJob: Job? = null
+    private var quarterDataJob: Job? = null
 
     init {
+        observeCompletedHomework()
+        observePrefetchState()
         observeQuarters()
         refresh(force = false)
+    }
+
+    private fun observeCompletedHomework() {
+        repository.completedHomeworkKeysFlow.onEach { completed ->
+            _uiState.value = _uiState.value.copy(completedHomeworkKeys = completed)
+        }.launchIn(viewModelScope)
+    }
+
+    private fun observePrefetchState() {
+        repository.isPrefetchingWeeksFlow.onEach { prefetching ->
+            _uiState.value = _uiState.value.copy(
+                isPrefetchingWeeks = prefetching,
+                isDemoMode = repository.isDemoMode()
+            )
+        }.launchIn(viewModelScope)
     }
 
     private fun observeQuarters() {
@@ -247,26 +355,41 @@ class HomeViewModel(
             val current = quarters.find { it.isCurrent }?.id ?: quarters.firstOrNull()?.id ?: return@onEach
             if (current != activeQuarterId) {
                 activeQuarterId = current
-                observeQuarterDays(current)
-                observeQuarterSummaries(current)
+                observeQuarterData(current)
             }
         }.launchIn(viewModelScope)
     }
 
-    private fun observeQuarterDays(quarterId: String) {
-        daysJob?.cancel()
-        daysJob = repository.getAllDaysWithLessons(quarterId).onEach { allDays ->
+    private fun observeQuarterData(quarterId: String) {
+        quarterDataJob?.cancel()
+        quarterDataJob = combine(
+            repository.getAllDaysWithLessons(quarterId),
+            repository.getSubjectSummaries(quarterId),
+            repository.unseenNewMarkKeysFlow,
+            repository.completedHomeworkKeysFlow
+        ) { allDays, dbSummaries, unseenKeys, completedKeys ->
+            HomeCombinedInput(allDays, dbSummaries, unseenKeys, completedKeys)
+        }.onEach { input ->
             val currentSnapshot = _uiState.value
             val updated = withContext(Dispatchers.Default) {
-                computeDaySections(currentSnapshot, allDays)
+                computeHomeSnapshot(
+                    current = currentSnapshot,
+                    allDays = input.allDays,
+                    dbSummaries = input.dbSummaries,
+                    unseenKeys = input.unseenKeys,
+                    completedKeys = input.completedKeys
+                )
             }
             _uiState.value = updated
         }.launchIn(viewModelScope)
     }
 
-    private fun computeDaySections(
+    private fun computeHomeSnapshot(
         current: HomeUiState,
-        allDays: List<DayWithLessons>
+        allDays: List<DayWithLessons>,
+        dbSummaries: List<SubjectSummary>,
+        unseenKeys: Set<String>,
+        completedKeys: Set<String>
     ): HomeUiState {
         val today = LocalDate.now()
         val parsedPairs = allDays.map { day ->
@@ -282,7 +405,6 @@ class HomeViewModel(
             .minByOrNull { it.second!! }
             ?.first
 
-        val unseenKeys = repository.getUnseenNewMarkKeys()
         val feedItems = mutableListOf<QuarterMarkFeedItem>()
 
         parsedPairs
@@ -292,7 +414,13 @@ class HomeViewModel(
                     val numeric = lesson.numericGrades
                     if (numeric.isNotEmpty()) {
                         val markToken = lesson.mark ?: numeric.joinToString("/")
-                        val key = "${day.dayId}_${lessonIdx}_${lesson.number}_${lesson.subject}_$markToken"
+                        val key = NewMarkKeyBuilder.forLesson(
+                            dayId = day.dayId,
+                            lessonIndex = lessonIdx,
+                            lessonNumber = lesson.number,
+                            subject = lesson.subject,
+                            markToken = markToken
+                        )
                         feedItems.add(
                             QuarterMarkFeedItem(
                                 key = key,
@@ -309,34 +437,28 @@ class HomeViewModel(
             }
 
         val trend = buildQuarterGpaTrend(allDays)
+        val liveSummaries = computeLiveSubjectSummaries(allDays)
+        val effectiveSummaries = if (liveSummaries.isNotEmpty()) liveSummaries else dbSummaries
+        val nonZero = effectiveSummaries.filter { it.averageGrade > 0.0 }
+        val overall = if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
+        val atRisk = effectiveSummaries.filter { !it.isAttested && it.grades.isNotEmpty() }
 
         return current.copy(
             studentName = repository.getStudentName(),
             className = repository.getClassName(),
             schoolName = repository.getSchoolName(),
+            isDemoMode = repository.isDemoMode(),
             todayDay = todayDay,
             tomorrowDay = tomorrowDay,
             quarterMarksFeed = feedItems,
             gpaTrend = trend,
+            overallAverage = overall,
+            atRiskSubjects = atRisk,
             unseenNewMarksCount = feedItems.count { it.isNew },
             calendarStatus = BelarusSchoolCalendar.getStatus(today = today, className = repository.getClassName()),
-            completedHomeworkKeys = repository.getCompletedHomeworkKeys(),
+            completedHomeworkKeys = completedKeys,
             lastSyncTimestamp = repository.getLastSyncTimestamp()
         )
-    }
-
-    private fun observeQuarterSummaries(quarterId: String) {
-        summariesJob?.cancel()
-        summariesJob = repository.getSubjectSummaries(quarterId).onEach { summaries ->
-            val nonZero = summaries.filter { it.averageGrade > 0.0 }
-            val overall = if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
-            val atRisk = summaries.filter { !it.isAttested && it.grades.isNotEmpty() }
-            _uiState.value = _uiState.value.copy(
-                overallAverage = overall,
-                atRiskSubjects = atRisk,
-                calendarStatus = BelarusSchoolCalendar.getStatus(className = repository.getClassName())
-            )
-        }.launchIn(viewModelScope)
     }
 
     fun refresh(force: Boolean = true) {
@@ -347,16 +469,40 @@ class HomeViewModel(
                 repository.refreshProfile()
             }
             val result = repository.syncDiary(force = force)
+            val ex = result.exceptionOrNull()
+            val isCaptcha = ex is CaptchaRequiredException
+            val isExpired = ex is SessionExpiredException
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
-                syncError = result.exceptionOrNull()?.message,
+                syncError = ex?.message,
+                showCaptchaDialog = isCaptcha,
+                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                sessionExpired = isExpired,
                 studentName = repository.getStudentName(),
                 className = repository.getClassName(),
                 schoolName = repository.getSchoolName(),
+                isDemoMode = repository.isDemoMode(),
                 calendarStatus = BelarusSchoolCalendar.getStatus(className = repository.getClassName()),
                 lastSyncTimestamp = repository.getLastSyncTimestamp()
             )
         }
+    }
+
+    fun onCaptchaSolved(verifiedUrl: String? = null) {
+        _uiState.value = _uiState.value.copy(
+            showCaptchaDialog = false,
+            captchaUrl = null,
+            syncError = null
+        )
+        refresh(force = true)
+    }
+
+    fun dismissCaptcha() {
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
+    }
+
+    fun acknowledgeSessionExpired() {
+        _uiState.value = _uiState.value.copy(sessionExpired = false)
     }
 
     fun toggleHomeworkCompleted(lessonKey: String) {
@@ -397,6 +543,7 @@ data class DiaryUiState(
     val syncError: String? = null,
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
+    val sessionExpired: Boolean = false,
     val prevWeekDate: LocalDate? = null,
     val nextWeekDate: LocalDate? = null,
     val currentWeekDate: LocalDate? = null,
@@ -427,9 +574,16 @@ class DiaryViewModel(
     private var explicitWeekNavigation = false
 
     init {
+        observeCompletedHomework()
         observeQuarters()
         observeCurrentWeek()
         sync(force = false)
+    }
+
+    private fun observeCompletedHomework() {
+        repository.completedHomeworkKeysFlow.onEach { completed ->
+            updateState { it.copy(completedHomeworkKeys = completed) }
+        }.launchIn(viewModelScope)
     }
 
     private fun resolveCurrentQuarterId(quarters: List<QuarterTab>): String? {
@@ -591,12 +745,16 @@ class DiaryViewModel(
 
     private fun observeQuarterData(quarterId: String, weekKey: String? = _uiState.value.currentWeekKey) {
         quarterDataJob?.cancel()
-        quarterDataJob = repository.getDaysWithLessons(quarterId, weekKey).onEach { days ->
-            val (upcoming, completed) = withContext(Dispatchers.Default) {
-                val tests = days.flatMap { day ->
+        quarterDataJob = combine(
+            repository.getDaysWithLessons(quarterId, weekKey),
+            repository.completedHomeworkKeysFlow
+        ) { days, completed ->
+            days to completed
+        }.onEach { (days, completed) ->
+            val upcoming = withContext(Dispatchers.Default) {
+                days.flatMap { day ->
                     day.lessons.filter { it.looksLikeUpcomingTest && it.numericGrades.isEmpty() && !it.isAbsent }
                 }
-                tests to repository.getCompletedHomeworkKeys()
             }
             updateState {
                 it.copy(
@@ -636,15 +794,23 @@ class DiaryViewModel(
             val result = repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
             if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
-                val err = result.exceptionOrNull()?.message.orEmpty().ifBlank { "Ошибка загрузки" }
-                val isCaptcha = err.contains("капч", ignoreCase = true)
-                val sub = repository.getSubdomain() ?: "schools"
+                val ex = result.exceptionOrNull()
+                val err = ex?.message.orEmpty().ifBlank { "Ошибка загрузки" }
+                val isCaptcha = ex is CaptchaRequiredException || err.contains("капч", ignoreCase = true)
+                val captchaUrl = if (isCaptcha) {
+                    (ex as? CaptchaRequiredException)?.captchaUrl
+                        ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
+                } else {
+                    null
+                }
+                val isExpired = ex is SessionExpiredException
                 updateState {
                     it.copy(
                         isSyncing = false,
                         syncError = err,
-                        showCaptchaDialog = isCaptcha,
-                        captchaUrl = if (isCaptcha) "https://$sub.schools.by/captcha/" else null
+                        showCaptchaDialog = isCaptcha && captchaUrl != null,
+                        captchaUrl = captchaUrl,
+                        sessionExpired = isExpired
                     )
                 }
             } else {
@@ -652,7 +818,9 @@ class DiaryViewModel(
                     it.copy(
                         isSyncing = false,
                         syncError = null,
-                        showCaptchaDialog = false
+                        showCaptchaDialog = false,
+                        captchaUrl = null,
+                        sessionExpired = false
                     )
                 }
             }
@@ -714,13 +882,17 @@ class DiaryViewModel(
         sync(quarterId = currentQuarterId, weekDate = null, force = true)
     }
 
-    fun onCaptchaSolved() {
-        updateState { it.copy(showCaptchaDialog = false, syncError = null) }
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = _uiState.value.currentWeekDate)
+    fun onCaptchaSolved(verifiedUrl: String? = null) {
+        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null) }
+        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = _uiState.value.currentWeekDate, force = true)
     }
 
     fun dismissCaptcha() {
-        updateState { it.copy(showCaptchaDialog = false) }
+        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null) }
+    }
+
+    fun acknowledgeSessionExpired() {
+        updateState { it.copy(sessionExpired = false) }
     }
 }
 
@@ -751,7 +923,12 @@ data class AnalyticsUiState(
     val termMarks: List<TermMarkItem> = emptyList(),
     val isSyncingTermMarks: Boolean = false,
     val isSyncingWeeks: Boolean = false,
-    val gradeLevel: Int? = null
+    val isPrefetchingWeeks: Boolean = false,
+    val gradeLevel: Int? = null,
+    val syncError: String? = null,
+    val showCaptchaDialog: Boolean = false,
+    val captchaUrl: String? = null,
+    val sessionExpired: Boolean = false
 )
 
 class AnalyticsViewModel(
@@ -771,10 +948,18 @@ class AnalyticsViewModel(
     private var observedCurrentQuarterId: String? = null
     private var observedSelectedQuarterId: String? = null
     private var userSelectedQuarterExplicitly = false
+    private var pendingCaptchaAction: (() -> Unit)? = null
 
     init {
+        observePrefetchState()
         observeQuarters()
         observeTermMarks()
+    }
+
+    private fun observePrefetchState() {
+        repository.isPrefetchingWeeksFlow.onEach { prefetching ->
+            _uiState.value = _uiState.value.copy(isPrefetchingWeeks = prefetching)
+        }.launchIn(viewModelScope)
     }
 
     private fun observeQuarters() {
@@ -831,10 +1016,18 @@ class AnalyticsViewModel(
 
     fun syncTermMarks() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncingTermMarks = true)
-            repository.syncTermMarks()
+            _uiState.value = _uiState.value.copy(isSyncingTermMarks = true, syncError = null)
+            val result = repository.syncTermMarks()
+            val ex = result.exceptionOrNull()
+            if (ex is CaptchaRequiredException) {
+                pendingCaptchaAction = { syncTermMarks() }
+            }
             _uiState.value = _uiState.value.copy(
                 isSyncingTermMarks = false,
+                syncError = ex?.message,
+                showCaptchaDialog = ex is CaptchaRequiredException,
+                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                sessionExpired = ex is SessionExpiredException,
                 gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
             )
         }
@@ -843,10 +1036,36 @@ class AnalyticsViewModel(
     fun syncAllWeeks() {
         val qId = _uiState.value.selectedQuarterId ?: return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncingWeeks = true)
-            repository.syncAllWeeksForQuarter(qId)
-            _uiState.value = _uiState.value.copy(isSyncingWeeks = false)
+            _uiState.value = _uiState.value.copy(isSyncingWeeks = true, syncError = null)
+            val result = repository.syncAllWeeksForQuarter(qId)
+            val ex = result.exceptionOrNull()
+            if (ex is CaptchaRequiredException) {
+                pendingCaptchaAction = { syncAllWeeks() }
+            }
+            _uiState.value = _uiState.value.copy(
+                isSyncingWeeks = false,
+                syncError = ex?.message,
+                showCaptchaDialog = ex is CaptchaRequiredException,
+                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                sessionExpired = ex is SessionExpiredException
+            )
         }
+    }
+
+    fun onCaptchaSolved(verifiedUrl: String? = null) {
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null)
+        val action = pendingCaptchaAction
+        pendingCaptchaAction = null
+        action?.invoke()
+    }
+
+    fun dismissCaptcha() {
+        pendingCaptchaAction = null
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
+    }
+
+    fun acknowledgeSessionExpired() {
+        _uiState.value = _uiState.value.copy(sessionExpired = false)
     }
 
     fun setSortMode(mode: SubjectSortMode) {
@@ -863,14 +1082,20 @@ class AnalyticsViewModel(
 
     private fun observeSummaries(quarterId: String) {
         summaryJob?.cancel()
-        summaryJob = repository.getSubjectSummaries(quarterId).onEach { rawList ->
+        summaryJob = combine(
+            repository.getAllDaysWithLessons(quarterId),
+            repository.getSubjectSummaries(quarterId)
+        ) { allDays, rawList ->
+            allDays to rawList
+        }.onEach { (allDays, rawList) ->
             val currentTermMarks = _uiState.value.termMarks
             val currentQuarters = _uiState.value.quarters
             val (list, overall, atRisk) = withContext(Dispatchers.Default) {
-                val resolved = if (rawList.isNotEmpty()) {
-                    rawList
-                } else {
-                    computeSummariesFromTermMarks(quarterId, currentTermMarks, currentQuarters)
+                val live = computeLiveSubjectSummaries(allDays)
+                val resolved = when {
+                    live.isNotEmpty() -> live
+                    rawList.isNotEmpty() -> rawList
+                    else -> computeSummariesFromTermMarks(quarterId, currentTermMarks, currentQuarters)
                 }
                 val nonZero = resolved.filter { it.averageGrade > 0.0 }
                 val avg = if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
@@ -1004,9 +1229,20 @@ class AnalyticsViewModel(
 }
 
 // ---------------- NEWS ----------------
+data class NewsUiState(
+    val isRefreshing: Boolean = false,
+    val error: String? = null,
+    val showCaptchaDialog: Boolean = false,
+    val captchaUrl: String? = null,
+    val sessionExpired: Boolean = false
+)
+
 class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
     private val _news = MutableStateFlow<List<NewsItem>>(emptyList())
     val news: StateFlow<List<NewsItem>> = _news.asStateFlow()
+
+    private val _uiState = MutableStateFlow(NewsUiState())
+    val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
     init {
         repository.getNews().onEach {
@@ -1016,7 +1252,31 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
     }
 
     fun refresh() {
-        viewModelScope.launch { repository.syncNews() }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isRefreshing = true, error = null)
+            val result = repository.syncNews()
+            val ex = result.exceptionOrNull()
+            _uiState.value = _uiState.value.copy(
+                isRefreshing = false,
+                error = ex?.message,
+                showCaptchaDialog = ex is CaptchaRequiredException,
+                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                sessionExpired = ex is SessionExpiredException
+            )
+        }
+    }
+
+    fun onCaptchaSolved(verifiedUrl: String? = null) {
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, error = null)
+        refresh()
+    }
+
+    fun dismissCaptcha() {
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
+    }
+
+    fun acknowledgeSessionExpired() {
+        _uiState.value = _uiState.value.copy(sessionExpired = false)
     }
 }
 
@@ -1060,4 +1320,54 @@ internal fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendP
         }
     }
     return points
+}
+
+internal fun computeLiveSubjectSummaries(allDays: List<DayWithLessons>): List<SubjectSummary> {
+    if (allDays.isEmpty()) return emptyList()
+    val dedupedDays = allDays
+        .map { day ->
+            val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            day to date
+        }
+        .groupBy { (day, date) -> date?.toString() ?: day.dayId }
+        .values
+        .map { sameDateEntries ->
+            sameDateEntries.maxByOrNull { (d, _) -> d.lessons.sumOf { it.numericGrades.size } }
+                ?: sameDateEntries.first()
+        }
+        .sortedWith(compareBy<Pair<DayWithLessons, LocalDate?>> { it.second ?: LocalDate.MAX }.thenBy { it.first.dayId })
+        .map { it.first }
+
+    val lessonsBySubject = dedupedDays
+        .flatMap { it.lessons }
+        .groupBy { it.subject }
+
+    return lessonsBySubject.entries
+        .sortedBy { it.key }
+        .mapNotNull { (subject, lessons) ->
+            val rawTokens = mutableListOf<String>()
+            val expandedGrades = mutableListOf<Int>()
+            for (lesson in lessons) {
+                val markStr = lesson.mark?.takeIf { it.isNotBlank() } ?: lesson.grade?.toString()
+                if (markStr != null) {
+                    val parsed = GradeForecastCalculator.parseMarkString(markStr)
+                    if (parsed.isNotEmpty()) {
+                        rawTokens.add(markStr)
+                        expandedGrades.addAll(parsed)
+                    }
+                }
+            }
+            if (expandedGrades.isEmpty()) return@mapNotNull null
+            val forecast = GradeForecastCalculator.predict(expandedGrades)
+            SubjectSummary(
+                subject = subject,
+                grades = expandedGrades,
+                rawMarks = rawTokens,
+                averageGrade = forecast?.average ?: 0.0,
+                predictedGrade = forecast?.roundedMark ?: 0,
+                isAttested = forecast?.isAttested ?: false,
+                marksNeededForAttestation = forecast?.marksNeededForAttestation
+                    ?: GradeForecastCalculator.MIN_MARKS_FOR_ATTESTATION
+            )
+        }
 }

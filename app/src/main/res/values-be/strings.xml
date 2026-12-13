@@ -155,6 +155,7 @@
     <string name="settings_tg_bug">Паведаміць пра памылку</string>
     <string name="settings_tg_bug_copied">Даныя прылады скапіраваны, адкрываем Telegram…</string>
     <string name="settings_security_aes">Сесія абаронена Android Keystore (AES-256-GCM)</string>
+    <string name="settings_security_fallback_warning">Сховішча шыфравання недаступнае на прыладзе — сесія не захоўваецца ў абароненым ключы.</string>
     <string name="settings_logout">Выйсці з акаўнта</string>
     <string name="settings_logout_confirm">Вы сапраўды хочаце выйсці з акаўнта? Лакальны кэш будзе ачышчаны.</string>
 
@@ -168,4 +169,39 @@
     <string name="empty_subjects_subtitle">Загрузіце тыдні чвэрці, каб убачыць аналітыку і прагноз</string>
     <string name="empty_news_title">Навін пакуль няма</string>
     <string name="empty_news_subtitle">Школьныя аб\'явы і навіны з\'явяцца тут пасля загрузкі</string>
+
+    <!-- Captcha & Browser -->
+    <string name="captcha_title">Праверка бяспекі (Капча)</string>
+    <string name="captcha_instruction">schools.by запытаў пацвярджэнне. Увядзіце праверачны код з выявы ніжэй:</string>
+    <string name="captcha_ssl_blocked">Злучэнне заблакіравана з-за памылкі праверкі SSL-сертыфіката.</string>
+    <string name="captcha_load_error">Не ўдалося загрузіць старонку праверкі. Праверце злучэнне і паўтарыце.</string>
+    <string name="browser_load_error">Не ўдалося загрузіць старонку. Праверце падключэнне да інтэрнэту.</string>
+    <string name="common_retry">Паўтарыць</string>
+    <string name="session_expired_error">Сесія скончылася. Увайдзіце ў акаўнт наноў.</string>
+
+    <!-- Marks & Intervals -->
+    <string name="mark_absent_short">Н</string>
+    <string name="mark_not_attested">Н/А</string>
+    <string name="settings_sync_interval_minutes">%1$d хв</string>
+
+    <!-- Notifications -->
+    <string name="notif_group_name">Школьныя апавяшчэнні</string>
+    <string name="notif_channel_name">Новыя адзнакі</string>
+    <string name="notif_channel_desc">Апавяшчэнні пра новыя адзнакі з электроннага дзённіка</string>
+    <string name="notif_single_mark_title">Новая адзнака: %1$s (%2$s)</string>
+    <string name="notif_multi_mark_title">Новыя адзнакі (%1$d)</string>
+    <string name="notif_today_default">Сёння</string>
+    <string name="notif_test_subject">Матэматыка</string>
+    <string name="notif_test_mark_text">Адзнака 9 за працу на ўроку</string>
+
+    <!-- Demo Mode & Loading States -->
+    <string name="login_demo_button">Дэма-рэжым (без уваходу)</string>
+    <string name="login_demo_hint">Тэставыя даныя без доступу да schools.by</string>
+    <string name="login_connecting">Падключэнне…</string>
+    <string name="demo_mode_badge">Дэма</string>
+    <string name="demo_mode_active_desc">Выкарыстоўваюцца тэставыя даныя без падключэння да schools.by</string>
+    <string name="home_prefetching_weeks">Дагрузка тыдняў…</string>
+    <string name="report_loading">Загрузка табеля…</string>
+    <string name="news_loading">Загрузка навін…</string>
+    <string name="settings_sync_interval">Інтэрвал</string>
 </resources>

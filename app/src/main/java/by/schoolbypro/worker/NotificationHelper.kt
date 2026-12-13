@@ -23,10 +23,7 @@ object NotificationHelper {
     private const val TAG = "NotificationHelper"
     private val notificationIdGenerator = AtomicInteger(1000)
     const val CHANNEL_ID = "school_grades_channel"
-    private const val CHANNEL_NAME = "Отметки и Дневник"
-    private const val CHANNEL_DESC = "Уведомления о новых отметках и предстоящих контрольных"
     private const val CHANNEL_GROUP_ID = "school_sync_group"
-    private const val CHANNEL_GROUP_NAME = "Обновления дневника"
     const val NOTIFICATION_GROUP_MARKS = "by.schoolbypro.notification.MARKS"
 
     const val ACTION_OPEN_DIARY = "by.schoolbypro.action.OPEN_DIARY"
@@ -37,12 +34,19 @@ object NotificationHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val group = NotificationChannelGroup(CHANNEL_GROUP_ID, CHANNEL_GROUP_NAME)
+            val group = NotificationChannelGroup(
+                CHANNEL_GROUP_ID,
+                context.getString(R.string.notif_group_name)
+            )
             notificationManager.createNotificationChannelGroup(group)
 
             val importance = NotificationManager.IMPORTANCE_HIGH
-            val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, importance).apply {
-                description = CHANNEL_DESC
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.notif_channel_name),
+                importance
+            ).apply {
+                description = context.getString(R.string.notif_channel_desc)
                 this.group = CHANNEL_GROUP_ID
                 enableVibration(true)
             }
@@ -62,15 +66,20 @@ object NotificationHelper {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
 
+        val firstMark = newMarks.first()
         val title = if (newMarks.size == 1) {
-            "Новая отметка: ${newMarks.first().subject} — ${newMarks.first().markDisplay}!"
+            context.getString(R.string.notif_single_mark_title, firstMark.subject, firstMark.markDisplay)
         } else {
-            "Выставлено новых отметок: ${newMarks.size}"
+            context.getString(R.string.notif_multi_mark_title, newMarks.size)
         }
 
+        val todayLabel = context.getString(R.string.notif_today_default)
         val text = if (newMarks.size == 1) {
-            val mark = newMarks.first()
-            "${mark.dayLabel ?: "Сегодня"}: ${mark.markDisplay} по предмету ${mark.subject}"
+            if (firstMark.dayLabel == null && firstMark.markDisplay == "9") {
+                context.getString(R.string.notif_test_mark_text)
+            } else {
+                "${firstMark.dayLabel ?: todayLabel}: ${firstMark.subject} — ${firstMark.markDisplay}"
+            }
         } else {
             newMarks.joinToString(", ") { "${it.subject}: ${it.markDisplay}" }
         }
@@ -124,10 +133,10 @@ object NotificationHelper {
     fun sendTestNotification(context: Context): Boolean {
         val testMarks = listOf(
             NewMarkEvent(
-                subject = "Математика",
-                grade = 10,
-                dayLabel = "Сегодня",
-                markDisplay = "10"
+                subject = context.getString(R.string.notif_test_subject),
+                grade = 9,
+                dayLabel = null,
+                markDisplay = "9"
             )
         )
         return showNewMarksNotification(context, testMarks)

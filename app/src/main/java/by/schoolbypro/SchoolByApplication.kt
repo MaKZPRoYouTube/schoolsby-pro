@@ -24,7 +24,6 @@ class SchoolByApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        instance = this
 
         sessionStorage = EncryptedSessionStorage(this)
         database = AppDatabase.getInstance(this)
@@ -41,10 +40,5 @@ class SchoolByApplication : Application() {
                 sessionStorage.getSyncIntervalMinutes().toLong()
             )
         }
-    }
-
-    companion object {
-        lateinit var instance: SchoolByApplication
-            private set
     }
 }

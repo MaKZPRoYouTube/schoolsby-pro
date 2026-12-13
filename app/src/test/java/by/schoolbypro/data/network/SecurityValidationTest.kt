@@ -3,6 +3,9 @@ package by.schoolbypro.data.network
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.ui.components.sanitizeHttpUrl
 import by.schoolbypro.ui.components.sanitizeSchoolsByHttpsUrl
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,6 +134,78 @@ class SecurityValidationTest {
     }
 
     @Test
+    fun `cookieJar saves clearance cookies and updates tokens without clobbering subdomain`() {
+        val fakeStorage = FakeSessionStorage(
+            sessionCookie = "initial-session",
+            csrfToken = "initial-csrf"
+        )
+        val jar = PersistentCookieJar(fakeStorage)
+        val loginUrl = "https://schools.by/login".toHttpUrl()
+
+        val clearanceCookie = Cookie.Builder()
+            .name("cf_clearance")
+            .value("clear-xyz")
+            .domain("schools.by")
+            .path("/")
+            .secure()
+            .build()
+        val csrfCookie = Cookie.Builder()
+            .name("csrftoken")
+            .value("fresh-csrf-999")
+            .domain("schools.by")
+            .path("/")
+            .secure()
+            .build()
+
+        jar.saveFromResponse(loginUrl, listOf(clearanceCookie, csrfCookie))
+
+        assertEquals(0, fakeStorage.saveSessionCalls)
+        assertEquals("minsk", fakeStorage.getSubdomain())
+        assertEquals("fresh-csrf-999", fakeStorage.getCsrfToken())
+
+        val sent = jar.loadForRequest("https://gymn27minsk.schools.by/m/pupil/1".toHttpUrl())
+        assertTrue(sent.any { it.name == "cf_clearance" && it.value == "clear-xyz" })
+        assertTrue(sent.any { it.name == "csrftoken" && it.value == "fresh-csrf-999" })
+    }
+
+    @Test
+    fun `resolveCaptchaUrl validates finalUrl and builds safe subdomain fallback`() {
+        assertEquals(
+            "https://minsk.schools.by/captcha/?next=/",
+            SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(
+                subdomain = "gymn1",
+                finalUrl = "https://minsk.schools.by/captcha/?next=/"
+            )
+        )
+        assertEquals(
+            "https://gymn1.schools.by/captcha/",
+            SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(
+                subdomain = "gymn1",
+                finalUrl = "https://evil.com/captcha/"
+            )
+        )
+        assertEquals(
+            "https://schools.by/captcha/",
+            SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(subdomain = "../bad", finalUrl = null)
+        )
+        assertEquals(
+            "https://schools.by/captcha/",
+            SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(subdomain = null, finalUrl = null)
+        )
+    }
+
+    @Test
+    fun `isCaptchaChallenge and isLoginRedirect detect challenge and expired sessions`() {
+        assertTrue(SchoolsByRemoteDataSourceImpl.isCaptchaChallenge("https://schools.by/captcha/", "<html></html>"))
+        assertTrue(SchoolsByRemoteDataSourceImpl.isCaptchaChallenge("https://schools.by/login", "<div id=\"captcha_wrapper\"></div>"))
+        assertFalse(SchoolsByRemoteDataSourceImpl.isCaptchaChallenge("https://minsk.schools.by/pupil/1", "<html>Diary</html>"))
+
+        assertTrue(SchoolsByRemoteDataSourceImpl.isLoginRedirect("https://schools.by/login", "<form></form>"))
+        assertTrue(SchoolsByRemoteDataSourceImpl.isLoginRedirect("https://minsk.schools.by/pupil/1", "<form action=\"/login\"><input name=\"csrfmiddlewaretoken\"></form>"))
+        assertFalse(SchoolsByRemoteDataSourceImpl.isLoginRedirect("https://minsk.schools.by/pupil/1", "<html><h1>Профиль ученика</h1></html>"))
+    }
+
+    @Test
     fun `parseAiaExtensionBytes extracts only id-ad-caIssuers URIs and ignores malformed input`() {
         val ocspOid = byteArrayOf(0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01)
         val ocspUri = "http://ocsp.example.com".toByteArray(Charsets.US_ASCII)
@@ -185,6 +260,75 @@ class SecurityValidationTest {
     }
 
     @Test
+    fun `readHttpResponseIncrementally completes on Content-Length without waiting for EOF`() {
+        val payload = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nCERT".toByteArray(Charsets.ISO_8859_1)
+        var offset = 0
+        val hangingStream = object : java.io.InputStream() {
+            override fun read(): Int {
+                return if (offset < payload.size) payload[offset++].toInt() and 0xFF
+                else throw AssertionError("Should not block/read past Content-Length")
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (offset >= payload.size) {
+                    throw AssertionError("Should not block/read past Content-Length")
+                }
+                val toCopy = minOf(len, payload.size - offset)
+                System.arraycopy(payload, offset, b, off, toCopy)
+                offset += toCopy
+                return toCopy
+            }
+        }
+        val outcome = SchoolsByTlsSupport.readHttpResponseIncrementally(hangingStream)
+        assertTrue(outcome is SchoolsByTlsSupport.FetchOutcome.Body)
+        assertEquals(
+            "CERT",
+            String((outcome as SchoolsByTlsSupport.FetchOutcome.Body).bytes, Charsets.ISO_8859_1)
+        )
+
+        val redirectRaw = "HTTP/1.1 302 Found\r\nLocation: http://crt.sectigo.com/next.crt\r\nContent-Length: 0\r\n\r\n"
+            .toByteArray(Charsets.ISO_8859_1)
+        val redirectOutcome = SchoolsByTlsSupport.readHttpResponseIncrementally(
+            java.io.ByteArrayInputStream(redirectRaw)
+        )
+        assertEquals(
+            SchoolsByTlsSupport.FetchOutcome.Redirect("http://crt.sectigo.com/next.crt"),
+            redirectOutcome
+        )
+    }
+
+    @Test
+    fun `orderCertificateChain orders leaf to issuing intermediates`() {
+        val leaf = FakeX509Certificate(
+            byteArrayOf(1),
+            aiaExtension = null,
+            subjectDn = "CN=schools.by",
+            issuerDn = "CN=Intermediate1"
+        )
+        val int1 = FakeX509Certificate(
+            byteArrayOf(2),
+            aiaExtension = null,
+            subjectDn = "CN=Intermediate1",
+            issuerDn = "CN=Intermediate2"
+        )
+        val int2 = FakeX509Certificate(
+            byteArrayOf(3),
+            aiaExtension = null,
+            subjectDn = "CN=Intermediate2",
+            issuerDn = "CN=RootCA"
+        )
+
+        val ordered = SchoolsByTlsSupport.orderCertificateChain(
+            initialChain = arrayOf(leaf),
+            fetchedIntermediates = listOf(int2, int1)
+        )
+        assertEquals(3, ordered.size)
+        assertEquals("CN=schools.by", ordered[0].subjectX500Principal.name)
+        assertEquals("CN=Intermediate1", ordered[1].subjectX500Principal.name)
+        assertEquals("CN=Intermediate2", ordered[2].subjectX500Principal.name)
+    }
+
+    @Test
     fun `SchoolsByTrustManager resolves missing AIA intermediate for schools by but still rejects untrusted chains`() {
         val caIssuersDer = derTlv(
             0x04,
@@ -197,8 +341,18 @@ class SecurityValidationTest {
                 )
             )
         )
-        val leafCert = FakeX509Certificate(byteArrayOf(1), aiaExtension = caIssuersDer)
-        val intermediateCert = FakeX509Certificate(byteArrayOf(2), aiaExtension = null)
+        val leafCert = FakeX509Certificate(
+            byteArrayOf(1),
+            aiaExtension = caIssuersDer,
+            subjectDn = "CN=minsk.schools.by",
+            issuerDn = "CN=IntermediateCA"
+        )
+        val intermediateCert = FakeX509Certificate(
+            byteArrayOf(2),
+            aiaExtension = null,
+            subjectDn = "CN=IntermediateCA",
+            issuerDn = "CN=RootCA"
+        )
 
         var fetcherCalls = 0
         val strictDelegate = object : javax.net.ssl.X509ExtendedTrustManager() {
@@ -252,6 +406,71 @@ class SecurityValidationTest {
     }
 
     @Test
+    fun `loadVerifiedGlobalSignRootR46 verifies official SHA-256 root and augments TrustManager`() {
+        val root = SchoolsByTlsSupport.loadVerifiedGlobalSignRootR46()
+        assertTrue(root.subjectX500Principal.name.contains("GlobalSign Root R46"))
+
+        val platform = SchoolsByTlsSupport.createPlatformTrustManager()
+        val augmented = SchoolsByTlsSupport.createSchoolsByAugmentedTrustManager(platform)
+        assertTrue(augmented != null)
+        assertTrue(augmented!!.acceptedIssuers.any { it.encoded.contentEquals(root.encoded) })
+    }
+
+    @Test
+    fun `SchoolsByTrustManager uses domainFallbackDelegate strictly for schools by`() {
+        val leafCert = FakeX509Certificate(
+            byteArrayOf(1),
+            aiaExtension = null,
+            subjectDn = "CN=schools.by",
+            issuerDn = "CN=GlobalSign GCC R46 EV TLS CA 2020"
+        )
+        val missingAnchorDelegate = object : javax.net.ssl.X509ExtendedTrustManager() {
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+            override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) = Unit
+            override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, socket: java.net.Socket?) = Unit
+            override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, engine: javax.net.ssl.SSLEngine?) = Unit
+            override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {
+                throw java.security.cert.CertificateException(
+                    "Missing anchor",
+                    java.security.cert.CertPathValidatorException("Trust anchor for certification path not found.")
+                )
+            }
+            override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, socket: java.net.Socket?) =
+                checkServerTrusted(chain, authType)
+            override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, engine: javax.net.ssl.SSLEngine?) =
+                checkServerTrusted(chain, authType)
+        }
+        val r46DomainDelegate = object : javax.net.ssl.X509ExtendedTrustManager() {
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+            override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) = Unit
+            override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, socket: java.net.Socket?) = Unit
+            override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, engine: javax.net.ssl.SSLEngine?) = Unit
+            override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, socket: java.net.Socket?) = Unit
+            override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?, engine: javax.net.ssl.SSLEngine?) = Unit
+        }
+
+        var fetcherCalled = false
+        val manager = SchoolsByTlsSupport.SchoolsByTrustManager(
+            delegate = missingAnchorDelegate,
+            intermediateFetcher = {
+                fetcherCalled = true
+                emptyList()
+            },
+            domainFallbackDelegate = r46DomainDelegate
+        )
+
+        val verified = manager.checkServerTrusted(arrayOf(leafCert), "RSA", "schools.by")
+        assertEquals(1, verified.size)
+        assertFalse(fetcherCalled)
+
+        val evilLeaf = FakeX509Certificate(byteArrayOf(7), null, subjectDn = "CN=evil.com", issuerDn = "CN=EvilCA")
+        assertThrows(java.security.cert.CertificateException::class.java) {
+            manager.checkServerTrusted(arrayOf(evilLeaf), "RSA", "evil.com")
+        }
+    }
+
+    @Test
     fun `formatTlsError maps certificate exceptions to readable messages`() {
         val certPathErr = java.security.cert.CertPathValidatorException("Trust anchor for certification path not found.")
         val mapped = SchoolsByTlsSupport.formatTlsError(javax.net.ssl.SSLHandshakeException("Handshake failed").apply { initCause(certPathErr) })
@@ -274,8 +493,13 @@ class SecurityValidationTest {
 
     private class FakeX509Certificate(
         private val rawEncoded: ByteArray,
-        private val aiaExtension: ByteArray?
+        private val aiaExtension: ByteArray?,
+        private val subjectDn: String = "CN=schools.by",
+        private val issuerDn: String = "CN=CA"
     ) : java.security.cert.X509Certificate() {
+        private val subjectPrincipal = javax.security.auth.x500.X500Principal(subjectDn)
+        private val issuerPrincipal = javax.security.auth.x500.X500Principal(issuerDn)
+
         override fun getEncoded(): ByteArray = rawEncoded
         override fun getExtensionValue(oid: String?): ByteArray? =
             if (oid == "1.3.6.1.5.5.7.1.1") aiaExtension else null
@@ -286,8 +510,10 @@ class SecurityValidationTest {
         override fun checkValidity(date: java.util.Date?) = Unit
         override fun getVersion(): Int = 3
         override fun getSerialNumber(): java.math.BigInteger = java.math.BigInteger.ONE
-        override fun getIssuerDN(): java.security.Principal = javax.security.auth.x500.X500Principal("CN=CA")
-        override fun getSubjectDN(): java.security.Principal = javax.security.auth.x500.X500Principal("CN=schools.by")
+        override fun getIssuerDN(): java.security.Principal = issuerPrincipal
+        override fun getSubjectDN(): java.security.Principal = subjectPrincipal
+        override fun getIssuerX500Principal(): javax.security.auth.x500.X500Principal = issuerPrincipal
+        override fun getSubjectX500Principal(): javax.security.auth.x500.X500Principal = subjectPrincipal
         override fun getNotBefore(): java.util.Date = java.util.Date(0)
         override fun getNotAfter(): java.util.Date = java.util.Date(Long.MAX_VALUE)
         override fun getTBSCertificate(): ByteArray = rawEncoded
@@ -309,6 +535,13 @@ class SecurityValidationTest {
         private var sessionCookie: String?,
         private var csrfToken: String?
     ) : SessionStorage {
+        var saveSessionCalls: Int = 0
+        private val _completedHomeworkKeysFlow = MutableStateFlow<Set<String>>(emptySet())
+        private val _unseenNewMarkKeysFlow = MutableStateFlow<Set<String>>(emptySet())
+
+        override val completedHomeworkKeysFlow: StateFlow<Set<String>> = _completedHomeworkKeysFlow
+        override val unseenNewMarkKeysFlow: StateFlow<Set<String>> = _unseenNewMarkKeysFlow
+
         override fun saveSession(
             subdomain: String,
             pupilId: String,
@@ -317,8 +550,14 @@ class SecurityValidationTest {
             sessionCookie: String?,
             csrfToken: String?
         ) {
+            saveSessionCalls++
             if (sessionCookie != null) this.sessionCookie = sessionCookie
             if (csrfToken != null) this.csrfToken = csrfToken
+        }
+
+        override fun saveCookies(sessionCookie: String?, csrfToken: String?) {
+            if (!sessionCookie.isNullOrBlank()) this.sessionCookie = sessionCookie
+            if (!csrfToken.isNullOrBlank()) this.csrfToken = csrfToken
         }
 
         override fun saveProfileDetails(pupilName: String?, schoolName: String?, className: String?) = Unit
@@ -329,7 +568,10 @@ class SecurityValidationTest {
         override fun getClassName(): String? = null
         override fun getSessionCookie(): String? = sessionCookie
         override fun getCsrfToken(): String? = csrfToken
+        override fun hasSecureStorageError(): Boolean = false
         override fun isLoggedIn(): Boolean = true
+        override fun setDemoMode(enabled: Boolean) = Unit
+        override fun isDemoMode(): Boolean = false
         override fun clearSession() {
             sessionCookie = null
             csrfToken = null
@@ -351,9 +593,9 @@ class SecurityValidationTest {
         override fun isPowerSavingEnabled(): Boolean = false
         override fun setLanguageCode(code: String) = Unit
         override fun getLanguageCode(): String = "ru"
-        override fun getCompletedHomeworkKeys(): Set<String> = emptySet()
+        override fun getCompletedHomeworkKeys(): Set<String> = _completedHomeworkKeysFlow.value
         override fun setHomeworkCompleted(lessonKey: String, completed: Boolean) = Unit
-        override fun getUnseenNewMarkKeys(): Set<String> = emptySet()
+        override fun getUnseenNewMarkKeys(): Set<String> = _unseenNewMarkKeysFlow.value
         override fun addUnseenNewMarkKeys(keys: Collection<String>) = Unit
         override fun clearUnseenNewMarkKeys() = Unit
         override fun removeUnseenNewMarkKey(key: String) = Unit

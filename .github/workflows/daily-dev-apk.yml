@@ -1,4 +1,4 @@
-name: Daily Shkolyar Dev & APK Release
+name: Daily Scholar Dev & APK Release
 
 on:
   schedule:
@@ -44,26 +44,48 @@ jobs:
 
       - name: Commit & push improvements
         if: steps.ai_dev.outputs.changed == 'true'
+        env:
+          AI_VERSION: ${{ steps.ai_dev.outputs.version }}
+          AI_SUMMARY: ${{ steps.ai_dev.outputs.summary }}
         run: |
-          git config user.name "Shkolyar AI Bot"
+          git config user.name "Scholar AI Bot"
           git config user.email "actions@users.noreply.github.com"
           git add -A
-          git commit -m "v${{ steps.ai_dev.outputs.version }}: ${{ steps.ai_dev.outputs.summary }}"
+          git commit -m "v${AI_VERSION}: ${AI_SUMMARY}"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
           git push
 
       - name: Build release APK
+        if: steps.ai_dev.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --console=plain -Dorg.gradle.java.home="$JAVA_HOME"
 
+      - name: Upload APK artifact
+        if: steps.ai_dev.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scholar-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: warn
+
       - name: Send APK to Telegram
+        if: steps.ai_dev.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          AI_VERSION: ${{ steps.ai_dev.outputs.version }}
+          AI_SUMMARY: ${{ steps.ai_dev.outputs.summary }}
         run: |
-          APK_NAME="Shkolyar_v${{ steps.ai_dev.outputs.version }}.apk"
+          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_ID}" ]; then
+            echo "Telegram secrets not configured; skipping APK upload."
+            exit 0
+          fi
+          APK_NAME="Scholar_v${AI_VERSION}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          CAPTION="Scholar v${AI_VERSION}: ${AI_SUMMARY}"
+          CAPTION="${CAPTION:0:1000}"
           curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
             -F "chat_id=${TELEGRAM_CHAT_ID}" \
             -F "document=@${APK_NAME}" \
-            -F "caption=Shkolyar v${{ steps.ai_dev.outputs.version }}: ${{ steps.ai_dev.outputs.summary }}"
+            -F "caption=${CAPTION}"
