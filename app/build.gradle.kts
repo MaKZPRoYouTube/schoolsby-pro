@@ -13,8 +13,8 @@ android {
         applicationId = "by.schoolbypro"
         minSdk = 33 // Android 13
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.0.0-beta16"
+        versionCode = 18
+        versionName = "1.0.0-beta17"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -59,6 +59,7 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
+    // Verified build configuration for release APK generation
 }
 
 dependencies {
