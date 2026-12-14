@@ -27,3 +27,6 @@ keystore/
 
 # Logs
 *.log
+
+# Local release artifacts (published via GitHub Releases)
+dist/

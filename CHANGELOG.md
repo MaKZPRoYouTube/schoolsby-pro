@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta17] — 2026-12-14
+
+Первый релиз с настоящей release-подписью и полным обновлением дизайна.
+
 ### Added
 
 - CI-workflow (`.github/workflows/ci.yml`): unit-тесты, lint и debug-сборка на PR и в `main`.

@@ -81,7 +81,31 @@ base64 -w0 keystore/scholar-release.jks > keystore.b64
 7. Установите APK поверх предыдущей версии на тестовом устройстве — обновление должно пройти
    без удаления приложения.
 
-## 5. Чек-лист перед публикацией
+## 5. Прямая публикация APK (без Google Play)
+
+Основной канал распространения — APK на странице GitHub Releases.
+
+1. Соберите релиз локально (см. раздел 2).
+2. Скопируйте APK и `mapping.txt` в `dist/` (папка в `.gitignore`):
+
+   ```bash
+   mkdir -p dist
+   cp app/build/outputs/apk/release/app-release.apk dist/Scholar-<version>.apk
+   cp app/build/outputs/mapping/release/mapping.txt dist/mapping-<version>.txt
+   ```
+
+3. Посчитайте контрольную сумму:
+
+   ```bash
+   cd dist && sha256sum Scholar-<version>.apk | tee Scholar-<version>.apk.sha256
+   ```
+
+4. Создайте заметки `docs/releases/v<version>.md` и приложите APK, `mapping.txt` и
+   контрольную сумму к релизу вручную либо через workflow.
+5. При смене ключа подписи предупредите пользователей: обновление поверх старой
+   debug-подписи невозможно, требуется однократная переустановка.
+
+## 6. Чек-лист перед публикацией
 
 - [ ] `versionCode` больше предыдущего
 - [ ] unit-тесты и lint зелёные
