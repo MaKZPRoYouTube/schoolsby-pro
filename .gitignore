@@ -1,18 +1,29 @@
-# Gradle & Build outputs
+# Gradle & build outputs
 .gradle/
 .kotlin/
 build/
 app/build/
+*.hprof
 
 # Local configuration & IDE
 local.properties
 .idea/
 *.iml
 .DS_Store
+captures/
 
-# Generated APKs & local test databases
+# Generated APKs, bundles and local databases
 *.apk
 *.aab
 *.db
 *.db-wal
 *.db-shm
+
+# Release signing material — never commit
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# Logs
+*.log

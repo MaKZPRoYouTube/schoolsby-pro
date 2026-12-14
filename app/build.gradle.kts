@@ -1,9 +1,51 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+/**
+ * Release signing is intentionally decoupled from the repository.
+ *
+ * Preferred source (local builds): `keystore.properties` in the repository root:
+ *
+ *   storeFile=keystore/scholar-release.jks
+ *   storePassword=...
+ *   keyAlias=scholar
+ *   keyPassword=...
+ *
+ * CI falls back to environment variables:
+ *   RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
+ *
+ * Neither the keystore nor its passwords are committed. A release build without
+ * signing material fails on purpose — shipping an unsigned or debug-signed APK
+ * breaks update compatibility for every installed copy.
+ */
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(property: String, environment: String): String? =
+    keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(environment)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "RELEASE_STORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "RELEASE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "RELEASE_KEY_PASSWORD")
+
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { !it.isNullOrBlank() } && rootProject.file(releaseStoreFile!!).isFile
 
 android {
     namespace = "by.schoolbypro"
@@ -13,29 +55,38 @@ android {
         applicationId = "by.schoolbypro"
         minSdk = 33 // Android 13
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.0.0-beta16"
+        versionCode = 18
+        versionName = "1.0.0-beta17"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        // No custom debug config: AGP manages ~/.android/debug.keystore itself,
+        // so `assembleDebug` also works from a clean checkout and in CI.
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -56,9 +107,44 @@ android {
     }
 
     lint {
-        checkReleaseBuilds = false
-        abortOnError = false
+        checkReleaseBuilds = true
+        abortOnError = true
+        // Warnings are tracked in the report; only errors gate the build for now.
+        warningsAsErrors = false
     }
+}
+
+// Fail early and with an actionable message when a release artifact is requested
+// without signing material, instead of silently producing an unsigned APK.
+// A dedicated task (no outputs) always runs, even when packaging is up-to-date.
+val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    group = "verification"
+    description = "Checks that release signing material is configured."
+    doLast {
+        if (!hasReleaseSigning) {
+            throw GradleException(
+                """
+                Release signing is not configured.
+
+                Create `keystore.properties` in the repository root:
+                  storeFile=keystore/scholar-release.jks
+                  storePassword=<password>
+                  keyAlias=scholar
+                  keyPassword=<password>
+
+                …or provide RELEASE_STORE_FILE / RELEASE_STORE_PASSWORD /
+                RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD environment variables.
+                See docs/RELEASING.md for details.
+                """.trimIndent()
+            )
+        }
+    }
+}
+
+tasks.matching {
+    it.name in setOf("assembleRelease", "bundleRelease", "packageRelease")
+}.configureEach {
+    dependsOn(verifyReleaseSigning)
 }
 
 dependencies {
