@@ -8,8 +8,13 @@ import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.network.TlsCertificateException
 import java.io.IOException
 
-/** Maps a data-layer failure (including wrapped causes) to a localized UI category. */
-internal fun Throwable?.toAppError(): AppError {
+/**
+ * Maps a data-layer failure (including wrapped causes) to a localized UI category.
+ *
+ * Callers must only invoke this for an actual failure, e.g. `ex?.toAppError()?.messageRes`,
+ * so a successful result keeps the error banner empty.
+ */
+internal fun Throwable.toAppError(): AppError {
     var current: Throwable? = this
     val seen = HashSet<Throwable>()
     while (current != null && seen.add(current)) {

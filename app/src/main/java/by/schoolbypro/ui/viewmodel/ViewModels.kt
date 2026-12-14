@@ -220,7 +220,7 @@ class AuthViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     errorMessage = null,
-                    errorRes = ex.toAppError().messageRes,
+                    errorRes = ex?.toAppError()?.messageRes,
                     showCaptchaDialog = isCaptcha && captchaUrl != null,
                     captchaUrl = captchaUrl
                 )
@@ -487,7 +487,7 @@ class HomeViewModel(
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
                 syncError = null,
-                syncErrorRes = ex.toAppError().messageRes,
+                syncErrorRes = ex?.toAppError()?.messageRes,
                 showCaptchaDialog = isCaptcha,
                 captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
                 sessionExpired = isExpired,
@@ -824,7 +824,7 @@ class DiaryViewModel(
                     it.copy(
                         isSyncing = false,
                         syncError = null,
-                        syncErrorRes = ex.toAppError().messageRes,
+                        syncErrorRes = ex?.toAppError()?.messageRes,
                         showCaptchaDialog = isCaptcha && captchaUrl != null,
                         captchaUrl = captchaUrl,
                         sessionExpired = isExpired
@@ -1045,7 +1045,7 @@ class AnalyticsViewModel(
             _uiState.value = _uiState.value.copy(
                 isSyncingTermMarks = false,
                 syncError = null,
-                syncErrorRes = ex.toAppError().messageRes,
+                syncErrorRes = ex?.toAppError()?.messageRes,
                 showCaptchaDialog = ex is CaptchaRequiredException,
                 captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
                 sessionExpired = ex is SessionExpiredException,
@@ -1066,7 +1066,7 @@ class AnalyticsViewModel(
             _uiState.value = _uiState.value.copy(
                 isSyncingWeeks = false,
                 syncError = null,
-                syncErrorRes = ex.toAppError().messageRes,
+                syncErrorRes = ex?.toAppError()?.messageRes,
                 showCaptchaDialog = ex is CaptchaRequiredException,
                 captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
                 sessionExpired = ex is SessionExpiredException

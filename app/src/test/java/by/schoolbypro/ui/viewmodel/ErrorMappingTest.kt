@@ -28,6 +28,5 @@ class ErrorMappingTest {
         assertEquals(AppError.NETWORK, IOException("timeout").toAppError())
         assertEquals(AppError.NETWORK, RuntimeException(IOException("wrapped")).toAppError())
         assertEquals(AppError.UNKNOWN, IllegalStateException("boom").toAppError())
-        assertEquals(AppError.UNKNOWN, null.toAppError())
     }
 }
