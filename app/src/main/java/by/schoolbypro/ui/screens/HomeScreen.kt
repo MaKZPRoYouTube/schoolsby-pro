@@ -395,17 +395,19 @@ fun HomeScreen(
             // Marks Section Header
             item(key = "marks_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = stringResource(R.string.home_marks_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontFamily = PlusJakartaFontFamily,
+                            text = stringResource(R.string.home_marks_title).uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            letterSpacing = 0.8.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                         )
                         if (state.unseenNewMarksCount > 0) {
                             Spacer(modifier = Modifier.width(8.dp))
@@ -413,12 +415,12 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(MaterialTheme.colorScheme.primary)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
                             ) {
                                 Text(
                                     text = "+${state.unseenNewMarksCount}",
                                     color = MaterialTheme.colorScheme.onPrimary,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -428,15 +430,18 @@ fun HomeScreen(
                     if (state.unseenNewMarksCount > 0) {
                         TextButton(
                             onClick = { viewModel.markAllMarksSeen() },
-                            modifier = Modifier.testTag("home_mark_all_read_button")
+                            modifier = Modifier
+                                .height(28.dp)
+                                .testTag("home_mark_all_read_button"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DoneAll,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.home_mark_read_all), fontSize = 12.sp)
+                            Text(stringResource(R.string.home_mark_read_all), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -649,8 +654,8 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
     val density = LocalUiDensity.current
 
     GlassCard(
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.45f else 0.65f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     ) {
         Column(modifier = Modifier.padding(density.cardPadding)) {
             Row(
@@ -756,35 +761,41 @@ private fun SectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontFamily = PlusJakartaFontFamily,
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            letterSpacing = 0.8.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            if (onClick != null) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
+        if (onClick != null || !subtitle.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                if (onClick != null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
     }
@@ -850,7 +861,7 @@ private fun HomeLessonRow(
     ) {
         Box(
             modifier = Modifier
-                .size(if (density.isCompact) 28.dp else 32.dp)
+                .size(if (density.isCompact) 30.dp else 34.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center
