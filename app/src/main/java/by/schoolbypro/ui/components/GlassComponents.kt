@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,7 +17,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +31,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -54,9 +60,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +72,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -71,21 +80,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shader
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -110,12 +120,60 @@ import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.withTabularNumerals
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+val LocalRootHazeState = compositionLocalOf<HazeState?> { null }
+val LocalScreenHazeState = compositionLocalOf<HazeState?> { null }
+val LocalBackdropHazeState = compositionLocalOf<HazeState?> { null }
+val LocalFloatingIconHazeState = compositionLocalOf<HazeState?> { null }
+
+internal fun Modifier.appleBackdropBlur(
+    hazeState: HazeState?,
+    backgroundColor: Color,
+    tintColor: Color,
+    fallbackTintColor: Color,
+    accentTintColor: Color = Color.Transparent,
+    blurRadius: Dp = 22.dp,
+    noiseFactor: Float = 0.045f,
+    alpha: Float = 1f,
+    blurEnabled: Boolean = true,
+    progressive: HazeProgressive? = null
+): Modifier {
+    val clampedAlpha = alpha.coerceIn(0f, 1f)
+    if (hazeState == null || clampedAlpha <= 0.01f) return this
+    val safeBackgroundColor = backgroundColor.takeOrElse { Color.Black }
+    val effectiveBlur = blurEnabled && HazeDefaults.blurEnabled()
+    return this.hazeChild(state = hazeState) {
+        this.backgroundColor = safeBackgroundColor
+        this.blurEnabled = effectiveBlur
+        this.blurRadius = blurRadius
+        this.noiseFactor = noiseFactor
+        this.alpha = clampedAlpha
+        this.inputScale = HazeInputScale.Auto
+        this.tints = buildList {
+            add(HazeTint(tintColor))
+            if (accentTintColor.alpha > 0f) {
+                add(HazeTint(accentTintColor))
+            }
+        }
+        this.fallbackTint = HazeTint(fallbackTintColor)
+        this.progressive = progressive
+    }
+}
+
 /**
- * Clean minimalist grouped content card (120fps safe — no shader blur on scrolling cards per Apple HIG).
+ * Crystal-clear Apple iOS 27 Liquid Glass grouped content card:
+ * - Translucent glass surface blurring the atmospheric Pantone backdrop underneath (via LocalBackdropHazeState)
+ * - Crisp multi-angle Fresnel rim highlight + subtle outer contrast hairline so clear glass pops on light themes
+ * - Top zenith specular wash for depth without sacrificing 120fps scrolling
  */
 @Composable
 fun GlassCard(
@@ -128,29 +186,61 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val appearance = LocalAppearance.current
+    val backdropHaze = LocalBackdropHazeState.current
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
     val shape = shapeOverride ?: remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
-    val resolvedContainer = containerColor ?: if (appearance.powerSavingMode) {
-        MaterialTheme.colorScheme.surface
+    val hasRealBackdropBlur = backdropHaze != null && !appearance.powerSavingMode && HazeDefaults.blurEnabled()
+
+    val resolvedGlassTint = if (appearance.powerSavingMode) {
+        containerColor ?: MaterialTheme.colorScheme.surface
+    } else if (containerColor != null) {
+        containerColor.copy(alpha = (containerColor.alpha * if (hasRealBackdropBlur) 0.78f else 0.92f).coerceIn(0.28f, 0.88f))
+    } else if (appearance.isDark) {
+        Color(0xFF1A1B22).copy(alpha = if (hasRealBackdropBlur) 0.44f else 0.56f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.94f else 0.97f)
+        Color.White.copy(alpha = if (hasRealBackdropBlur) 0.42f else 0.56f)
+    }
+
+    val fallbackFill = if (appearance.powerSavingMode) {
+        resolvedGlassTint
+    } else if (containerColor != null) {
+        containerColor
+    } else if (appearance.isDark) {
+        Color(0xFF1D1D24).copy(alpha = 0.72f)
+    } else {
+        Color.White.copy(alpha = 0.74f)
     }
 
     val outline = MaterialTheme.colorScheme.outlineVariant
     val borderStroke = remember(borderColor, outline, appearance.isDark, appearance.powerSavingMode) {
         if (borderColor != null) {
-            BorderStroke(0.75.dp, borderColor)
+            BorderStroke(0.9.dp, borderColor)
         } else if (appearance.powerSavingMode) {
             BorderStroke(0.75.dp, outline.copy(alpha = 0.5f))
         } else {
-            val specularBrush = Brush.verticalGradient(
+            val specularBrush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.92f),
-                    outline.copy(alpha = if (appearance.isDark) 0.42f else 0.52f)
+                    Color.White.copy(alpha = if (appearance.isDark) 0.34f else 0.98f),
+                    outline.copy(alpha = if (appearance.isDark) 0.30f else 0.24f),
+                    Color.White.copy(alpha = if (appearance.isDark) 0.18f else 0.80f)
                 )
             )
-            BorderStroke(0.8.dp, specularBrush)
+            BorderStroke(1.dp, specularBrush)
         }
+    }
+
+    val elevatedModifier = if (!appearance.powerSavingMode) {
+        modifier.shadow(
+            elevation = if (appearance.isDark) 6.dp else 10.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.28f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.24f else 0.08f)
+        )
+    } else {
+        modifier
     }
 
     val interactiveModifier = if (onClick != null) {
@@ -161,7 +251,7 @@ fun GlassCard(
             animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
             label = "card_press_scale"
         )
-        modifier
+        elevatedModifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -173,29 +263,61 @@ fun GlassCard(
                 onClick = onClick
             )
     } else {
-        modifier
+        elevatedModifier.clip(shape)
+    }
+
+    val glassModifier = if (hasRealBackdropBlur) {
+        interactiveModifier.appleBackdropBlur(
+            hazeState = backdropHaze,
+            backgroundColor = backgroundColor,
+            tintColor = resolvedGlassTint,
+            fallbackTintColor = fallbackFill,
+            accentTintColor = primary.copy(alpha = if (appearance.isDark) 0.05f else 0.03f),
+            blurRadius = 18.dp,
+            noiseFactor = 0.03f,
+            blurEnabled = true
+        )
+    } else {
+        interactiveModifier
     }
 
     Surface(
-        modifier = interactiveModifier,
+        modifier = glassModifier,
         shape = shape,
-        color = resolvedContainer,
+        color = if (hasRealBackdropBlur) Color.Transparent else resolvedGlassTint,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = borderStroke
     ) {
-        Column(content = content)
+        Column(
+            modifier = Modifier.drawWithCache {
+                val topSheen = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = if (appearance.isDark) 0.11f else 0.44f),
+                        0.26f to Color.White.copy(alpha = if (appearance.isDark) 0.02f else 0.12f),
+                        1.0f to Color.Transparent
+                    )
+                )
+                onDrawBehind {
+                    if (!appearance.powerSavingMode) {
+                        drawRect(brush = topSheen)
+                    }
+                }
+            },
+            content = content
+        )
     }
 }
 
 /**
- * Full-bleed Apple-minimalist backdrop spanning edge-to-edge behind status bar and navigation bar.
- * Uses an AGSL radial silk shader on Android 13+ with zero overdraw.
+ * Full-bleed Apple-minimalist luminous Pantone mesh backdrop spanning edge-to-edge behind status bar and navigation bar.
+ * Uses an AGSL 5-bloom silk mesh shader on Android 13+ and rich radial gradients below API 33,
+ * giving translucent glass cards and floating Liquid Glass capsules real chromatic depth to refract.
  */
 @Composable
 fun AmbientBackdrop(
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit
+    content: @Composable BoxScope.() -> Unit = {}
 ) {
     val appearance = LocalAppearance.current
     val bg = MaterialTheme.colorScheme.background
@@ -208,29 +330,63 @@ fun AmbientBackdrop(
                 .fillMaxSize()
                 .background(bg)
                 .drawWithCache {
-                    if (appearance.powerSavingMode) {
-                        onDrawBehind { }
-                    } else if (silkShader != null && size.width > 1f && size.height > 1f) {
-                        val shaderBrush = object : ShaderBrush() {
-                            override fun createShader(size: Size): Shader = silkShader
-                        }
-                        onDrawBehind {
-                            silkShader.setFloatUniform("uSize", size.width, size.height)
-                            silkShader.setFloatUniform("uIsDark", if (appearance.isDark) 1f else 0f)
-                            silkShader.setColorUniform("uPrimaryColor", primary.toArgb())
-                            silkShader.setColorUniform("uBgColor", bg.toArgb())
-                            drawRect(brush = shaderBrush)
-                        }
-                    } else {
-                        val subtleTopWash = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to primary.copy(alpha = if (appearance.isDark) 0.10f else 0.06f),
-                                0.35f to primary.copy(alpha = if (appearance.isDark) 0.03f else 0.02f),
-                                1.0f to Color.Transparent
+                    val orbRadiusTop = size.maxDimension * 0.72f
+                    val orbRadiusBottom = size.maxDimension * 0.66f
+                    val topOrbBrush = Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = if (appearance.isDark) 0.38f else 0.28f),
+                            primary.copy(alpha = if (appearance.isDark) 0.14f else 0.10f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.84f, size.height * 0.10f),
+                        radius = orbRadiusTop.coerceAtLeast(1f)
+                    )
+                    val leftOrbBrush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF52B8FA).copy(alpha = if (appearance.isDark) 0.26f else 0.22f),
+                            primary.copy(alpha = if (appearance.isDark) 0.10f else 0.06f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.10f, size.height * 0.24f),
+                        radius = (size.maxDimension * 0.56f).coerceAtLeast(1f)
+                    )
+                    val midOrbBrush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF9F7AEA).copy(alpha = if (appearance.isDark) 0.22f else 0.16f),
+                            primary.copy(alpha = if (appearance.isDark) 0.08f else 0.05f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.35f, size.height * 0.56f),
+                        radius = (size.maxDimension * 0.58f).coerceAtLeast(1f)
+                    )
+                    val bottomOrbBrush = Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = if (appearance.isDark) 0.30f else 0.22f),
+                            Color(0xFF60A5FA).copy(alpha = if (appearance.isDark) 0.14f else 0.12f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.52f, size.height * 0.93f),
+                        radius = orbRadiusBottom.coerceAtLeast(1f)
+                    )
+                    val shaderBrush = createPlatformShaderBrush(silkShader)
+                    onDrawBehind {
+                        if (appearance.powerSavingMode) return@onDrawBehind
+                        val drawn = if (silkShader != null && shaderBrush != null && size.width > 1f && size.height > 1f) {
+                            drawAmbientSilkHandle(
+                                handle = silkShader,
+                                brush = shaderBrush,
+                                isDark = appearance.isDark,
+                                primary = primary,
+                                bg = bg
                             )
-                        )
-                        onDrawBehind {
-                            drawRect(brush = subtleTopWash)
+                        } else {
+                            false
+                        }
+                        if (!drawn) {
+                            drawRect(brush = topOrbBrush)
+                            drawRect(brush = leftOrbBrush)
+                            drawRect(brush = midOrbBrush)
+                            drawRect(brush = bottomOrbBrush)
                         }
                     }
                 }
@@ -241,79 +397,203 @@ fun AmbientBackdrop(
 }
 
 /**
- * Apple iOS 26/27 Liquid Glass full-bleed top navigation bar.
- * - Transparent at rest (scroll == 0) so content breathes without boxed seams.
- * - Transitions smoothly into an optical frosted top bar with specular zenith wash & hairline border when scrolled.
+ * Floating iOS 27 Liquid Glass Pill container with real-time Haze backdrop blur,
+ * GPU edge refraction/dispersion, and crisp specular Fresnel rim.
  */
 @Composable
-fun LiquidGlassTopBar(
-    isScrolled: Boolean = true,
-    scrollProgress: Float = if (isScrolled) 1f else 0f,
-    isLoading: Boolean = false,
+fun LiquidGlassFloatingPill(
     modifier: Modifier = Modifier,
-    onHeightMeasured: ((Dp) -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
+    hazeState: HazeState? = LocalScreenHazeState.current,
+    cornerRadius: Dp = 24.dp,
+    refractionStrength: Dp = 8.dp,
+    content: @Composable RowScope.() -> Unit
 ) {
     val appearance = LocalAppearance.current
-    val surfaceColor = MaterialTheme.colorScheme.surface
+    val backgroundColor = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val pillShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val glassShader = rememberLiquidGlassShader()
+
+    val hasRealBlur = hazeState != null && !appearance.powerSavingMode && HazeDefaults.blurEnabled()
+    val glassFill = if (appearance.powerSavingMode) {
+        surface
+    } else if (hasRealBlur) {
+        if (appearance.isDark) Color(0xFF1A1B22).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.18f)
+    } else {
+        surface.copy(alpha = if (appearance.isDark) 0.78f else 0.78f)
+    }
+    val fallbackTint = surface.copy(alpha = if (appearance.isDark) 0.88f else 0.88f)
+
+    Box(
+        modifier = modifier
+            .then(
+                if (!appearance.powerSavingMode) {
+                    Modifier.shadow(
+                        elevation = if (appearance.isDark) 14.dp else 12.dp,
+                        shape = pillShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.42f else 0.14f),
+                        spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.36f else 0.10f)
+                    )
+                } else Modifier
+            )
+            .clip(pillShape)
+    ) {
+        // Layer A: Real-time blurred & edge-refracted backdrop (leaves foreground text/icons razor sharp)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(pillShape)
+                .appleBackdropBlur(
+                    hazeState = hazeState,
+                    backgroundColor = backgroundColor,
+                    tintColor = glassFill,
+                    fallbackTintColor = fallbackTint,
+                    accentTintColor = primary.copy(alpha = if (appearance.isDark) 0.06f else 0.03f),
+                    blurRadius = 22.dp,
+                    noiseFactor = 0.04f,
+                    blurEnabled = !appearance.powerSavingMode
+                )
+                .liquidGlassRefraction(
+                    cornerRadius = cornerRadius,
+                    enabled = hasRealBlur && !appearance.powerSavingMode,
+                    refractionStrength = refractionStrength,
+                    chromaticSpread = 1.6.dp
+                )
+        )
+
+        // Layer B: Optical Fresnel glass rim & zenith catchlight
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .liquidGlassSurface(
+                    cornerRadius = cornerRadius,
+                    glassFill = glassFill,
+                    tintColor = primary,
+                    isDark = appearance.isDark,
+                    powerSavingMode = appearance.powerSavingMode,
+                    shader = glassShader,
+                    hasBackdropBlur = hasRealBlur,
+                    outlineColor = outline
+                )
+        )
+
+        // Layer C: Crisp foreground actions / labels
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
+}
+
+/**
+ * True iOS 27 Floating Glass Top Toolbar — zero full-width bar strip, zero horizontal divider line.
+ * Renders a soft edge-feather scrim behind the status bar plus separated floating Liquid Glass pills
+ * (an inline title capsule that materializes on scroll, and floating action buttons/capsules on the right).
+ */
+@Composable
+fun LiquidGlassFloatingTopBar(
+    scrollProgress: Float = 0f,
+    isLoading: Boolean = false,
+    modifier: Modifier = Modifier,
+    alwaysShowLeading: Boolean = false,
+    onHeightMeasured: ((Dp) -> Unit)? = null,
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null
+) {
+    val appearance = LocalAppearance.current
+    val screenHazeState = LocalScreenHazeState.current
+    val backgroundColor = MaterialTheme.colorScheme.background
     val density = LocalDensity.current
 
     val clampedProgress = scrollProgress.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = clampedProgress,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 120),
-        label = "tg_topbar_progress"
+        animationSpec = tween(if (appearance.powerSavingMode) 0 else 140),
+        label = "floating_topbar_progress"
     )
-    val bgAlpha = if (appearance.powerSavingMode) {
-        if (animatedProgress > 0.05f) 1f else 0f
-    } else {
-        (if (appearance.isDark) 0.86f else 0.88f) * animatedProgress
-    }
-    val glassReveal = if (appearance.powerSavingMode) 0f else animatedProgress
-    val dividerAlpha = 0.55f * animatedProgress
+    val leadingVisibility = if (alwaysShowLeading) 1f else ((animatedProgress - 0.12f) / 0.68f).coerceIn(0f, 1f)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .onSizeChanged { size ->
-                if (onHeightMeasured != null) {
-                    onHeightMeasured(with(density) { size.height.toDp() })
-                }
-            }
-            .background(surfaceColor.copy(alpha = bgAlpha))
-            .drawWithCache {
-                val topSheen = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (appearance.isDark) 0.07f else 0.48f),
-                        primary.copy(alpha = if (appearance.isDark) 0.045f else 0.025f),
-                        Color.Transparent
+    CompositionLocalProvider(LocalFloatingIconHazeState provides screenHazeState) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .drawWithCache {
+                    val featherBrush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to backgroundColor.copy(alpha = 0.56f * animatedProgress),
+                            0.65f to backgroundColor.copy(alpha = 0.24f * animatedProgress),
+                            1.0f to Color.Transparent
+                        )
                     )
-                )
-                onDrawBehind {
-                    if (glassReveal > 0.01f) {
-                        drawRect(brush = topSheen, alpha = glassReveal)
+                    onDrawBehind {
+                        if (animatedProgress > 0.02f) {
+                            drawRect(brush = featherBrush)
+                        }
                     }
                 }
-            }
-            .statusBarsPadding()
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter
+                .onSizeChanged { size ->
+                    if (onHeightMeasured != null) {
+                        onHeightMeasured(with(density) { size.height.toDp() })
+                    }
+                }
+                .statusBarsPadding()
+                .padding(top = 6.dp, bottom = 6.dp)
         ) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                content = content
-            )
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (leadingContent != null && leadingVisibility > 0.02f) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(end = 10.dp)
+                                .graphicsLayer {
+                                    alpha = leadingVisibility
+                                    if (!appearance.powerSavingMode) {
+                                        val s = 0.92f + (0.08f * leadingVisibility)
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = leadingContent
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    if (trailingContent != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            content = trailingContent
+                        )
+                    }
+                }
+
+                if (isLoading) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    AppleLinearLoadingBar(
+                        visible = true,
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                    )
+                }
+            }
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
-        )
-        AppleLinearLoadingBar(visible = isLoading)
     }
 }
 
@@ -428,9 +708,10 @@ data class LiquidNavItem(
 )
 
 /**
- * Floating iOS 26/27 Liquid Glass bottom navigation capsule:
- * - AGSL SDF optical rim lensing & touch-reactive specular sheen (draw phase, 120fps)
- * - Concentric inner active pill (R_inner = 28 - 5 = 23.dp) with layout-lambda offset & lensing stretch
+ * Floating iOS 27 Liquid Glass bottom navigation capsule:
+ * - Real-time Haze RenderEffect backdrop blur + GPU curved-edge optical refraction & chromatic dispersion
+ * - AGSL SDF Fresnel rim, zenith catchlight, and interactive finger caustics (draw phase, 120fps)
+ * - Live draggable Liquid Glass droplet lens that tracks finger scrubbing smoothly across tabs with elastic stretch
  */
 @Composable
 fun LiquidGlassBottomBar(
@@ -440,11 +721,14 @@ fun LiquidGlassBottomBar(
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalAppearance.current
+    val rootHazeState = LocalRootHazeState.current
+    val backgroundColor = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
-    val bg = MaterialTheme.colorScheme.background
     val outline = MaterialTheme.colorScheme.outlineVariant
     val glassShader = rememberLiquidGlassShader()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
 
     val outerRadius = 32.dp
     val innerInset = 4.dp
@@ -452,14 +736,22 @@ fun LiquidGlassBottomBar(
     val barShape = remember { RoundedCornerShape(outerRadius) }
     val pillShape = remember { RoundedCornerShape(innerRadius) }
 
+    val hasRealBlur = rootHazeState != null && !appearance.powerSavingMode && HazeDefaults.blurEnabled()
     val glassFill = if (appearance.powerSavingMode) {
         surface
+    } else if (hasRealBlur) {
+        if (appearance.isDark) Color(0xFF16171E).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.16f)
     } else {
-        surface.copy(alpha = if (appearance.isDark) 0.80f else 0.84f)
+        surface.copy(alpha = if (appearance.isDark) 0.78f else 0.76f)
     }
+    val fallbackTint = surface.copy(alpha = if (appearance.isDark) 0.88f else 0.88f)
 
     var isBarPressed by remember { mutableStateOf(false) }
     var lightOrigin by remember { mutableStateOf(Offset(0.24f, 0.10f)) }
+    var dragSlotFloat by remember { mutableStateOf<Float?>(null) }
+    var dragStretch by remember { mutableFloatStateOf(0f) }
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnSelect by rememberUpdatedState(onSelect)
 
     val pressProgress by animateFloatAsState(
         targetValue = if (isBarPressed && !appearance.powerSavingMode) 1f else 0f,
@@ -467,21 +759,31 @@ fun LiquidGlassBottomBar(
         label = "liquid_bar_press"
     )
 
-    // Subtle bottom vignette so scrolling cards cleanly float beneath the iOS 27 Liquid Glass capsule
+    val count = items.size.coerceAtLeast(1)
+    val clampedIndex = selectedIndex.coerceIn(0, count - 1)
+    val targetSlot = dragSlotFloat ?: clampedIndex.toFloat()
+
+    val animatedSlotIndex by animateFloatAsState(
+        targetValue = targetSlot,
+        animationSpec = when {
+            appearance.powerSavingMode -> tween(0)
+            dragSlotFloat != null -> snap()
+            else -> AppleSprings.Capsule
+        },
+        label = "tg_glass_pill_travel"
+    )
+    val visualSelectedIndex = if (dragSlotFloat != null) {
+        animatedSlotIndex.roundToInt().coerceIn(0, count - 1)
+    } else {
+        clampedIndex
+    }
+
+    // Keep outer wrapper transparent so scrolling cards pass directly underneath the floating glass capsule
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.45f to bg.copy(alpha = if (appearance.isDark) 0.36f else 0.34f),
-                        1.0f to bg.copy(alpha = if (appearance.isDark) 0.78f else 0.74f)
-                    )
-                )
-            )
             .navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -489,10 +791,21 @@ fun LiquidGlassBottomBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val s = 1f + (0.012f * pressProgress)
+                    val s = 1f + (0.018f * pressProgress)
                     scaleX = s
                     scaleY = s
                 }
+                .then(
+                    if (!appearance.powerSavingMode) {
+                        Modifier.shadow(
+                            elevation = if (appearance.isDark) 22.dp else 18.dp,
+                            shape = barShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.48f else 0.16f),
+                            spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.42f else 0.12f)
+                        )
+                    } else Modifier
+                )
                 .pointerInput(appearance.powerSavingMode) {
                     if (appearance.powerSavingMode) return@pointerInput
                     awaitPointerEventScope {
@@ -509,84 +822,185 @@ fun LiquidGlassBottomBar(
                     }
                 }
                 .clip(barShape)
-                .liquidGlassSurface(
-                    cornerRadius = outerRadius,
-                    glassFill = glassFill,
-                    tintColor = primary,
-                    isDark = appearance.isDark,
-                    powerSavingMode = appearance.powerSavingMode,
-                    shader = glassShader,
-                    lightOriginProvider = { lightOrigin },
-                    pressProgressProvider = { pressProgress },
-                    outlineColor = outline
-                )
         ) {
+            // Layer A: Real-time blurred & edge-refracted backdrop behind the glass capsule (foreground stays sharp!)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(barShape)
+                    .appleBackdropBlur(
+                        hazeState = rootHazeState,
+                        backgroundColor = backgroundColor,
+                        tintColor = glassFill,
+                        fallbackTintColor = fallbackTint,
+                        accentTintColor = primary.copy(alpha = if (appearance.isDark) 0.08f else 0.05f),
+                        blurRadius = 22.dp,
+                        noiseFactor = 0.04f,
+                        blurEnabled = !appearance.powerSavingMode
+                    )
+                    .liquidGlassRefraction(
+                        cornerRadius = outerRadius,
+                        enabled = hasRealBlur && !appearance.powerSavingMode,
+                        refractionStrength = 12.dp,
+                        chromaticSpread = 2.1.dp
+                    )
+            )
+
+            // Layer B: Optical Fresnel glass rim, chromatic bevel & touch caustics
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .liquidGlassSurface(
+                        cornerRadius = outerRadius,
+                        glassFill = glassFill,
+                        tintColor = primary,
+                        isDark = appearance.isDark,
+                        powerSavingMode = appearance.powerSavingMode,
+                        shader = glassShader,
+                        hasBackdropBlur = hasRealBlur,
+                        lightOriginProvider = { lightOrigin },
+                        pressProgressProvider = { pressProgress },
+                        outlineColor = outline
+                    )
+            )
+
+            // Layer C: Draggable droplet lens + foreground tab items
+            val innerInsetPx = with(density) { innerInset.toPx() }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("liquid_glass_bottom_bar")
+                    .pointerInput(count, innerInsetPx, appearance.powerSavingMode) {
+                        if (count <= 1) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var lastHapticSlot = currentSelectedIndex
+                            val horizontalDrag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                change.consume()
+                            }
+                            if (horizontalDrag != null) {
+                                val usableW = (size.width - innerInsetPx * 2f).coerceAtLeast(1f)
+                                val slotW = usableW / count.toFloat()
+                                fun posToSlot(x: Float): Float =
+                                    (((x - innerInsetPx) / slotW) - 0.5f).coerceIn(0f, (count - 1).toFloat())
+
+                                val startSlot = posToSlot(horizontalDrag.position.x)
+                                dragSlotFloat = startSlot
+                                isBarPressed = true
+                                val startIdx = startSlot.roundToInt().coerceIn(0, count - 1)
+                                if (startIdx != lastHapticSlot) {
+                                    lastHapticSlot = startIdx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentOnSelect(startIdx)
+                                }
+
+                                drag(horizontalDrag.id) { change ->
+                                    val deltaX = change.positionChange().x
+                                    change.consume()
+                                    val slot = posToSlot(change.position.x)
+                                    dragSlotFloat = slot
+                                    dragStretch = (abs(deltaX) / 28f).coerceIn(0f, 0.24f)
+                                    if (size.width > 0 && size.height > 0) {
+                                        lightOrigin = Offset(
+                                            (change.position.x / size.width.toFloat()).coerceIn(0f, 1f),
+                                            (change.position.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                        )
+                                    }
+                                    val hoveredIdx = slot.roundToInt().coerceIn(0, count - 1)
+                                    if (hoveredIdx != lastHapticSlot) {
+                                        lastHapticSlot = hoveredIdx
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        currentOnSelect(hoveredIdx)
+                                    }
+                                }
+
+                                val finalIdx = (dragSlotFloat ?: lastHapticSlot.toFloat())
+                                    .roundToInt()
+                                    .coerceIn(0, count - 1)
+                                if (finalIdx != currentSelectedIndex) {
+                                    currentOnSelect(finalIdx)
+                                }
+                                dragSlotFloat = null
+                                dragStretch = 0f
+                                isBarPressed = false
+                            }
+                        }
+                    }
                     .padding(horizontal = innerInset, vertical = innerInset)
             ) {
-                val count = items.size.coerceAtLeast(1)
                 val slotWidth = maxWidth / count
-                val clampedIndex = selectedIndex.coerceIn(0, count - 1)
-                val indicatorOffset by animateDpAsState(
-                    targetValue = slotWidth * clampedIndex,
-                    animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.DpCapsule,
-                    label = "tg_glass_pill_offset"
-                )
-                val animatedSlotIndex by animateFloatAsState(
-                    targetValue = clampedIndex.toFloat(),
-                    animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
-                    label = "tg_glass_pill_travel"
-                )
-
                 val itemHeight = 54.dp
 
-                // Sliding Apple iOS 27 Liquid Glass Active Lens Pill
+                // Sliding Apple iOS 27 Liquid Glass Lens Droplet Pill (follows finger 1:1 or springs on tap)
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                        .offset {
+                            val pxOffset = with(density) { (slotWidth * animatedSlotIndex).roundToPx() }
+                            IntOffset(pxOffset, 0)
+                        }
                         .width(slotWidth)
                         .height(itemHeight)
                         .padding(horizontal = 2.dp)
                         .graphicsLayer {
                             if (!appearance.powerSavingMode) {
-                                val travel = abs(animatedSlotIndex - clampedIndex.toFloat()).coerceIn(0f, 1f)
-                                scaleX = 1f + travel * 0.14f
-                                scaleY = 1f - travel * 0.05f
+                                val travel = if (dragSlotFloat != null) {
+                                    dragStretch
+                                } else {
+                                    abs(animatedSlotIndex - clampedIndex.toFloat()).coerceIn(0f, 1f)
+                                }
+                                scaleX = 1f + travel * 0.18f + pressProgress * 0.04f
+                                scaleY = 1f - travel * 0.05f + pressProgress * 0.025f
                             }
                         }
+                        .then(
+                            if (!appearance.powerSavingMode) {
+                                Modifier.shadow(
+                                    elevation = 5.dp,
+                                    shape = pillShape,
+                                    clip = false,
+                                    ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.34f else 0.12f),
+                                    spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.28f else 0.08f)
+                                )
+                            } else Modifier
+                        )
                         .clip(pillShape)
                         .background(
-                            if (appearance.isDark) {
-                                Color.White.copy(alpha = 0.12f)
-                            } else {
-                                Color.White.copy(alpha = 0.72f)
-                            }
+                            Brush.verticalGradient(
+                                colors = if (appearance.isDark) {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.28f),
+                                        Color.White.copy(alpha = 0.11f),
+                                        Color.White.copy(alpha = 0.16f)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.78f),
+                                        Color.White.copy(alpha = 0.36f),
+                                        Color.White.copy(alpha = 0.54f)
+                                    )
+                                }
+                            )
                         )
                         .background(
-                            primary.copy(alpha = if (appearance.isDark) 0.18f else 0.12f)
+                            primary.copy(alpha = if (appearance.isDark) 0.19f else 0.11f)
                         )
-                        .drawWithCache {
-                            val pillSpecular = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (appearance.isDark) 0.18f else 0.65f),
-                                    Color.Transparent
-                                )
-                            )
-                            onDrawBehind {
-                                if (!appearance.powerSavingMode) {
-                                    drawRect(brush = pillSpecular)
-                                }
-                            }
-                        }
                         .border(
-                            width = 0.6.dp,
-                            color = if (appearance.isDark) {
-                                Color.White.copy(alpha = 0.16f)
-                            } else {
-                                Color.White.copy(alpha = 0.85f)
-                            },
+                            width = 0.95.dp,
+                            brush = Brush.linearGradient(
+                                colors = if (appearance.isDark) {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.44f),
+                                        Color.White.copy(alpha = 0.10f),
+                                        Color.White.copy(alpha = 0.28f)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 1.0f),
+                                        Color.White.copy(alpha = 0.40f),
+                                        Color.White.copy(alpha = 0.90f)
+                                    )
+                                }
+                            ),
                             shape = pillShape
                         )
                 )
@@ -596,7 +1010,7 @@ fun LiquidGlassBottomBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items.forEachIndexed { index, item ->
-                        val selected = index == selectedIndex
+                        val selected = index == visualSelectedIndex
                         val contentColor = if (selected) {
                             primary
                         } else {
@@ -604,7 +1018,7 @@ fun LiquidGlassBottomBar(
                         }
 
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected && !appearance.powerSavingMode) 1.07f else 1f,
+                            targetValue = if (selected && !appearance.powerSavingMode) 1.09f else 1f,
                             animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
                             label = "nav_icon_scale_$index"
                         )

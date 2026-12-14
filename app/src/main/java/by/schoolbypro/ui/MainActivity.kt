@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -87,6 +88,7 @@ import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
 import by.schoolbypro.ui.components.LiquidGlassNavigationRail
 import by.schoolbypro.ui.components.LiquidNavItem
+import by.schoolbypro.ui.components.LocalRootHazeState
 import by.schoolbypro.ui.components.LocalUseNavigationRail
 import by.schoolbypro.ui.screens.DiaryScreen
 import by.schoolbypro.ui.screens.HomeScreen
@@ -107,6 +109,8 @@ import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import java.util.Locale
 
 enum class NavigationTab(
@@ -402,7 +406,9 @@ internal fun MainAppContent(
         )
     }
 
-    AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
+    val rootHazeState = remember { HazeState() }
+
+    CompositionLocalProvider(LocalRootHazeState provides rootHazeState) {
         Box(modifier = Modifier.fillMaxSize()) {
             val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->
                 Box(modifier = areaModifier) {
@@ -482,44 +488,59 @@ internal fun MainAppContent(
             }
 
             if (useNavigationRail) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LiquidGlassNavigationRail(
-                            items = navLabels,
-                            selectedIndex = currentTab.ordinal,
-                            onSelect = { index ->
-                                currentTab = NavigationTab.entries[index]
-                            }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = rootHazeState)
+                ) {
+                    AmbientBackdrop()
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Spacer(modifier = Modifier.width(112.dp))
+                        contentArea(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                     }
-                    contentArea(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
                 }
-            } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    contentArea(Modifier.fillMaxSize())
 
-                    LiquidGlassBottomBar(
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)
+                        .zIndex(10f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassNavigationRail(
                         items = navLabels,
                         selectedIndex = currentTab.ordinal,
                         onSelect = { index ->
                             currentTab = NavigationTab.entries[index]
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .zIndex(10f)
+                        }
                     )
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = rootHazeState)
+                ) {
+                    contentArea(Modifier.fillMaxSize())
+                }
+
+                LiquidGlassBottomBar(
+                    items = navLabels,
+                    selectedIndex = currentTab.ordinal,
+                    onSelect = { index ->
+                        currentTab = NavigationTab.entries[index]
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(10f)
+                )
             }
 
             AnimatedVisibility(

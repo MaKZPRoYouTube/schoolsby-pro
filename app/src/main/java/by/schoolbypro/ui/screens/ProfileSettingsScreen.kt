@@ -60,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
 import by.schoolbypro.domain.BelarusSchoolCalendar
+import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleGroupedRow
 import by.schoolbypro.ui.components.AppleInsetSection
@@ -91,8 +93,11 @@ import by.schoolbypro.ui.components.AppleSprings
 import by.schoolbypro.ui.components.AppleStatusPill
 import by.schoolbypro.ui.components.AppleSwitch
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassFloatingPill
+import by.schoolbypro.ui.components.LiquidGlassFloatingTopBar
 import by.schoolbypro.ui.components.LiquidGlassIconButton
-import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LocalBackdropHazeState
+import by.schoolbypro.ui.components.LocalScreenHazeState
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
@@ -109,6 +114,8 @@ import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/ScholarBy"
 
@@ -173,22 +180,38 @@ fun ProfileSettingsScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
+    val screenHazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(
-                start = density.horizontalPadding,
-                end = density.horizontalPadding,
-                top = topBarHeight + 2.dp,
-                bottom = bottomClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+    CompositionLocalProvider(
+        LocalScreenHazeState provides screenHazeState,
+        LocalBackdropHazeState provides backdropHazeState
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .haze(state = screenHazeState)
+            ) {
+                AmbientBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = backdropHazeState)
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxSize()
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(
+                        start = density.horizontalPadding,
+                        end = density.horizontalPadding,
+                        top = topBarHeight + 2.dp,
+                        bottom = bottomClearance
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
             item(key = "large_title") {
                 AppleLargeTitleHeader(
                     title = stringResource(R.string.profile_title),
@@ -716,38 +739,38 @@ fun ProfileSettingsScreen(
                 }
             }
         }
+        }
 
-        // Apple iOS 27 Liquid Glass collapsible top navigation bar
-        LiquidGlassTopBar(
-            scrollProgress = collapseFraction,
-            isLoading = state.isRefreshingProfile,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+            // Apple iOS 27 Floating Liquid Glass Top Toolbar
+            LiquidGlassFloatingTopBar(
+                scrollProgress = collapseFraction,
+                isLoading = state.isRefreshingProfile,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp)
-                    .graphicsLayer { alpha = collapseFraction },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.profile_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (state.isDemoMode) {
-                    AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f),
+                leadingContent = {
+                    LiquidGlassFloatingPill(cornerRadius = 24.dp) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.profile_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (state.isDemoMode) {
+                                AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
+                            }
+                        }
+                    }
                 }
-            }
+            )
         }
     }
 }

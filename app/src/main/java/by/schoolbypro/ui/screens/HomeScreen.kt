@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +62,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +78,7 @@ import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
+import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AnimatedGpaValue
 import by.schoolbypro.ui.components.AppleChecklistButton
 import by.schoolbypro.ui.components.AppleGroupedDivider
@@ -80,8 +86,10 @@ import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.AppleStatusPill
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.GlassCard
-import by.schoolbypro.ui.components.LiquidGlassIconButton
-import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LiquidGlassFloatingPill
+import by.schoolbypro.ui.components.LiquidGlassFloatingTopBar
+import by.schoolbypro.ui.components.LocalBackdropHazeState
+import by.schoolbypro.ui.components.LocalScreenHazeState
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.openExternalUrl
@@ -94,6 +102,8 @@ import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.HomeViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import java.text.SimpleDateFormat
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -161,22 +171,38 @@ fun HomeScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
+    val screenHazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(
-                start = density.horizontalPadding,
-                end = density.horizontalPadding,
-                top = topBarHeight + 2.dp,
-                bottom = bottomClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
-        ) {
+    CompositionLocalProvider(
+        LocalScreenHazeState provides screenHazeState,
+        LocalBackdropHazeState provides backdropHazeState
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .haze(state = screenHazeState)
+            ) {
+                AmbientBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = backdropHazeState)
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxSize()
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(
+                        start = density.horizontalPadding,
+                        end = density.horizontalPadding,
+                        top = topBarHeight + 2.dp,
+                        bottom = bottomClearance
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
+                ) {
             item(key = "large_title") {
                 AppleLargeTitleHeader(
                     title = greetingTitle,
@@ -545,64 +571,95 @@ fun HomeScreen(
                 }
             }
         }
+            }
 
-        // Apple iOS 27 Liquid Glass collapsible top navigation bar
-        LiquidGlassTopBar(
-            scrollProgress = collapseFraction,
-            isLoading = state.isSyncing || state.isPrefetchingWeeks,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+            // Apple iOS 27 Floating Liquid Glass Top Toolbar (separated pills, zero bar strip)
+            val newsCd = stringResource(R.string.home_news_btn)
+            val refreshCd = stringResource(R.string.common_refresh)
+            LiquidGlassFloatingTopBar(
+                scrollProgress = collapseFraction,
+                isLoading = state.isSyncing || state.isPrefetchingWeeks,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = collapseFraction },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = greetingTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (state.isDemoMode) {
-                        AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f),
+                leadingContent = {
+                    LiquidGlassFloatingPill(cornerRadius = 24.dp) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = greetingTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (state.isDemoMode) {
+                                AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
+                            }
+                        }
+                    }
+                },
+                trailingContent = {
+                    LiquidGlassFloatingPill(cornerRadius = 26.dp) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onOpenNews)
+                                .semantics { this.contentDescription = newsCd }
+                                .testTag("home_news_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Newspaper,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(0.75.dp)
+                                .height(20.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    enabled = !state.isSyncing,
+                                    role = Role.Button,
+                                    onClick = { viewModel.refresh(force = true) }
+                                )
+                                .semantics { this.contentDescription = refreshCd }
+                                .testTag("home_refresh_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (state.isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
                     }
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    LiquidGlassIconButton(
-                        onClick = onOpenNews,
-                        icon = Icons.Outlined.Newspaper,
-                        contentDescription = stringResource(R.string.home_news_btn),
-                        modifier = Modifier.testTag("home_news_button")
-                    )
-
-                    LiquidGlassIconButton(
-                        onClick = { viewModel.refresh(force = true) },
-                        icon = Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.common_refresh),
-                        isLoading = state.isSyncing,
-                        modifier = Modifier.testTag("home_refresh_button")
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -654,7 +711,6 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
     val density = LocalUiDensity.current
 
     GlassCard(
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.45f else 0.65f),
         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     ) {
         Column(modifier = Modifier.padding(density.cardPadding)) {

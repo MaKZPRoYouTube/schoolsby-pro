@@ -61,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,7 @@ import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.InAppBrowserDialog
 import by.schoolbypro.ui.components.LiquidGlassIconButton
+import by.schoolbypro.ui.components.LocalBackdropHazeState
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
@@ -107,6 +109,8 @@ import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.ThemeMode
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 private const val RESET_PASSWORD_URL = "https://schools.by/login/reset-password"
 
@@ -163,7 +167,9 @@ fun LoginScreen(
             onDismissRequest = { showForgotSheet = false },
             sheetState = sheetState,
             dragHandle = null,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surface.copy(
+                alpha = if (appearance.powerSavingMode) 1f else if (appearance.isDark) 0.88f else 0.90f
+            ),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(
@@ -260,13 +266,21 @@ fun LoginScreen(
         }
     }
 
-    AmbientBackdrop {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 480.dp)
-                .align(Alignment.TopCenter)
-        ) {
+    val backdropHazeState = remember { HazeState() }
+
+    CompositionLocalProvider(LocalBackdropHazeState provides backdropHazeState) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AmbientBackdrop(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .haze(state = backdropHazeState)
+            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxSize()
+                    .align(Alignment.TopCenter)
+            ) {
             val minContentHeight = maxHeight
             Column(
                 modifier = Modifier
@@ -685,6 +699,7 @@ fun LoginScreen(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -49,6 +49,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
+import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AnimatedGpaValue
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.ApplePrimaryCapsuleButton
@@ -81,8 +83,11 @@ import by.schoolbypro.ui.components.AppleTintedCapsuleButton
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassFloatingPill
+import by.schoolbypro.ui.components.LiquidGlassFloatingTopBar
 import by.schoolbypro.ui.components.LiquidGlassIconButton
-import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LocalBackdropHazeState
+import by.schoolbypro.ui.components.LocalScreenHazeState
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.rememberBottomBarClearance
@@ -97,6 +102,8 @@ import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.SubjectSortMode
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -158,65 +165,83 @@ fun SubjectsForecastScreen(
     val quarterLabels = quartersToDisplay.mapIndexed { idx, quarter ->
         quarter.id to localizedQuarterTabLabel(quarter, idx)
     }.toMap()
+    val screenHazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(
-                start = density.horizontalPadding,
-                end = density.horizontalPadding,
-                top = topBarHeight + 2.dp,
-                bottom = bottomClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
-        ) {
-            item(key = "large_title") {
-                AppleLargeTitleHeader(
-                    title = stringResource(R.string.subjects_title),
-                    collapseFraction = collapseFraction
+    CompositionLocalProvider(
+        LocalScreenHazeState provides screenHazeState,
+        LocalBackdropHazeState provides backdropHazeState
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .haze(state = screenHazeState)
+            ) {
+                AmbientBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = backdropHazeState)
                 )
-            }
-
-            item(key = "subjects_controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppleSegmentedControl(
-                        options = quartersToDisplay,
-                        selected = selectedQuarter,
-                        onSelect = { viewModel.selectQuarter(it.id) },
-                        labelProvider = { quarter ->
-                            quarterLabels[quarter.id] ?: quarter.label
-                        },
-                        optionTagProvider = { "subjects_quarter_${it.id}" }
-                    )
-
-                    val alphaLabel = stringResource(R.string.subjects_sort_alpha)
-                    val gpaAscLabel = stringResource(R.string.subjects_sort_gpa_asc)
-                    val riskLabel = stringResource(R.string.subjects_sort_risk)
-                    AppleSegmentedControl(
-                        options = SubjectSortMode.entries,
-                        selected = state.sortMode,
-                        onSelect = { viewModel.setSortMode(it) },
-                        labelProvider = { mode ->
-                            when (mode) {
-                                SubjectSortMode.ALPHABET -> alphaLabel
-                                SubjectSortMode.GPA_ASC -> gpaAscLabel
-                                SubjectSortMode.AT_RISK -> riskLabel
-                            }
-                        }
-                    )
-                }
-            }
-
-            // Overall Quarter Average Card + Progress Chart
-            item(key = "gpa_hero") {
-                GlassCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxSize()
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(
+                        start = density.horizontalPadding,
+                        end = density.horizontalPadding,
+                        top = topBarHeight + 2.dp,
+                        bottom = bottomClearance
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
                 ) {
+                    item(key = "large_title") {
+                        AppleLargeTitleHeader(
+                            title = stringResource(R.string.subjects_title),
+                            collapseFraction = collapseFraction
+                        )
+                    }
+
+                    item(key = "subjects_controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppleSegmentedControl(
+                                options = quartersToDisplay,
+                                selected = selectedQuarter,
+                                onSelect = { viewModel.selectQuarter(it.id) },
+                                labelProvider = { quarter ->
+                                    quarterLabels[quarter.id] ?: quarter.label
+                                },
+                                optionTagProvider = { "subjects_quarter_${it.id}" }
+                            )
+
+                            val alphaLabel = stringResource(R.string.subjects_sort_alpha)
+                            val gpaAscLabel = stringResource(R.string.subjects_sort_gpa_asc)
+                            val riskLabel = stringResource(R.string.subjects_sort_risk)
+                            AppleSegmentedControl(
+                                options = SubjectSortMode.entries,
+                                selected = state.sortMode,
+                                onSelect = { viewModel.setSortMode(it) },
+                                labelProvider = { mode ->
+                                    when (mode) {
+                                        SubjectSortMode.ALPHABET -> alphaLabel
+                                        SubjectSortMode.GPA_ASC -> gpaAscLabel
+                                        SubjectSortMode.AT_RISK -> riskLabel
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Overall Quarter Average Card + Progress Chart
+                    item(key = "gpa_hero") {
+                        GlassCard(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
+                                alpha = if (appearance.isDark) 0.34f else 0.38f
+                            ),
+                            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                        ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -378,43 +403,39 @@ fun SubjectsForecastScreen(
                 }
             }
         }
+    }
 
-        // Apple iOS 27 Liquid Glass compact collapsible top navigation bar
-        LiquidGlassTopBar(
-            scrollProgress = collapseFraction,
-            isLoading = isBusy,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+            // Apple iOS 27 Floating Liquid Glass Top Toolbar
+            LiquidGlassFloatingTopBar(
+                scrollProgress = collapseFraction,
+                isLoading = isBusy,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.subjects_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = collapseFraction }
-                )
-
-                LiquidGlassIconButton(
-                    onClick = { viewModel.syncAllWeeks() },
-                    icon = Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.subjects_sync_all),
-                    isLoading = isBusy,
-                    modifier = Modifier.testTag("subjects_top_refresh_button")
-                )
-            }
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f),
+                leadingContent = {
+                    LiquidGlassFloatingPill(cornerRadius = 24.dp) {
+                        Text(
+                            text = stringResource(R.string.subjects_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                },
+                trailingContent = {
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.syncAllWeeks() },
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.subjects_sync_all),
+                        isLoading = isBusy,
+                        modifier = Modifier.testTag("subjects_top_refresh_button")
+                    )
+                }
+            )
         }
     }
 
@@ -423,7 +444,9 @@ fun SubjectsForecastScreen(
             onDismissRequest = { viewModel.closeSimulation() },
             sheetState = sheetState,
             dragHandle = null,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surface.copy(
+                alpha = if (appearance.powerSavingMode) 1f else 0.84f
+            ),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             SubjectForecastSheet(

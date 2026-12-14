@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -71,6 +74,7 @@ import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.model.DayWithLessons
+import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AppleChecklistButton
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
@@ -78,9 +82,14 @@ import by.schoolbypro.ui.components.AppleSegmentedControl
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassFloatingPill
+import by.schoolbypro.ui.components.LiquidGlassFloatingTopBar
 import by.schoolbypro.ui.components.LiquidGlassIconButton
-import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LocalBackdropHazeState
+import by.schoolbypro.ui.components.LocalScreenHazeState
 import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.components.appleBackdropBlur
+import by.schoolbypro.ui.components.liquidGlassRefraction
 import by.schoolbypro.ui.components.liquidGlassSurface
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
@@ -94,6 +103,9 @@ import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -165,73 +177,131 @@ fun DiaryScreen(
     val listState = rememberLazyListState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val weekGlassShader = rememberLiquidGlassShader()
+    val screenHazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(
-                start = density.horizontalPadding,
-                end = density.horizontalPadding,
-                top = topBarHeight + 2.dp,
-                bottom = bottomClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
-        ) {
-            item(key = "large_title") {
-                AppleLargeTitleHeader(
-                    title = stringResource(R.string.diary_title),
-                    subtitle = weekRangeLabel,
-                    collapseFraction = collapseFraction
+    CompositionLocalProvider(
+        LocalScreenHazeState provides screenHazeState,
+        LocalBackdropHazeState provides backdropHazeState
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .haze(state = screenHazeState)
+            ) {
+                AmbientBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = backdropHazeState)
                 )
-            }
-
-            item(key = "quarter_controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppleSegmentedControl(
-                        options = quartersToDisplay,
-                        selected = selectedQuarter,
-                        onSelect = { viewModel.selectQuarter(it.id) },
-                        labelProvider = { quarter ->
-                            quarterLabels[quarter.id] ?: quarter.label
-                        },
-                        optionTagProvider = { "diary_quarter_${it.id}" }
-                    )
-
-                    // Sleek Apple Liquid Glass Week Switcher Capsule
-                    val switcherOuterRadius = 24.dp
-                    val switcherInset = 4.dp
-                    val switcherInnerRadius = remember { concentricRadius(switcherOuterRadius, switcherInset) }
-                    val switcherGlassFill = if (appearance.powerSavingMode) {
-                        MaterialTheme.colorScheme.surface
-                    } else {
-                        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.90f else 0.94f)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxSize()
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(
+                        start = density.horizontalPadding,
+                        end = density.horizontalPadding,
+                        top = topBarHeight + 2.dp,
+                        bottom = bottomClearance
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
+                ) {
+                    item(key = "large_title") {
+                        AppleLargeTitleHeader(
+                            title = stringResource(R.string.diary_title),
+                            subtitle = weekRangeLabel,
+                            collapseFraction = collapseFraction
+                        )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(switcherOuterRadius))
-                            .liquidGlassSurface(
-                                cornerRadius = switcherOuterRadius,
-                                glassFill = switcherGlassFill,
-                                tintColor = MaterialTheme.colorScheme.primary,
-                                isDark = appearance.isDark,
-                                powerSavingMode = appearance.powerSavingMode,
-                                shader = weekGlassShader,
-                                outlineColor = MaterialTheme.colorScheme.outlineVariant
+                    item(key = "quarter_controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppleSegmentedControl(
+                                options = quartersToDisplay,
+                                selected = selectedQuarter,
+                                onSelect = { viewModel.selectQuarter(it.id) },
+                                labelProvider = { quarter ->
+                                    quarterLabels[quarter.id] ?: quarter.label
+                                },
+                                optionTagProvider = { "diary_quarter_${it.id}" }
                             )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = switcherInset, vertical = switcherInset),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+
+                            // Sleek Apple iOS 27 Liquid Glass Week Switcher Capsule
+                            val switcherOuterRadius = 24.dp
+                            val switcherInset = 4.dp
+                            val switcherInnerRadius = remember { concentricRadius(switcherOuterRadius, switcherInset) }
+                            val switcherShape = remember { RoundedCornerShape(switcherOuterRadius) }
+                            val hasSwitcherBlur = !appearance.powerSavingMode && HazeDefaults.blurEnabled()
+                            val switcherGlassFill = if (appearance.powerSavingMode) {
+                                MaterialTheme.colorScheme.surface
+                            } else if (hasSwitcherBlur) {
+                                if (appearance.isDark) Color(0xFF1A1B22).copy(alpha = 0.26f) else Color.White.copy(alpha = 0.20f)
+                            } else {
+                                MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.78f else 0.78f)
+                            }
+                            val switcherFallbackTint = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (!appearance.powerSavingMode) {
+                                            Modifier.shadow(
+                                                elevation = if (appearance.isDark) 8.dp else 9.dp,
+                                                shape = switcherShape,
+                                                clip = false,
+                                                ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.30f else 0.11f),
+                                                spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.26f else 0.08f)
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clip(switcherShape)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .clip(switcherShape)
+                                        .appleBackdropBlur(
+                                            hazeState = backdropHazeState,
+                                            backgroundColor = MaterialTheme.colorScheme.background,
+                                            tintColor = switcherGlassFill,
+                                            fallbackTintColor = switcherFallbackTint,
+                                            accentTintColor = MaterialTheme.colorScheme.primary.copy(alpha = if (appearance.isDark) 0.05f else 0.03f),
+                                            blurRadius = 18.dp,
+                                            noiseFactor = 0.03f,
+                                            blurEnabled = !appearance.powerSavingMode
+                                        )
+                                        .liquidGlassRefraction(
+                                            cornerRadius = switcherOuterRadius,
+                                            enabled = hasSwitcherBlur && !appearance.powerSavingMode,
+                                            refractionStrength = 7.dp,
+                                            chromaticSpread = 1.4.dp
+                                        )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .liquidGlassSurface(
+                                            cornerRadius = switcherOuterRadius,
+                                            glassFill = switcherGlassFill,
+                                            tintColor = MaterialTheme.colorScheme.primary,
+                                            isDark = appearance.isDark,
+                                            powerSavingMode = appearance.powerSavingMode,
+                                            shader = weekGlassShader,
+                                            hasBackdropBlur = hasSwitcherBlur,
+                                            outlineColor = MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = switcherInset, vertical = switcherInset),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                             val canPrev = state.canPrevWeek && !state.isSyncing
                             val canNext = state.canNextWeek && !state.isSyncing
                             val showBackToCurrent = !state.isOnCurrentQuarterAndWeek
@@ -517,7 +587,6 @@ fun DiaryScreen(
                                                 }
                                             }
                                         }
-                                    }
                                 }
                             }
                         }
@@ -525,54 +594,56 @@ fun DiaryScreen(
                 }
             }
         }
-
-        // Apple iOS 27 Liquid Glass compact collapsible top navigation bar
-        LiquidGlassTopBar(
-            scrollProgress = collapseFraction,
-            isLoading = state.isSyncing,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = collapseFraction }
-                ) {
-                    Text(
-                        text = stringResource(R.string.diary_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (weekRangeLabel != null) {
-                        Text(
-                            text = weekRangeLabel,
-                            style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-
-                LiquidGlassIconButton(
-                    onClick = { viewModel.sync(force = true) },
-                    icon = Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.common_refresh),
-                    isLoading = state.isSyncing,
-                    modifier = Modifier.testTag("diary_refresh_button")
-                )
+    }
             }
+
+            // Apple iOS 27 Floating Liquid Glass Top Toolbar
+            LiquidGlassFloatingTopBar(
+                scrollProgress = collapseFraction,
+                isLoading = state.isSyncing,
+                onHeightMeasured = { measured -> topBarHeight = measured },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f),
+                leadingContent = {
+                    LiquidGlassFloatingPill(cornerRadius = 24.dp) {
+                        Column(
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = if (weekRangeLabel != null) 7.dp else 10.dp
+                            )
+                        ) {
+                            Text(
+                                text = stringResource(R.string.diary_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (weekRangeLabel != null) {
+                                Text(
+                                    text = weekRangeLabel,
+                                    style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                },
+                trailingContent = {
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.sync(force = true) },
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.common_refresh),
+                        isLoading = state.isSyncing,
+                        modifier = Modifier.testTag("diary_refresh_button")
+                    )
+                }
+            )
         }
     }
 }

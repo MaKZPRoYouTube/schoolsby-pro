@@ -114,9 +114,10 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
-        } catch (_: Exception) {
+        } catch (t: Throwable) {
+            if (t is VirtualMachineError) throw t
             // Attempt one clean re-creation if an older Keystore entry became invalid
-            runCatching {
+            try {
                 context.deleteSharedPreferences(PREFS_FILE_NAME)
                 val masterKey = MasterKey.Builder(context)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -128,7 +129,10 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 )
-            }.getOrNull()
+            } catch (retryError: Throwable) {
+                if (retryError is VirtualMachineError) throw retryError
+                null
+            }
         }
     }
 

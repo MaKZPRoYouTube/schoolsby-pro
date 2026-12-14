@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,6 +73,8 @@ import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
 
 /**
@@ -156,7 +159,8 @@ fun AppleLargeTitleHeader(
 }
 
 /**
- * Circular Liquid Glass navigation/action button with minimum 48.dp touch target.
+ * Circular iOS 27 Liquid Glass navigation/action droplet button with minimum 48.dp touch target,
+ * real-time Haze backdrop blur, GPU curved-edge refraction, and crisp Fresnel specular rim.
  */
 @Composable
 fun LiquidGlassIconButton(
@@ -166,21 +170,38 @@ fun LiquidGlassIconButton(
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     enabled: Boolean = true,
-    tint: Color = MaterialTheme.colorScheme.primary
+    tint: Color = MaterialTheme.colorScheme.primary,
+    hazeState: HazeState? = null
 ) {
     val appearance = LocalAppearance.current
+    val effectiveHaze = hazeState ?: LocalFloatingIconHazeState.current ?: LocalBackdropHazeState.current
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val glassShader = rememberLiquidGlassShader()
+
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !appearance.powerSavingMode) 0.91f else 1f,
+        targetValue = when {
+            isPressed && !appearance.powerSavingMode -> 0.90f
+            else -> 1f
+        },
         animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
         label = "glass_icon_btn_scale"
     )
-    val circleFill = if (appearance.powerSavingMode) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+
+    val hasRealBlur = effectiveHaze != null && !appearance.powerSavingMode && HazeDefaults.blurEnabled()
+    val glassFill = if (appearance.powerSavingMode) {
+        surface
+    } else if (hasRealBlur) {
+        if (appearance.isDark) Color(0xFF1A1B22).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.18f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.78f else 0.86f)
+        surface.copy(alpha = if (appearance.isDark) 0.76f else 0.78f)
     }
+    val fallbackTint = surface.copy(alpha = if (appearance.isDark) 0.88f else 0.88f)
+    val pressProgress = if (isPressed && !appearance.powerSavingMode) 1f else 0f
 
     Box(
         modifier = modifier
@@ -198,37 +219,66 @@ fun LiquidGlassIconButton(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
-                .clip(CircleShape)
-                .background(circleFill)
-                .drawWithCache {
-                    val zenithRim = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.70f),
-                            Color.Transparent
+                .then(
+                    if (!appearance.powerSavingMode) {
+                        Modifier.shadow(
+                            elevation = if (appearance.isDark) 12.dp else 10.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.42f else 0.14f),
+                            spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.34f else 0.10f)
                         )
-                    )
-                    onDrawBehind {
-                        if (!appearance.powerSavingMode) {
-                            drawRect(brush = zenithRim)
-                        }
-                    }
-                }
-                .border(
-                    width = 0.75.dp,
-                    color = if (appearance.isDark) {
-                        Color.White.copy(alpha = 0.16f)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-                    },
-                    shape = CircleShape
-                ),
+                    } else Modifier
+                )
+                .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
+            // Layer A: Real-time blurred & edge-refracted backdrop
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(CircleShape)
+                    .appleBackdropBlur(
+                        hazeState = effectiveHaze,
+                        backgroundColor = backgroundColor,
+                        tintColor = glassFill,
+                        fallbackTintColor = fallbackTint,
+                        accentTintColor = primary.copy(alpha = if (appearance.isDark) 0.06f else 0.03f),
+                        blurRadius = 20.dp,
+                        noiseFactor = 0.035f,
+                        blurEnabled = !appearance.powerSavingMode
+                    )
+                    .liquidGlassRefraction(
+                        cornerRadius = 21.dp,
+                        enabled = hasRealBlur && !appearance.powerSavingMode,
+                        refractionStrength = 7.dp,
+                        chromaticSpread = 1.4.dp
+                    )
+            )
+
+            // Layer B: Optical Fresnel glass rim & specular catchlight
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .liquidGlassSurface(
+                        cornerRadius = 21.dp,
+                        glassFill = glassFill,
+                        tintColor = primary,
+                        isDark = appearance.isDark,
+                        powerSavingMode = appearance.powerSavingMode,
+                        shader = glassShader,
+                        hasBackdropBlur = hasRealBlur,
+                        pressProgressProvider = { pressProgress },
+                        outlineColor = outline
+                    )
+            )
+
+            // Layer C: Razor-sharp foreground glyph / spinner
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
@@ -399,22 +449,24 @@ fun <T> AppleSegmentedControl(
 ) {
     if (options.isEmpty()) return
     val appearance = LocalAppearance.current
-    val outerRadius = 16.dp
+    val backdropHaze = LocalBackdropHazeState.current
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
+    val outerRadius = 18.dp
     val inset = 3.dp
     val innerRadius = remember { concentricRadius(outerRadius, inset) }
     val trackShape = remember { RoundedCornerShape(outerRadius) }
     val thumbShape = remember { RoundedCornerShape(innerRadius) }
 
-    val trackBg = if (appearance.isDark) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    val hasRealBackdropBlur = backdropHaze != null && !appearance.powerSavingMode && HazeDefaults.blurEnabled()
+    val trackBg = if (appearance.powerSavingMode) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else if (appearance.isDark) {
+        Color(0xFF1A1B22).copy(alpha = if (hasRealBackdropBlur) 0.36f else 0.56f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.84f)
+        Color.White.copy(alpha = if (hasRealBackdropBlur) 0.30f else 0.48f)
     }
-    val thumbBg = if (appearance.isDark) {
-        Color(0xFF3A3A3C)
-    } else {
-        Color.White
-    }
+    val fallbackTrackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.70f)
 
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
     val itemHeight = 42.dp
@@ -423,10 +475,37 @@ fun <T> AppleSegmentedControl(
         modifier = modifier
             .fillMaxWidth()
             .clip(trackShape)
-            .background(trackBg)
+            .then(
+                if (hasRealBackdropBlur) {
+                    Modifier.appleBackdropBlur(
+                        hazeState = backdropHaze,
+                        backgroundColor = backgroundColor,
+                        tintColor = trackBg,
+                        fallbackTintColor = fallbackTrackBg,
+                        accentTintColor = primary.copy(alpha = if (appearance.isDark) 0.04f else 0.02f),
+                        blurRadius = 16.dp,
+                        noiseFactor = 0.03f,
+                        blurEnabled = true
+                    )
+                } else {
+                    Modifier.background(trackBg)
+                }
+            )
             .border(
-                width = 0.6.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (appearance.isDark) 0.45f else 0.6f),
+                width = 0.85.dp,
+                brush = Brush.linearGradient(
+                    colors = if (appearance.isDark) {
+                        listOf(
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.08f)
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
+                        )
+                    }
+                ),
                 shape = trackShape
             )
             .padding(inset)
@@ -452,27 +531,56 @@ fun <T> AppleSegmentedControl(
                 .graphicsLayer {
                     if (!appearance.powerSavingMode) {
                         val travel = abs(animatedIndex - selectedIndex.toFloat()).coerceIn(0f, 1f)
-                        scaleX = 1f + travel * 0.08f
+                        scaleX = 1f + travel * 0.10f
+                        scaleY = 1f - travel * 0.03f
                     }
                 }
-                .clip(thumbShape)
-                .background(thumbBg)
-                .drawWithCache {
-                    val topRim = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.75f),
-                            Color.Transparent
+                .then(
+                    if (!appearance.powerSavingMode) {
+                        Modifier.shadow(
+                            elevation = 5.dp,
+                            shape = thumbShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.34f else 0.12f),
+                            spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.28f else 0.08f)
                         )
-                    )
-                    onDrawBehind {
-                        if (!appearance.powerSavingMode) {
-                            drawRect(brush = topRim)
+                    } else Modifier
+                )
+                .clip(thumbShape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (appearance.isDark) {
+                            listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.12f),
+                                Color.White.copy(alpha = 0.18f)
+                            )
+                        } else {
+                            listOf(
+                                Color.White.copy(alpha = 0.84f),
+                                Color.White.copy(alpha = 0.44f),
+                                Color.White.copy(alpha = 0.62f)
+                            )
                         }
-                    }
-                }
+                    )
+                )
                 .border(
-                    width = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (appearance.isDark) 0.35f else 0.45f),
+                    width = 0.9.dp,
+                    brush = Brush.linearGradient(
+                        colors = if (appearance.isDark) {
+                            listOf(
+                                Color.White.copy(alpha = 0.38f),
+                                Color.White.copy(alpha = 0.10f),
+                                Color.White.copy(alpha = 0.24f)
+                            )
+                        } else {
+                            listOf(
+                                Color.White.copy(alpha = 1.0f),
+                                Color.White.copy(alpha = 0.42f),
+                                Color.White.copy(alpha = 0.90f)
+                            )
+                        }
+                    ),
                     shape = thumbShape
                 )
         )
@@ -907,35 +1015,86 @@ fun LiquidGlassNavigationRail(
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalAppearance.current
+    val rootHazeState = LocalRootHazeState.current
+    val backgroundColor = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
     val outerRadius = 28.dp
     val innerInset = 6.dp
     val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
+    val railShape = remember { RoundedCornerShape(outerRadius) }
     val glassShader = rememberLiquidGlassShader()
+    val hasRealBlur = rootHazeState != null && !appearance.powerSavingMode && HazeDefaults.blurEnabled()
     val glassFill = if (appearance.powerSavingMode) {
-        MaterialTheme.colorScheme.surface
+        surface
+    } else if (hasRealBlur) {
+        if (appearance.isDark) Color(0xFF16171E).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.16f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.86f else 0.90f)
+        surface.copy(alpha = if (appearance.isDark) 0.78f else 0.76f)
     }
+    val fallbackTint = surface.copy(alpha = if (appearance.isDark) 0.88f else 0.88f)
 
     Box(
         modifier = modifier
             .width(96.dp)
-            .clip(RoundedCornerShape(outerRadius))
-            .liquidGlassSurface(
-                cornerRadius = outerRadius,
-                glassFill = glassFill,
-                tintColor = primary,
-                isDark = appearance.isDark,
-                powerSavingMode = appearance.powerSavingMode,
-                shader = glassShader,
-                outlineColor = MaterialTheme.colorScheme.outlineVariant
+            .then(
+                if (!appearance.powerSavingMode) {
+                    Modifier.shadow(
+                        elevation = if (appearance.isDark) 20.dp else 16.dp,
+                        shape = railShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = if (appearance.isDark) 0.44f else 0.16f),
+                        spotColor = Color.Black.copy(alpha = if (appearance.isDark) 0.36f else 0.12f)
+                    )
+                } else Modifier
             )
-            .padding(horizontal = innerInset, vertical = 10.dp),
+            .clip(railShape),
         contentAlignment = Alignment.Center
     ) {
+        // Layer A: Real-time blurred & edge-refracted backdrop
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(railShape)
+                .appleBackdropBlur(
+                    hazeState = rootHazeState,
+                    backgroundColor = backgroundColor,
+                    tintColor = glassFill,
+                    fallbackTintColor = fallbackTint,
+                    accentTintColor = primary.copy(alpha = if (appearance.isDark) 0.08f else 0.05f),
+                    blurRadius = 22.dp,
+                    noiseFactor = 0.04f,
+                    blurEnabled = !appearance.powerSavingMode
+                )
+                .liquidGlassRefraction(
+                    cornerRadius = outerRadius,
+                    enabled = hasRealBlur && !appearance.powerSavingMode,
+                    refractionStrength = 10.dp,
+                    chromaticSpread = 1.8.dp
+                )
+        )
+
+        // Layer B: Optical Fresnel glass rim
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .liquidGlassSurface(
+                    cornerRadius = outerRadius,
+                    glassFill = glassFill,
+                    tintColor = primary,
+                    isDark = appearance.isDark,
+                    powerSavingMode = appearance.powerSavingMode,
+                    shader = glassShader,
+                    hasBackdropBlur = hasRealBlur,
+                    outlineColor = MaterialTheme.colorScheme.outlineVariant
+                )
+        )
+
+        // Layer C: Crisp navigation rail items
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = innerInset, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

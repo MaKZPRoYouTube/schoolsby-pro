@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,8 +56,11 @@ import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassFloatingPill
+import by.schoolbypro.ui.components.LiquidGlassFloatingTopBar
 import by.schoolbypro.ui.components.LiquidGlassIconButton
-import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LocalBackdropHazeState
+import by.schoolbypro.ui.components.LocalScreenHazeState
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
@@ -67,6 +69,8 @@ import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.NewsViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 @Composable
 fun NewsScreen(
@@ -96,57 +100,72 @@ fun NewsScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
+    val screenHazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
 
     LaunchedEffect(Unit) {
         if (news.isEmpty()) viewModel.refresh()
     }
 
-    AmbientBackdrop {
+    CompositionLocalProvider(
+        LocalScreenHazeState provides screenHazeState,
+        LocalBackdropHazeState provides backdropHazeState
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (news.isEmpty()) {
-                Box(
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .haze(state = screenHazeState)
+            ) {
+                AmbientBackdrop(
                     modifier = Modifier
                         .fillMaxSize()
-                        .widthIn(max = 640.dp)
-                        .align(Alignment.TopCenter)
-                        .padding(
+                        .haze(state = backdropHazeState)
+                )
+                if (news.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 640.dp)
+                            .fillMaxSize()
+                            .align(Alignment.TopCenter)
+                            .padding(
+                                start = density.horizontalPadding,
+                                end = density.horizontalPadding,
+                                top = topBarHeight,
+                                bottom = navBottomPadding
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EmptyStateIllustrationCard(
+                            imageRes = R.drawable.img_empty_news_1797074169106,
+                            isLoading = uiState.isRefreshing,
+                            title = if (uiState.isRefreshing) {
+                                stringResource(R.string.news_loading)
+                            } else {
+                                stringResource(R.string.empty_news_title)
+                            },
+                            subtitle = stringResource(R.string.empty_news_subtitle),
+                            actionLabel = if (!uiState.isRefreshing) stringResource(R.string.common_refresh) else null,
+                            onAction = if (!uiState.isRefreshing) {
+                                { viewModel.refresh() }
+                            } else null
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .widthIn(max = 640.dp)
+                            .fillMaxSize()
+                            .align(Alignment.TopCenter),
+                        contentPadding = PaddingValues(
                             start = density.horizontalPadding,
                             end = density.horizontalPadding,
-                            top = topBarHeight,
-                            bottom = navBottomPadding
+                            top = topBarHeight + 2.dp,
+                            bottom = 24.dp + navBottomPadding
                         ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyStateIllustrationCard(
-                        imageRes = R.drawable.img_empty_news_1797074169106,
-                        isLoading = uiState.isRefreshing,
-                        title = if (uiState.isRefreshing) {
-                            stringResource(R.string.news_loading)
-                        } else {
-                            stringResource(R.string.empty_news_title)
-                        },
-                        subtitle = stringResource(R.string.empty_news_subtitle),
-                        actionLabel = if (!uiState.isRefreshing) stringResource(R.string.common_refresh) else null,
-                        onAction = if (!uiState.isRefreshing) {
-                            { viewModel.refresh() }
-                        } else null
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 640.dp)
-                        .align(Alignment.TopCenter),
-                    contentPadding = PaddingValues(
-                        start = density.horizontalPadding,
-                        end = density.horizontalPadding,
-                        top = topBarHeight + 2.dp,
-                        bottom = 24.dp + navBottomPadding
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
-                ) {
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
+                    ) {
                     item(key = "large_title") {
                         AppleLargeTitleHeader(
                             title = stringResource(R.string.home_news_btn),
@@ -219,27 +238,22 @@ fun NewsScreen(
                     }
                 }
             }
+        }
 
-            // Apple iOS 27 Liquid Glass collapsible top navigation bar
-            LiquidGlassTopBar(
+            // Apple iOS 27 Floating Liquid Glass Top Toolbar
+            val titleAlpha = if (news.isEmpty()) 1f else ((collapseFraction - 0.12f) / 0.68f).coerceIn(0f, 1f)
+            LiquidGlassFloatingTopBar(
                 scrollProgress = if (news.isEmpty()) 1f else collapseFraction,
                 isLoading = uiState.isRefreshing,
+                alwaysShowLeading = true,
                 onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .zIndex(2f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                    .zIndex(2f),
+                leadingContent = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         LiquidGlassIconButton(
                             onClick = onBack,
@@ -248,20 +262,25 @@ fun NewsScreen(
                             tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.testTag("news_back_button")
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.home_news_btn),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = if (news.isEmpty()) 1f else collapseFraction
+                        if (titleAlpha > 0.02f) {
+                            LiquidGlassFloatingPill(
+                                cornerRadius = 24.dp,
+                                modifier = Modifier.graphicsLayer { alpha = titleAlpha }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_news_btn),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
                             }
-                        )
+                        }
                     }
-
+                },
+                trailingContent = {
                     LiquidGlassIconButton(
                         onClick = { viewModel.refresh() },
                         icon = Icons.Default.Refresh,
@@ -269,26 +288,7 @@ fun NewsScreen(
                         isLoading = uiState.isRefreshing
                     )
                 }
-            }
-
-            if (navBottomPadding > 0.dp) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(navBottomPadding + 24.dp)
-                        .zIndex(2f)
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.36f),
-                                    1.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.78f)
-                                )
-                            )
-                        )
-                )
-            }
+            )
         }
     }
 }

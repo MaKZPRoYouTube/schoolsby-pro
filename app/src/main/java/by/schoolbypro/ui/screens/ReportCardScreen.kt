@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,14 +51,18 @@ import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
+import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AnimatedGpaValue
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.AppleStatusPill
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LiquidGlassFloatingPill
+import by.schoolbypro.ui.components.LiquidGlassFloatingTopBar
 import by.schoolbypro.ui.components.LiquidGlassIconButton
-import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LocalBackdropHazeState
+import by.schoolbypro.ui.components.LocalScreenHazeState
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
@@ -67,6 +72,8 @@ import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.PlusJakartaFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 private data class MergedReportRow(
     val subject: String,
@@ -130,35 +137,53 @@ fun ReportCardScreen(
     val listState = rememberLazyListState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val isBusy = state.isSyncingTermMarks || state.isPrefetchingWeeks
+    val screenHazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(
-                start = density.horizontalPadding,
-                end = density.horizontalPadding,
-                top = topBarHeight + 2.dp,
-                bottom = bottomClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
-        ) {
-            item(key = "large_title") {
-                AppleLargeTitleHeader(
-                    title = stringResource(R.string.report_title),
-                    subtitle = stringResource(R.string.report_subtitle),
-                    collapseFraction = collapseFraction
+    CompositionLocalProvider(
+        LocalScreenHazeState provides screenHazeState,
+        LocalBackdropHazeState provides backdropHazeState
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .haze(state = screenHazeState)
+            ) {
+                AmbientBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = backdropHazeState)
                 )
-            }
-
-            item(key = "report_summary_hero") {
-                GlassCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxSize()
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(
+                        start = density.horizontalPadding,
+                        end = density.horizontalPadding,
+                        top = topBarHeight + 2.dp,
+                        bottom = bottomClearance
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
                 ) {
+                    item(key = "large_title") {
+                        AppleLargeTitleHeader(
+                            title = stringResource(R.string.report_title),
+                            subtitle = stringResource(R.string.report_subtitle),
+                            collapseFraction = collapseFraction
+                        )
+                    }
+
+                    item(key = "report_summary_hero") {
+                        GlassCard(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
+                                alpha = if (appearance.isDark) 0.34f else 0.38f
+                            ),
+                            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                        ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -340,43 +365,39 @@ fun ReportCardScreen(
                 }
             }
         }
+    }
 
-        // Apple iOS 27 Liquid Glass collapsible top navigation bar
-        LiquidGlassTopBar(
-            scrollProgress = collapseFraction,
-            isLoading = isBusy,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+            // Apple iOS 27 Floating Liquid Glass Top Toolbar
+            LiquidGlassFloatingTopBar(
+                scrollProgress = collapseFraction,
+                isLoading = isBusy,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.report_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = collapseFraction }
-                )
-
-                LiquidGlassIconButton(
-                    onClick = { viewModel.syncTermMarks() },
-                    icon = Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.common_refresh),
-                    isLoading = state.isSyncingTermMarks,
-                    modifier = Modifier.testTag("report_refresh_button")
-                )
-            }
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f),
+                leadingContent = {
+                    LiquidGlassFloatingPill(cornerRadius = 24.dp) {
+                        Text(
+                            text = stringResource(R.string.report_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                },
+                trailingContent = {
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.syncTermMarks() },
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.common_refresh),
+                        isLoading = state.isSyncingTermMarks,
+                        modifier = Modifier.testTag("report_refresh_button")
+                    )
+                }
+            )
         }
     }
 }

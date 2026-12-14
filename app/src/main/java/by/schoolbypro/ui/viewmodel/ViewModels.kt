@@ -1084,16 +1084,14 @@ class AnalyticsViewModel(
         summaryJob?.cancel()
         summaryJob = combine(
             repository.getAllDaysWithLessons(quarterId),
-            repository.getSubjectSummaries(quarterId)
-        ) { allDays, rawList ->
-            allDays to rawList
-        }.onEach { (allDays, rawList) ->
-            val currentTermMarks = _uiState.value.termMarks
-            val currentQuarters = _uiState.value.quarters
-            val (list, overall, atRisk) = withContext(Dispatchers.Default) {
-                val live = computeLiveSubjectSummaries(allDays)
+            repository.getSubjectSummaries(quarterId),
+            repository.getTermMarks(),
+            repository.getQuarters()
+        ) { allDays, rawList, currentTermMarks, currentQuarters ->
+            val live = withContext(Dispatchers.Default) {
+                val liveComputed = computeLiveSubjectSummaries(allDays)
                 val resolved = when {
-                    live.isNotEmpty() -> live
+                    liveComputed.isNotEmpty() -> liveComputed
                     rawList.isNotEmpty() -> rawList
                     else -> computeSummariesFromTermMarks(quarterId, currentTermMarks, currentQuarters)
                 }
@@ -1102,6 +1100,8 @@ class AnalyticsViewModel(
                 val risk = resolved.filter { !it.isAttested && it.grades.isNotEmpty() }
                 Triple(resolved, avg, risk)
             }
+            live
+        }.onEach { (list, overall, atRisk) ->
             _uiState.value = _uiState.value.copy(
                 summaries = list,
                 overallAverage = overall,

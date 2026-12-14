@@ -27,3 +27,9 @@
 # Room entities and DAOs
 -keep class by.schoolbypro.data.db.** { *; }
 -keep class by.schoolbypro.domain.model.** { *; }
+
+# Android X509TrustManagerExtensions / OkHttp reflective 3-arg checkServerTrusted
+-keep class by.schoolbypro.data.network.SchoolsByTlsSupport** { *; }
+-keepclassmembers class by.schoolbypro.data.network.SchoolsByTlsSupport$SchoolsByTrustManager {
+    public java.util.List checkServerTrusted(java.security.cert.X509Certificate[], java.lang.String, java.lang.String);
+}
