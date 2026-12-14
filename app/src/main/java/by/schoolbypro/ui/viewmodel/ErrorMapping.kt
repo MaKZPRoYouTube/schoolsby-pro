@@ -8,15 +8,22 @@ import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.network.TlsCertificateException
 import java.io.IOException
 
-/** Maps a data-layer failure to a localized UI category. */
-internal fun Throwable?.toAppError(): AppError = when (this) {
-    is CaptchaRequiredException -> AppError.CAPTCHA_REQUIRED
-    is SessionExpiredException -> AppError.SESSION_EXPIRED
-    is AuthenticationException -> AppError.LOGIN_FAILED
-    is NotAuthenticatedException -> AppError.NOT_AUTHENTICATED
-    is TlsCertificateException -> AppError.TLS_CERTIFICATE
-    is SecurityException,
-    is IllegalArgumentException -> AppError.INVALID_INPUT
-    is IOException -> AppError.NETWORK
-    else -> AppError.UNKNOWN
+/** Maps a data-layer failure (including wrapped causes) to a localized UI category. */
+internal fun Throwable?.toAppError(): AppError {
+    var current: Throwable? = this
+    val seen = HashSet<Throwable>()
+    while (current != null && seen.add(current)) {
+        when (current) {
+            is CaptchaRequiredException -> return AppError.CAPTCHA_REQUIRED
+            is SessionExpiredException -> return AppError.SESSION_EXPIRED
+            is AuthenticationException -> return AppError.LOGIN_FAILED
+            is NotAuthenticatedException -> return AppError.NOT_AUTHENTICATED
+            is TlsCertificateException -> return AppError.TLS_CERTIFICATE
+            is SecurityException,
+            is IllegalArgumentException -> return AppError.INVALID_INPUT
+            is IOException -> return AppError.NETWORK
+        }
+        current = current.cause
+    }
+    return AppError.UNKNOWN
 }

@@ -85,21 +85,15 @@ import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.withTabularNumerals
+import by.schoolbypro.ui.util.parseQuarterNumber
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import by.schoolbypro.ui.icons.AppIcons
 
-private val QUARTER_LABEL_REGEX =
-    Regex("^(\\d+)(?:\\s*(?:четверть|чвэрць|quarter))?$", RegexOption.IGNORE_CASE)
-
 @Composable
 internal fun localizedQuarterTabLabel(quarter: QuarterTab, index: Int): String {
-    val num = QUARTER_LABEL_REGEX.find(quarter.label.trim())
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.toIntOrNull()
-        ?: (index + 1).takeIf { quarter.label.isBlank() }
+    val num = parseQuarterNumber(quarter.label, index)
     return if (num != null) stringResource(R.string.cal_quarter_label, num) else quarter.label
 }
 
