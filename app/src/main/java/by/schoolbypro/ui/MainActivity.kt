@@ -7,7 +7,6 @@ import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color as AndroidColor
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -164,9 +163,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-        }
+        window.isNavigationBarContrastEnforced = false
 
         val app = application as SchoolByApplication
         val repository = app.repository
@@ -240,9 +237,7 @@ class MainActivity : ComponentActivity() {
                             statusBarStyle = barStyle,
                             navigationBarStyle = barStyle
                         )
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            this@MainActivity.window.isNavigationBarContrastEnforced = false
-                        }
+                        this@MainActivity.window.isNavigationBarContrastEnforced = false
                     }
 
                     val authViewModel: AuthViewModel = viewModel {

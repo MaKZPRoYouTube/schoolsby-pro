@@ -2,7 +2,6 @@ package by.schoolbypro.ui.components
 
 import android.graphics.RuntimeShader
 import android.graphics.Shader
-import android.os.Build
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
@@ -133,22 +132,15 @@ private const val AMBIENT_SILK_AGSL = """
 @Composable
 fun rememberLiquidGlassShader(): RuntimeShader? {
     return remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_GLASS_CAPSULE_AGSL) }.getOrNull()
-        } else {
-            null
-        }
+        // minSdk 33 guarantees AGSL support; unsupported drivers fail gracefully.
+        runCatching { RuntimeShader(LIQUID_GLASS_CAPSULE_AGSL) }.getOrNull()
     }
 }
 
 @Composable
 fun rememberAmbientSilkShader(): RuntimeShader? {
     return remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(AMBIENT_SILK_AGSL) }.getOrNull()
-        } else {
-            null
-        }
+        runCatching { RuntimeShader(AMBIENT_SILK_AGSL) }.getOrNull()
     }
 }
 

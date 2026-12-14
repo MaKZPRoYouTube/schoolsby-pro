@@ -249,10 +249,10 @@ fun AmbientBackdrop(
  */
 @Composable
 fun LiquidGlassTopBar(
+    modifier: Modifier = Modifier,
     isScrolled: Boolean = true,
     scrollProgress: Float = if (isScrolled) 1f else 0f,
     isLoading: Boolean = false,
-    modifier: Modifier = Modifier,
     onHeightMeasured: ((Dp) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {

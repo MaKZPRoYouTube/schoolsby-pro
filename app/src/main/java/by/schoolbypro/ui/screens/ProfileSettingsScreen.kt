@@ -565,8 +565,7 @@ fun ProfileSettingsScreen(
                         iconBgColor = Color(0xFFFF9500),
                         showChevron = true,
                         onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                ContextCompat.checkSelfPermission(
+                            if (ContextCompat.checkSelfPermission(
                                     context,
                                     Manifest.permission.POST_NOTIFICATIONS
                                 ) != PackageManager.PERMISSION_GRANTED
@@ -608,12 +607,7 @@ fun ProfileSettingsScreen(
                                 context.packageManager.getPackageInfo(context.packageName, 0)
                             }.getOrNull()
                             val verName = pkgInfo?.versionName ?: "1.0"
-                            val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                pkgInfo?.longVersionCode ?: 1L
-                            } else {
-                                @Suppress("DEPRECATION")
-                                (pkgInfo?.versionCode ?: 1).toLong()
-                            }
+                            val verCode = pkgInfo?.longVersionCode ?: 1L
                             val diagInfo = buildString {
                                 append("Scholar (schools.by)\n")
                                 append("Version: $verName ($verCode)\n")

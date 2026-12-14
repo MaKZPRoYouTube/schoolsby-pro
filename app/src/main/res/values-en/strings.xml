@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Scholar</string>
 
     <!-- Tabs -->
@@ -22,15 +22,11 @@
     <string name="forgot_step_no_email">If no e-mail is attached or you lost access, ask your homeroom teacher or school administrator for a new invite code.</string>
     <string name="forgot_open_site">Open in browser</string>
     <string name="forgot_open_in_app">Open inside app</string>
-    <string name="login_pill_forecast">Term &amp; Year Forecast</string>
-    <string name="login_pill_double">Double 9/7 Marks</string>
-    <string name="login_pill_calendar">BY Calendar</string>
     <string name="common_close">Close</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_refresh">Refresh</string>
     <string name="common_done">Done</string>
     <string name="common_reset">Reset</string>
-    <string name="common_save">Save</string>
 
     <!-- Home -->
     <string name="home_greeting_morning">Good morning</string>
@@ -52,7 +48,6 @@
     <string name="home_at_risk_title">Attestation Risk (N/A)</string>
     <string name="home_at_risk_subtitle">Belarus rules require at least 3 marks per quarter:</string>
     <string name="home_news_btn">News</string>
-    <string name="home_messages_btn">Messages</string>
     <string name="home_updated_ago">Updated: %1$s</string>
     <string name="home_offline_cache">Offline cache</string>
 
@@ -78,7 +73,7 @@
     <string name="cal_camp_10_title">Field Training / Medical Practice (Grade 10)</string>
     <string name="cal_camp_10_desc">Mandatory 10-day stage until %1$s • required for DPY attestation and Grade 11 promotion</string>
     <string name="cal_camp_10_upcoming">Grade 10 has mandatory field/medical practice after May 25; summer starts June 6</string>
-    <string name="cal_grad_25_may">For Grade %1$d classes finish on May 25</string>
+    <string name="cal_grad_25_may" tools:ignore="PluralsCandidate">Classes for Grade %1$d finish on May 25</string>
 
     <!-- Diary Week -->
     <string name="diary_title">Diary</string>
@@ -135,7 +130,6 @@
     <string name="sim_tap_to_toggle">Tap any mark to temporarily remove or restore it:</string>
     <string name="sim_add_mark">Add a mark:</string>
     <string name="sim_goal_title">Target: %1$d</string>
-    <string name="sim_goal_achieved">Already reached!</string>
 
     <!-- Profile & Settings -->
     <string name="profile_title">Profile &amp; Settings</string>
@@ -149,7 +143,6 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="settings_accent">Accent Color</string>
-    <string name="settings_accent_standard">Standard</string>
     <string name="settings_accent_pantone">Pantone Color of the Year</string>
     <string name="settings_mark_style">Mark Style</string>
     <string name="mark_style_glass">Glass</string>

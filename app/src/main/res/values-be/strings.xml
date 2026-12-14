@@ -22,15 +22,11 @@
     <string name="forgot_step_no_email">Калі пошта не прывязана або доступ страчаны, звярніцеся да класнага кіраўніка або адміністратара школы па новы запрашальны код.</string>
     <string name="forgot_open_site">Адкрыць у браўзеры</string>
     <string name="forgot_open_in_app">Адкрыць прама ў дадатку</string>
-    <string name="login_pill_forecast">Прагноз чвэрці і года</string>
-    <string name="login_pill_double">Падвойныя 9/7</string>
-    <string name="login_pill_calendar">Каляндар РБ</string>
     <string name="common_close">Закрыць</string>
     <string name="common_cancel">Адмена</string>
     <string name="common_refresh">Абнавіць</string>
     <string name="common_done">Гатова</string>
     <string name="common_reset">Скінуць</string>
-    <string name="common_save">Захаваць</string>
 
     <!-- Home -->
     <string name="home_greeting_morning">Добрай раніцы</string>
@@ -52,7 +48,6 @@
     <string name="home_at_risk_title">Рызыка неатэстацыі (Н/А)</string>
     <string name="home_at_risk_subtitle">Па правілах РБ для атэстацыі за чвэрць патрэбна мінімум 3 адзнакі:</string>
     <string name="home_news_btn">Навіны</string>
-    <string name="home_messages_btn">Паведамленні</string>
     <string name="home_updated_ago">Абноўлена: %1$s</string>
     <string name="home_offline_cache">Афлайн-кэш</string>
 
@@ -143,7 +138,6 @@
     <string name="sim_tap_to_toggle">Націсніце на адзнаку, каб часова прыбраць або вярнуць яе ў разлік:</string>
     <string name="sim_add_mark">Дадаць адзнаку:</string>
     <string name="sim_goal_title">Мэта: %1$d</string>
-    <string name="sim_goal_achieved">Ужо дасягнута!</string>
 
     <!-- Profile & Settings -->
     <string name="profile_title">Профіль і Налады</string>
@@ -157,7 +151,6 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Цёмная</string>
     <string name="settings_accent">Асноўны колер</string>
-    <string name="settings_accent_standard">Базавыя</string>
     <string name="settings_accent_pantone">Pantone Color of the Year</string>
     <string name="settings_mark_style">Стыль адзнак</string>
     <string name="mark_style_glass">Шкло</string>

@@ -22,15 +22,11 @@
     <string name="forgot_step_no_email">Если почта не привязана или доступ к ней утерян, обратитесь к классному руководителю или администратору школы за новым пригласительным кодом.</string>
     <string name="forgot_open_site">Открыть в браузере</string>
     <string name="forgot_open_in_app">Открыть прямо в приложении</string>
-    <string name="login_pill_forecast">Прогноз четверти и года</string>
-    <string name="login_pill_double">Двойные 9/7</string>
-    <string name="login_pill_calendar">Календарь РБ</string>
     <string name="common_close">Закрыть</string>
     <string name="common_cancel">Отмена</string>
     <string name="common_refresh">Обновить</string>
     <string name="common_done">Готово</string>
     <string name="common_reset">Сбросить</string>
-    <string name="common_save">Сохранить</string>
 
     <!-- Home -->
     <string name="home_greeting_morning">Доброе утро</string>
@@ -52,7 +48,6 @@
     <string name="home_at_risk_title">Риск неаттестации (Н/А)</string>
     <string name="home_at_risk_subtitle">По правилам РБ для четвертной аттестации нужно минимум 3 отметки:</string>
     <string name="home_news_btn">Новости</string>
-    <string name="home_messages_btn">Сообщения</string>
     <string name="home_updated_ago">Обновлено: %1$s</string>
     <string name="home_offline_cache">Офлайн-данные</string>
 
@@ -143,7 +138,6 @@
     <string name="sim_tap_to_toggle">Нажмите на отметку, чтобы временно убрать или вернуть её в расчёт:</string>
     <string name="sim_add_mark">Добавить отметку:</string>
     <string name="sim_goal_title">Цель: %1$d</string>
-    <string name="sim_goal_achieved">Уже достигнуто!</string>
 
     <!-- Profile & Settings -->
     <string name="profile_title">Профиль и Настройки</string>
@@ -157,7 +151,6 @@
     <string name="theme_light">Белая</string>
     <string name="theme_dark">Чёрная</string>
     <string name="settings_accent">Основной цвет</string>
-    <string name="settings_accent_standard">Базовые</string>
     <string name="settings_accent_pantone">Pantone Color of the Year</string>
     <string name="settings_mark_style">Стиль отметок</string>
     <string name="mark_style_glass">Стекло</string>
