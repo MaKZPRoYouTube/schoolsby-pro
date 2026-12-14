@@ -46,7 +46,7 @@ jobs:
         run: ./gradlew assembleDebug --console=plain --stacktrace
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scholar-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -55,7 +55,7 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scholar-reports
           path: |
