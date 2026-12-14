@@ -127,6 +127,11 @@ fun openExternalUrl(
     }
 }
 
+private fun isSchoolsByUrl(url: String): Boolean {
+    val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: return false
+    return host == "schools.by" || host.endsWith(".schools.by")
+}
+
 @Composable
 fun InAppBrowserDialog(
     title: String,
@@ -231,12 +236,14 @@ fun InAppBrowserDialog(
                                 webViewRef = this
                                 CookieManager.getInstance().setAcceptCookie(true)
                                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                                // JavaScript is required by the schools.by captcha page. Any
+                                // navigation away from schools.by is handed to the browser.
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                if (safeUrl.contains("schools.by", ignoreCase = true)) {
+                                if (isSchoolsByUrl(safeUrl)) {
                                     settings.userAgentString = SchoolsByRemoteDataSourceImpl.SCHOOLS_BY_USER_AGENT
                                 }
                                 webChromeClient = object : WebChromeClient() {
@@ -280,6 +287,12 @@ fun InAppBrowserDialog(
                                     ): Boolean {
                                         val target = request?.url?.toString().orEmpty()
                                         val upgraded = sanitizeHttpUrl(target, requireHttps = true) ?: return true
+                                        // Keep only school pages inside the sandboxed WebView;
+                                        // everything else opens in the user's browser.
+                                        if (!isSchoolsByUrl(upgraded)) {
+                                            openExternalUrl(context, upgraded)
+                                            return true
+                                        }
                                         if (!target.startsWith("https://", ignoreCase = true)) {
                                             view?.loadUrl(upgraded)
                                             return true

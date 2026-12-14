@@ -58,14 +58,29 @@
 
     <!-- Belarus Calendar -->
     <string name="cal_quarter_label">%1$d чвэрць</string>
-    <string name="cal_days_to_quarter_end">Да канца %1$d чвэрці: %2$d дз.</string>
+    <plurals name="cal_days_to_quarter_end">
+        <item quantity="one">Да канца %1$d чвэрці: %2$d дзень</item>
+        <item quantity="few">Да канца %1$d чвэрці: %2$d дні</item>
+        <item quantity="many">Да канца %1$d чвэрці: %2$d дзён</item>
+        <item quantity="other">Да канца %1$d чвэрці: %2$d дня</item>
+    </plurals>
     <string name="cal_holiday_autumn">Восеньскія канікулы</string>
     <string name="cal_holiday_winter">Зімовыя канікулы</string>
     <string name="cal_holiday_spring">Вясеннія канікулы</string>
     <string name="cal_holiday_extra_winter">Дад. зімовыя канікулы (1–2 кл.)</string>
     <string name="cal_holiday_summer">Летнія канікулы</string>
-    <string name="cal_days_to_new_quarter">Да пачатку %1$d чвэрці: %2$d дз.</string>
-    <string name="cal_exams_9_11">Выпускныя экзамены (%1$d кл.) • да лета %2$d дз.</string>
+    <plurals name="cal_days_to_new_quarter">
+        <item quantity="one">Да пачатку %1$d чвэрці: %2$d дзень</item>
+        <item quantity="few">Да пачатку %1$d чвэрці: %2$d дні</item>
+        <item quantity="many">Да пачатку %1$d чвэрці: %2$d дзён</item>
+        <item quantity="other">Да пачатку %1$d чвэрці: %2$d дня</item>
+    </plurals>
+    <plurals name="cal_exams_9_11">
+        <item quantity="one">Выпускныя экзамены (%1$d кл.) • да лета %2$d дзень</item>
+        <item quantity="few">Выпускныя экзамены (%1$d кл.) • да лета %2$d дні</item>
+        <item quantity="many">Выпускныя экзамены (%1$d кл.) • да лета %2$d дзён</item>
+        <item quantity="other">Выпускныя экзамены (%1$d кл.) • да лета %2$d дня</item>
+    </plurals>
     <string name="cal_camp_10_title">Вучэбна-палявыя зборы / Медпрактыка (10 кл.)</string>
     <string name="cal_camp_10_desc">Абавязковы этап ДПЮ (10 дзён) да %1$s • без збораў перавод у 11 клас не афармляецца</string>
     <string name="cal_camp_10_upcoming">У 10 кл. пасля 25 мая — абавязковыя зборы / медпрактыка (ДПЮ), канікулы з 6 чэрвеня</string>
@@ -78,7 +93,7 @@
     <string name="diary_current_week">Бягучы тыдзень</string>
     <string name="diary_back_to_current">Да бягучага</string>
     <string name="diary_no_lessons">На гэтым тыдні заняткаў няма</string>
-    <string name="diary_loading">Загрузка раскладу...</string>
+    <string name="diary_loading">Загрузка раскладу…</string>
     <string name="diary_upcoming_tests">Бліжэйшыя кантрольныя:</string>
     <string name="diary_test_badge">Кантрольная / праверачная</string>
     <string name="diary_signed">Дзённік падпісаны</string>
@@ -108,9 +123,14 @@
     <!-- Subjects & Simulator -->
     <string name="subjects_title">Прадметы і Прагноз</string>
     <string name="subjects_sync_all">Сінхранізаваць усю чвэрць</string>
-    <string name="subjects_syncing_weeks">Загрузка тыдняў чвэрці...</string>
+    <string name="subjects_syncing_weeks">Загрузка тыдняў чвэрці…</string>
     <string name="subjects_attested">Атэставаны</string>
-    <string name="subjects_need_marks">Да атэстацыі: яшчэ %1$d адзн.</string>
+    <plurals name="subjects_need_marks">
+        <item quantity="one">Да атэстацыі: яшчэ %1$d адзнака</item>
+        <item quantity="few">Да атэстацыі: яшчэ %1$d адзнакі</item>
+        <item quantity="many">Да атэстацыі: яшчэ %1$d адзнак</item>
+        <item quantity="other">Да атэстацыі: яшчэ %1$d адзнакі</item>
+    </plurals>
     <string name="subjects_borderline">Памежны бал</string>
     <string name="subjects_open_simulator">Рэжым прагназавання</string>
     <string name="subjects_sort_alpha">А–Я</string>
@@ -146,6 +166,7 @@
     <string name="mark_style_classic">Плітка</string>
     <string name="settings_power_saving">Рэжым энергазберажэння</string>
     <string name="settings_power_saving_desc">Адключае эфекты шкла, анімацыі і зніжае частату фону</string>
+    <string name="settings_language_system">Сістэмны</string>
     <string name="settings_language">Мова дадатку</string>
     <string name="settings_sync">Фонавая сінхранізацыя</string>
     <string name="settings_sync_desc">Праверка новых адзнак у фоне</string>
@@ -204,4 +225,16 @@
     <string name="report_loading">Загрузка табеля…</string>
     <string name="news_loading">Загрузка навін…</string>
     <string name="settings_sync_interval">Інтэрвал</string>
+
+    <!-- Error messages -->
+    <string name="error_network">Не ўдалося падключыцца да schools.by. Праверце інтэрнэт і паўтарыце спробу.</string>
+    <string name="error_login_failed">Не ўдалося ўвайсці. Праверце лагін, пароль і адрас школы.</string>
+    <string name="error_profile_not_found">Не ўдалося знайсці профіль навучэнца пасля ўваходу.</string>
+    <string name="error_demo_failed">Не ўдалося запусціць дэма-рэжым.</string>
+    <string name="error_not_authenticated">Сесія несапраўдная. Увайдзіце зноў.</string>
+    <string name="error_invalid_input">Некарэктныя даныя запыту.</string>
+    <string name="error_captcha_required">schools.by запытаў пацвярджэнне бяспекі (капча).</string>
+    <string name="error_session_expired">Сесія скончылася, неабходна ўвайсці зноў.</string>
+    <string name="error_tls_certificate">Не ўдалося пацвердзіць сапраўднасць SSL-сертыфіката schools.by. Праверце дату на прыладзе, налады VPN або проксі.</string>
+    <string name="error_unknown">Адбылася памылка. Паспрабуйце яшчэ раз.</string>
 </resources>

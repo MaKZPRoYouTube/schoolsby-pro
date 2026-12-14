@@ -94,9 +94,9 @@ fun ReportCardScreen(
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
 
-    if (state.showCaptchaDialog && state.captchaUrl != null) {
+    state.captchaUrl?.takeIf { state.showCaptchaDialog }?.let { captchaUrl ->
         CaptchaDialog(
-            captchaUrl = state.captchaUrl!!,
+            captchaUrl = captchaUrl,
             sessionStorage = sessionStorage,
             onSyncCookies = onSyncCookies,
             onSolved = { viewModel.onCaptchaSolved(it) },

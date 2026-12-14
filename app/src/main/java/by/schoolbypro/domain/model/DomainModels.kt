@@ -46,7 +46,8 @@ data class NewMarkEvent(
     val subject: String,
     val grade: Int,
     val dayLabel: String?,
-    val markDisplay: String = grade.toString()
+    val markDisplay: String = grade.toString(),
+    val isTest: Boolean = false
 )
 
 data class QuarterMarkFeedItem(

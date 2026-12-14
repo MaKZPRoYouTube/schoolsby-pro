@@ -115,7 +115,7 @@ object DiaryContainerParser {
             val isCurrent = (qId == activeQuarterId)
             QuarterTab(
                 id = qId,
-                label = "${index + 1} четверть",
+                label = (index + 1).toString(),
                 isCurrent = isCurrent
             )
         }

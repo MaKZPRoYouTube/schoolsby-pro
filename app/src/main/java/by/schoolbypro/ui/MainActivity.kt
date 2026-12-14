@@ -1,10 +1,8 @@
 package by.schoolbypro.ui
 
-import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -17,10 +15,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -76,12 +72,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.repository.SchoolsByRepository
+import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
@@ -196,19 +192,28 @@ class MainActivity : ComponentActivity() {
             val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
             LaunchedEffect(settingsState.languageCode) {
-                Locale.setDefault(Locale(settingsState.languageCode))
+                if (settingsState.languageCode != LANGUAGE_SYSTEM) {
+                    Locale.setDefault(Locale(settingsState.languageCode))
+                }
             }
 
             val baseConfig = LocalConfiguration.current
             val localizedConfig = remember(settingsState.languageCode, baseConfig) {
-                val locale = Locale(settingsState.languageCode)
-                Configuration(baseConfig).apply {
-                    setLocale(locale)
+                if (settingsState.languageCode == LANGUAGE_SYSTEM) {
+                    baseConfig
+                } else {
+                    Configuration(baseConfig).apply {
+                        setLocale(Locale(settingsState.languageCode))
+                    }
                 }
             }
             val localizedContext = remember(settingsState.languageCode, localizedConfig) {
-                val resContext = this@MainActivity.createConfigurationContext(localizedConfig)
-                LocalizedActivityContextWrapper(this@MainActivity, resContext.resources)
+                if (settingsState.languageCode == LANGUAGE_SYSTEM) {
+                    LocalizedActivityContextWrapper(this@MainActivity, resources)
+                } else {
+                    val resContext = this@MainActivity.createConfigurationContext(localizedConfig)
+                    LocalizedActivityContextWrapper(this@MainActivity, resContext.resources)
+                }
             }
 
             CompositionLocalProvider(
@@ -241,7 +246,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val authViewModel: AuthViewModel = viewModel {
-                        AuthViewModel(repository) {
+                        AuthViewModel(repository, this@MainActivity.applicationContext) {
                             if (sessionStorage.isAutoSyncEnabled()) {
                                 DiarySyncWorker.schedulePeriodicSync(
                                     this@MainActivity.applicationContext,
@@ -325,24 +330,6 @@ internal fun MainAppContent(
     LaunchedEffect(currentTab) {
         if (!visitedTabs.contains(currentTab)) {
             visitedTabs.add(currentTab)
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
-
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching {
-                if (ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
         }
     }
 

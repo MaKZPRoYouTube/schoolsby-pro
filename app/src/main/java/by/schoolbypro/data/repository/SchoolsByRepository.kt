@@ -16,6 +16,7 @@ import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.network.PersistentCookieJar
+import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.model.DayWithLessons
@@ -121,6 +122,7 @@ class SchoolsByRepositoryImpl(
 
     private val syncMutex = Mutex()
     private val termMarksMutex = Mutex()
+    private val newsMutex = Mutex()
 
     @Volatile
     private var lastDefaultDiarySyncAt: Long = 0L
@@ -248,8 +250,8 @@ class SchoolsByRepositoryImpl(
             )
             return Result.success(Unit)
         }
-        val subdomain = sessionStorage.getSubdomain() ?: return Result.failure(IOException("Не указан поддомен"))
-        val pupilId = sessionStorage.getPupilId() ?: return Result.failure(IOException("Не указан ID учащегося"))
+        val subdomain = sessionStorage.getSubdomain() ?: return Result.failure(NotAuthenticatedException("Missing school subdomain"))
+        val pupilId = sessionStorage.getPupilId() ?: return Result.failure(NotAuthenticatedException("Missing pupil id"))
         val result = remoteDataSource.getPupilProfile(subdomain, pupilId)
         result.onSuccess { profile ->
             sessionStorage.saveProfileDetails(
@@ -288,10 +290,10 @@ class SchoolsByRepositoryImpl(
 
     companion object {
         val DEFAULT_QUARTERS = listOf(
-            QuarterTab(id = "1", label = "1 четверть", isCurrent = true),
-            QuarterTab(id = "2", label = "2 четверть", isCurrent = false),
-            QuarterTab(id = "3", label = "3 четверть", isCurrent = false),
-            QuarterTab(id = "4", label = "4 четверть", isCurrent = false)
+            QuarterTab(id = "1", label = "1", isCurrent = true),
+            QuarterTab(id = "2", label = "2", isCurrent = false),
+            QuarterTab(id = "3", label = "3", isCurrent = false),
+            QuarterTab(id = "4", label = "4", isCurrent = false)
         )
 
         internal fun weekBelongsToQuarter(weekId: String?, quarterId: String): Boolean {
@@ -422,7 +424,7 @@ class SchoolsByRepositoryImpl(
 
     override suspend fun getMessages(): Result<List<MessageDialog>> {
         val subdomain = sessionStorage.getSubdomain()
-            ?: return Result.failure(IOException("Не авторизован"))
+            ?: return Result.failure(NotAuthenticatedException("Not authenticated"))
         return remoteDataSource.getMessages(subdomain)
     }
 
@@ -445,7 +447,7 @@ class SchoolsByRepositoryImpl(
     }
 
     override suspend fun syncTermMarks(): Result<Unit> = termMarksMutex.withLock {
-        val pupilId = sessionStorage.getPupilId() ?: return@withLock Result.failure(IOException("Не указан ID учащегося"))
+        val pupilId = sessionStorage.getPupilId() ?: return@withLock Result.failure(NotAuthenticatedException("Missing pupil id"))
         if (sessionStorage.isDemoMode()) {
             val entities = DemoSchoolData.getTermMarks().map {
                 TermMarkEntity(
@@ -470,7 +472,7 @@ class SchoolsByRepositoryImpl(
         if (now - lastTermMarksSyncAt < 15_000L) {
             return@withLock Result.success(Unit)
         }
-        val subdomain = sessionStorage.getSubdomain() ?: return@withLock Result.failure(IOException("Не указан поддомен"))
+        val subdomain = sessionStorage.getSubdomain() ?: return@withLock Result.failure(NotAuthenticatedException("Missing school subdomain"))
 
         val result = remoteDataSource.getDiaryLastPage(subdomain, pupilId)
         if (result.isSuccess) {
@@ -493,7 +495,7 @@ class SchoolsByRepositoryImpl(
             termMarkDao.replaceTermMarks(pupilId, entities)
             return@withLock Result.success(Unit)
         }
-        return@withLock Result.failure(result.exceptionOrNull() ?: IOException("Ошибка получения последней страницы"))
+        return@withLock Result.failure(result.exceptionOrNull() ?: IOException("Failed to load the last page"))
     }
 
     override suspend fun syncDiary(
@@ -506,9 +508,9 @@ class SchoolsByRepositoryImpl(
         }
 
         val subdomain = sessionStorage.getSubdomain()
-            ?: return@withLock Result.failure(IOException("Не указан поддомен школы"))
+            ?: return@withLock Result.failure(NotAuthenticatedException("Missing school subdomain"))
         val pupilId = sessionStorage.getPupilId()
-            ?: return@withLock Result.failure(IOException("Не указан ID учащегося"))
+            ?: return@withLock Result.failure(NotAuthenticatedException("Missing pupil id"))
 
         val cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
         val targetQuarter = if (quarterId != null) {
@@ -588,7 +590,7 @@ class SchoolsByRepositoryImpl(
 
         val weekResult = remoteDataSource.getDiaryWeek(subdomain, pupilId, effectiveQuarterId, weekDate)
         if (weekResult.isFailure) {
-            return@withLock Result.failure(weekResult.exceptionOrNull()!!)
+            return@withLock Result.failure(weekResult.exceptionOrNull() ?: IOException("Diary week request failed"))
         }
 
         val week = weekResult.getOrThrow()
@@ -898,7 +900,7 @@ class SchoolsByRepositoryImpl(
 
     override suspend fun syncAllWeeksForQuarter(quarterId: String): Result<Unit> = syncMutex.withLock {
         val pupilId = sessionStorage.getPupilId()
-            ?: return@withLock Result.failure(IOException("Не указан ID учащегося"))
+            ?: return@withLock Result.failure(NotAuthenticatedException("Missing pupil id"))
         if (sessionStorage.isDemoMode()) {
             val subdomain = sessionStorage.getSubdomain() ?: DemoSchoolData.DEMO_SUBDOMAIN
             val cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
@@ -916,7 +918,7 @@ class SchoolsByRepositoryImpl(
         }
 
         val subdomain = sessionStorage.getSubdomain()
-            ?: return@withLock Result.failure(IOException("Не указан поддомен школы"))
+            ?: return@withLock Result.failure(NotAuthenticatedException("Missing school subdomain"))
 
         val cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
         val effectiveQuarterId = if (cachedQuarters.isNotEmpty()) {
@@ -933,7 +935,7 @@ class SchoolsByRepositoryImpl(
 
         val currentWeekResult = remoteDataSource.getDiaryWeek(subdomain, pupilId, effectiveQuarterId, null)
         if (currentWeekResult.isFailure) {
-            return@withLock Result.failure(currentWeekResult.exceptionOrNull()!!)
+            return@withLock Result.failure(currentWeekResult.exceptionOrNull() ?: IOException("Diary week request failed"))
         }
         val currentWeek = currentWeekResult.getOrThrow()
 
@@ -1070,7 +1072,7 @@ class SchoolsByRepositoryImpl(
         summaryDao.replaceSummariesForQuarter(pupilId, quarterId, summariesToInsert)
     }
 
-    override suspend fun syncNews(): Result<Unit> {
+    override suspend fun syncNews(): Result<Unit> = newsMutex.withLock {
         if (sessionStorage.isDemoMode()) {
             val newsEntities = DemoSchoolData.getNews().map {
                 NewsEntity(
@@ -1083,11 +1085,16 @@ class SchoolsByRepositoryImpl(
                 )
             }
             newsDao.replaceAllNews(newsEntities)
-            return Result.success(Unit)
+            return@withLock Result.success(Unit)
         }
-        val subdomain = sessionStorage.getSubdomain() ?: return Result.failure(IOException("Не указан поддомен"))
+        val subdomain = sessionStorage.getSubdomain()
+            ?: return@withLock Result.failure(NotAuthenticatedException("Missing school subdomain"))
         val newsResult = remoteDataSource.getSchoolNews(subdomain)
-        if (newsResult.isFailure) return Result.failure(newsResult.exceptionOrNull()!!)
+        if (newsResult.isFailure) {
+            return@withLock Result.failure(
+                newsResult.exceptionOrNull() ?: IOException("News request failed")
+            )
+        }
 
         val newsEntities = newsResult.getOrThrow().map {
             NewsEntity(
@@ -1100,7 +1107,7 @@ class SchoolsByRepositoryImpl(
             )
         }
         newsDao.replaceAllNews(newsEntities)
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
     private fun LessonEntity.toDomain() = Lesson(

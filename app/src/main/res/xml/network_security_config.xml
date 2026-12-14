@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!-- Production traffic: system trust anchors only. User-installed CAs are
+         deliberately excluded, otherwise any device/enterprise certificate
+         could intercept the session. -->
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
@@ -9,10 +12,12 @@
         <domain includeSubdomains="true">schools.by</domain>
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
+            <!-- Pinned GlobalSign root used by schools.by, kept as an explicit
+                 anchor for devices with an outdated system trust store. -->
             <certificates src="@raw/globalsign_root_r46" />
         </trust-anchors>
     </domain-config>
+    <!-- Debug builds only: allow local proxies / user CAs for development. -->
     <debug-overrides>
         <trust-anchors>
             <certificates src="system" />

@@ -97,7 +97,8 @@ import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val QUARTER_LABEL_REGEX = Regex("^(\\d+)\\s*(четверть|чвэрць|quarter)$", RegexOption.IGNORE_CASE)
+private val QUARTER_LABEL_REGEX =
+    Regex("^(\\d+)(?:\\s*(?:четверть|чвэрць|quarter))?$", RegexOption.IGNORE_CASE)
 
 @Composable
 internal fun localizedQuarterTabLabel(quarter: QuarterTab, index: Int): String {
@@ -118,10 +119,11 @@ fun DiaryScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
+    val syncErrorText = state.syncErrorRes?.let { stringResource(it) } ?: state.syncError
 
-    if (state.showCaptchaDialog && state.captchaUrl != null) {
+    state.captchaUrl?.takeIf { state.showCaptchaDialog }?.let { captchaUrl ->
         CaptchaDialog(
-            captchaUrl = state.captchaUrl!!,
+            captchaUrl = captchaUrl,
             sessionStorage = sessionStorage,
             onSyncCookies = onSyncCookies,
             onSolved = { viewModel.onCaptchaSolved(it) },
@@ -136,8 +138,7 @@ fun DiaryScreen(
         when {
             firstDate != null && lastDate != null && firstDate != lastDate ->
                 "${firstDate.format(formatter)} – ${lastDate.format(formatter)}"
-            state.currentWeekDate != null -> {
-                val start = state.currentWeekDate!!
+            state.currentWeekDate != null -> state.currentWeekDate?.let { start ->
                 "${start.format(formatter)} – ${start.plusDays(5).format(formatter)}"
             }
             else -> null
@@ -346,14 +347,14 @@ fun DiaryScreen(
                 }
             }
 
-            if (state.syncError != null) {
+            if (syncErrorText != null) {
                 item(key = "sync_error") {
                     GlassCard(
                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.90f),
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
                         Text(
-                            text = state.syncError ?: "",
+                            text = syncErrorText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(14.dp)

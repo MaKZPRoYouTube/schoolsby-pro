@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,9 +113,9 @@ fun SubjectsForecastScreen(
     val density = LocalUiDensity.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    if (state.showCaptchaDialog && state.captchaUrl != null) {
+    state.captchaUrl?.takeIf { state.showCaptchaDialog }?.let { captchaUrl ->
         CaptchaDialog(
-            captchaUrl = state.captchaUrl!!,
+            captchaUrl = captchaUrl,
             sessionStorage = sessionStorage,
             onSyncCookies = onSyncCookies,
             onSolved = { viewModel.onCaptchaSolved(it) },
@@ -418,7 +419,7 @@ fun SubjectsForecastScreen(
         }
     }
 
-    if (state.simulationSubject != null) {
+    state.simulationSubject?.let { subject ->
         ModalBottomSheet(
             onDismissRequest = { viewModel.closeSimulation() },
             sheetState = sheetState,
@@ -427,7 +428,7 @@ fun SubjectsForecastScreen(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             SubjectForecastSheet(
-                subject = state.simulationSubject!!,
+                subject = subject,
                 disabledIndices = state.disabledOriginalIndices,
                 addedGrades = state.addedSimulatedGrades,
                 simulatedAverage = state.simulatedAverage,
@@ -541,7 +542,11 @@ private fun SubjectForecastCard(
                     }
                 } else if (summary.grades.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.subjects_need_marks, displayMarksNeeded),
+                        text = pluralStringResource(
+                            R.plurals.subjects_need_marks,
+                            displayMarksNeeded,
+                            displayMarksNeeded
+                        ),
                         style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.error

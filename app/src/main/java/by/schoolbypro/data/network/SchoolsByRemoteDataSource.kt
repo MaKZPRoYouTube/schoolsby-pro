@@ -17,20 +17,34 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Cache
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 class CaptchaRequiredException(
     val captchaUrl: String,
-    message: String = "schools.by запросил подтверждение безопасности (капча)"
+    message: String = "schools.by requested a security check (captcha)"
 ) : IOException(message)
 
 class SessionExpiredException(
-    message: String = "Сессия истекла, необходимо войти заново"
+    message: String = "Session expired, sign in again"
 ) : IOException(message)
+
+/** Login was rejected or no pupil profile was found after submitting credentials. */
+class AuthenticationException(message: String) : IOException(message)
+
+/** The account data needed for a request is missing (user must sign in again). */
+class NotAuthenticatedException(message: String) : IOException(message)
+
+/** TLS validation failed (expired/mismatched certificate, proxy or VPN interception). */
+class TlsCertificateException(
+    message: String,
+    cause: Throwable? = null
+) : IOException(message, cause)
 
 interface SchoolsByRemoteDataSource {
     suspend fun login(username: String, password: String): Result<LoginResult>
@@ -49,7 +63,8 @@ interface SchoolsByRemoteDataSource {
 
 class SchoolsByRemoteDataSourceImpl(
     private val cookieJar: PersistentCookieJar,
-    private val client: OkHttpClient = createSchoolsByHttpClient(cookieJar)
+    cacheDirectory: File? = null,
+    private val client: OkHttpClient = createSchoolsByHttpClient(cookieJar, cacheDirectory)
 ) : SchoolsByRemoteDataSource {
 
     companion object {
@@ -66,7 +81,7 @@ class SchoolsByRemoteDataSourceImpl(
         internal fun validateSubdomain(raw: String): String {
             val trimmed = raw.trim()
             if (!SUBDOMAIN_PATTERN.matches(trimmed)) {
-                throw SecurityException("Некорректный поддомен школы")
+                throw SecurityException("Invalid school subdomain")
             }
             return trimmed
         }
@@ -74,7 +89,7 @@ class SchoolsByRemoteDataSourceImpl(
         internal fun validatePupilId(raw: String): String {
             val trimmed = raw.trim()
             if (!PUPIL_ID_PATTERN.matches(trimmed)) {
-                throw SecurityException("Некорректный идентификатор учащегося")
+                throw SecurityException("Invalid pupil id")
             }
             return trimmed
         }
@@ -358,9 +373,9 @@ class SchoolsByRemoteDataSourceImpl(
                     if (subdomain.isNullOrBlank() || pupilId.isNullOrBlank()) {
                         val errorMsg = responseDoc.select(".errorlist, .alert-danger, .error_msg").text()
                         if (errorMsg.isNotBlank()) {
-                            return@withContext Result.failure(IOException("Ошибка авторизации: $errorMsg"))
+                            return@withContext Result.failure(AuthenticationException("Authentication failed: $errorMsg"))
                         }
-                        return@withContext Result.failure(IOException("Не удалось обнаружить профиль учащегося после входа"))
+                        return@withContext Result.failure(AuthenticationException("Pupil profile not found after login"))
                     }
 
                     val initialProfile = extractProfileFromDoc(responseDoc)
@@ -497,7 +512,7 @@ class SchoolsByRemoteDataSourceImpl(
             val safePupilId = validatePupilId(pupilId)
             val safeQuarter = quarterId.trim().also {
                 if (!Regex("^[a-zA-Z0-9_-]{1,24}$").matches(it)) {
-                    throw SecurityException("Некорректный идентификатор четверти")
+                    throw SecurityException("Invalid quarter id")
                 }
             }
             val dateSuffix = if (weekDate != null) "/week/$weekDate" else ""
@@ -539,7 +554,7 @@ class SchoolsByRemoteDataSourceImpl(
 
                     doc.select(".sch_news_item, .news_item, article.news, div.news_block, .b-news-item").forEachIndexed { index, el ->
                         val titleEl = el.selectFirst(".title a, h2 a, h3 a, .news_title") ?: el.selectFirst("a[href*='/news/']")
-                        val title = titleEl?.text()?.trim() ?: el.selectFirst("h2, h3")?.text()?.trim() ?: "Новость"
+                        val title = titleEl?.text()?.trim() ?: el.selectFirst("h2, h3")?.text()?.trim().orEmpty()
                         val link = titleEl?.attr("href")?.trim()?.let { href ->
                             when {
                                 href.startsWith("https://") -> href
@@ -591,7 +606,7 @@ class SchoolsByRemoteDataSourceImpl(
                     val dialogs = mutableListOf<MessageDialog>()
 
                     doc.select(".dialog_item, .dialog, .message_thread, tr.message_row").forEachIndexed { idx, el ->
-                        val author = el.selectFirst(".author, .user, .sender_name")?.text()?.trim() ?: "Пользователь"
+                        val author = el.selectFirst(".author, .user, .sender_name")?.text()?.trim().orEmpty()
                         val preview = el.selectFirst(".preview, .text, .message_body")?.text()?.trim().orEmpty()
                         val timestamp = el.selectFirst(".date, .time, .timestamp")?.text()?.trim()
                         val isUnread = el.hasClass("unread") || el.selectFirst(".unread_badge") != null
@@ -642,16 +657,25 @@ class SchoolsByRemoteDataSourceImpl(
     }
 }
 
-private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar): OkHttpClient {
+private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar, cacheDirectory: File?): OkHttpClient {
     val trustManager = SchoolsByTlsSupport.createSchoolsByTrustManager()
     val sslContext = SchoolsByTlsSupport.createSslContext(trustManager)
     return OkHttpClient.Builder()
         .sslSocketFactory(sslContext.socketFactory, trustManager)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .cookieJar(cookieJar)
+        .apply {
+            if (cacheDirectory != null) {
+                cache(Cache(File(cacheDirectory, "http_cache"), HTTP_CACHE_SIZE_BYTES))
+            }
+        }
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
 }
+
+private const val HTTP_CACHE_SIZE_BYTES = 10L * 1024 * 1024

@@ -166,15 +166,15 @@ object SchoolsByTlsSupport {
         val issuerHint = extractIssuerHint(certPathEx)
 
         return when {
-            hasExpired || hasNotYetValid -> IOException(
-                "Срок действия SSL-сертификата schools.by не совпадает с датой на устройстве. Проверьте системные дату и время.",
+            hasExpired || hasNotYetValid -> TlsCertificateException(
+                "SSL certificate for schools.by does not match the device date",
                 error
             )
-            hasCertPathError || hasPeerUnverified || hasHandshake -> IOException(
+            hasCertPathError || hasPeerUnverified || hasHandshake -> TlsCertificateException(
                 if (issuerHint != null) {
-                    "Не удалось подтвердить подлинность SSL-сертификата schools.by ($issuerHint). Проверьте дату на устройстве, настройки VPN или прокси."
+                    "Unable to verify schools.by SSL certificate ($issuerHint)"
                 } else {
-                    "Не удалось подтвердить подлинность SSL-сертификата schools.by. Проверьте дату на устройстве, настройки VPN или прокси."
+                    "Unable to verify schools.by SSL certificate"
                 },
                 error
             )

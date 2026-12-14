@@ -78,9 +78,9 @@ fun NewsScreen(
     val news by viewModel.news.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    if (uiState.showCaptchaDialog && uiState.captchaUrl != null) {
+    uiState.captchaUrl?.takeIf { uiState.showCaptchaDialog }?.let { captchaUrl ->
         CaptchaDialog(
-            captchaUrl = uiState.captchaUrl!!,
+            captchaUrl = captchaUrl,
             sessionStorage = sessionStorage,
             onSyncCookies = onSyncCookies,
             onSolved = { viewModel.onCaptchaSolved(it) },
@@ -96,10 +96,6 @@ fun NewsScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
-
-    LaunchedEffect(Unit) {
-        if (news.isEmpty()) viewModel.refresh()
-    }
 
     AmbientBackdrop {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -169,7 +165,7 @@ fun NewsScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                 }
                                 Text(
-                                    text = item.title,
+                                    text = item.title.ifBlank { stringResource(R.string.home_news_btn) },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontFamily = PlusJakartaFontFamily,
                                     fontWeight = FontWeight.Bold,

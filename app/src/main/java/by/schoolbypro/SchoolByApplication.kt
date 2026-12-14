@@ -10,8 +10,14 @@ import by.schoolbypro.data.security.EncryptedSessionStorage
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class SchoolByApplication : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     lateinit var sessionStorage: SessionStorage
         private set
@@ -29,16 +35,20 @@ class SchoolByApplication : Application() {
         database = AppDatabase.getInstance(this)
 
         cookieJar = PersistentCookieJar(sessionStorage)
-        val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar)
+        val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar, cacheDir)
         repository = SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
 
         NotificationHelper.createNotificationChannel(this)
 
-        if (sessionStorage.isLoggedIn() && sessionStorage.isAutoSyncEnabled()) {
-            DiarySyncWorker.schedulePeriodicSync(
-                this,
-                sessionStorage.getSyncIntervalMinutes().toLong()
-            )
+        // Reading encrypted preferences touches the Keystore and disk; keep it off
+        // the main thread during cold start.
+        appScope.launch {
+            if (sessionStorage.isLoggedIn() && sessionStorage.isAutoSyncEnabled()) {
+                DiarySyncWorker.schedulePeriodicSync(
+                    this@SchoolByApplication,
+                    sessionStorage.getSyncIntervalMinutes().toLong()
+                )
+            }
         }
     }
 }

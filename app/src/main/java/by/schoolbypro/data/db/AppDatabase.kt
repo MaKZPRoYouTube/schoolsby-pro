@@ -9,6 +9,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -181,7 +183,7 @@ interface TermMarkDao {
         TermMarkEntity::class
     ],
     version = 5,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun diaryDao(): DiaryDao
@@ -193,13 +195,27 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        /**
+         * v4 -> v5: `days.dateIso` and `subject_summaries.rawMarksJoined` were added.
+         * Earlier releases used destructive migration, so this is the first schema
+         * change users can keep their cached data through.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE days ADD COLUMN dateIso TEXT")
+                db.execSQL(
+                    "ALTER TABLE subject_summaries ADD COLUMN rawMarksJoined TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "schools_by_offline.db"
-                ).fallbackToDestructiveMigration()
+                ).addMigrations(MIGRATION_4_5)
                     .build()
                 INSTANCE = instance
                 instance

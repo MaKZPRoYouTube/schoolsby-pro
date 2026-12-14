@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import androidx.compose.ui.unit.sp
 import by.schoolbypro.R
 
@@ -152,7 +153,7 @@ data class AppearanceConfig(
     val accentPalette: AccentPalette = AccentPalette.PANTONE_CLASSIC_BLUE,
     val markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     val powerSavingMode: Boolean = false,
-    val languageCode: String = "ru",
+    val languageCode: String = LANGUAGE_SYSTEM,
     val isDark: Boolean = false
 )
 
@@ -204,7 +205,7 @@ fun SchoolByTheme(
     accentPalette: AccentPalette = AccentPalette.PANTONE_CLASSIC_BLUE,
     markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     powerSavingMode: Boolean = false,
-    languageCode: String = "ru",
+    languageCode: String = LANGUAGE_SYSTEM,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {

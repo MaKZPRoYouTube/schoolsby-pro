@@ -40,7 +40,7 @@ object DemoSchoolData {
         return (1..4).map { q ->
             QuarterTab(
                 id = "demo_q$q",
-                label = "$q четверть",
+                label = q.toString(),
                 isCurrent = q == activeIdx
             )
         }

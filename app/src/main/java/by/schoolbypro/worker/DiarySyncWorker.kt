@@ -39,7 +39,10 @@ class DiarySyncWorker(
 
             val repository = app?.repository ?: run {
                 val cookieJar = PersistentCookieJar(sessionStorage)
-                val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar)
+                val remoteDataSource = SchoolsByRemoteDataSourceImpl(
+                    cookieJar,
+                    applicationContext.cacheDir
+                )
                 val database = AppDatabase.getInstance(applicationContext)
                 SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
             }

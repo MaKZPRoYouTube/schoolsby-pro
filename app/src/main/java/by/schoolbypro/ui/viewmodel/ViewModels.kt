@@ -3,6 +3,7 @@ package by.schoolbypro.ui.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import by.schoolbypro.data.model.AppError
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.NewsItem
 import by.schoolbypro.data.model.QuarterTab
@@ -11,6 +12,7 @@ import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.repository.SchoolsByRepository
+import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
@@ -23,6 +25,7 @@ import by.schoolbypro.ui.theme.AccentPalette
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.ThemeMode
 import by.schoolbypro.worker.DiarySyncWorker
+import by.schoolbypro.worker.NotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +47,7 @@ data class SettingsUiState(
     val accentPalette: AccentPalette = AccentPalette.PANTONE_CLASSIC_BLUE,
     val markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     val powerSavingMode: Boolean = false,
-    val languageCode: String = "ru",
+    val languageCode: String = LANGUAGE_SYSTEM,
     val autoSyncEnabled: Boolean = true,
     val syncIntervalMinutes: Int = 30,
     val hasSecureStorageError: Boolean = false,
@@ -149,6 +152,7 @@ data class AuthUiState(
     val isLoggedIn: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val errorRes: Int? = null,
     val studentName: String? = null,
     val schoolName: String? = null,
     val className: String? = null,
@@ -159,6 +163,7 @@ data class AuthUiState(
 
 class AuthViewModel(
     private val repository: SchoolsByRepository,
+    private val appContext: Context,
     private val onScheduleSync: () -> Unit = {}
 ) : ViewModel() {
 
@@ -177,15 +182,15 @@ class AuthViewModel(
     private var pendingUsername: String? = null
     private var pendingPassword: String? = null
 
-    fun login(username: String, pass: String, emptyFieldsMessage: String = "Введите логин и пароль") {
+    fun login(username: String, pass: String, emptyFieldsMessage: String = "") {
         if (username.isBlank() || pass.isBlank()) {
-            _uiState.value = _uiState.value.copy(errorMessage = emptyFieldsMessage)
+            _uiState.value = _uiState.value.copy(errorMessage = emptyFieldsMessage, errorRes = null)
             return
         }
         pendingUsername = username
         pendingPassword = pass
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, errorRes = null)
             val result = repository.login(username, pass)
             if (result.isSuccess) {
                 pendingUsername = null
@@ -203,8 +208,7 @@ class AuthViewModel(
                 runCatching { repository.syncNews() }
             } else {
                 val ex = result.exceptionOrNull()
-                val err = ex?.message ?: "Ошибка входа"
-                val isCaptcha = ex is CaptchaRequiredException || err.contains("капч", ignoreCase = true)
+                val isCaptcha = ex is CaptchaRequiredException
                 val captchaUrl = if (isCaptcha) {
                     (ex as? CaptchaRequiredException)?.captchaUrl
                         ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
@@ -215,7 +219,8 @@ class AuthViewModel(
                 }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = err,
+                    errorMessage = null,
+                    errorRes = ex.toAppError().messageRes,
                     showCaptchaDialog = isCaptcha && captchaUrl != null,
                     captchaUrl = captchaUrl
                 )
@@ -244,7 +249,8 @@ class AuthViewModel(
             } else {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = result.exceptionOrNull()?.message ?: "Ошибка запуска демо-режима"
+                    errorMessage = null,
+                    errorRes = AppError.DEMO_FAILED.messageRes
                 )
             }
         }
@@ -254,7 +260,8 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(
             showCaptchaDialog = false,
             captchaUrl = null,
-            errorMessage = null
+            errorMessage = null,
+            errorRes = null
         )
         val user = pendingUsername
         val pass = pendingPassword
@@ -273,6 +280,10 @@ class AuthViewModel(
         pendingUsername = null
         pendingPassword = null
         repository.logout()
+        // Stop background sync and drop any marks notification that belongs to the
+        // account being signed out.
+        DiarySyncWorker.cancelPeriodicSync(appContext)
+        NotificationHelper.clearMarkNotifications(appContext)
         _uiState.value = AuthUiState(isLoggedIn = false, isDemoMode = false)
     }
 }
@@ -296,6 +307,7 @@ data class HomeUiState(
     val isPrefetchingWeeks: Boolean = false,
     val isDemoMode: Boolean = false,
     val syncError: String? = null,
+    val syncErrorRes: Int? = null,
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
     val sessionExpired: Boolean = false
@@ -402,7 +414,7 @@ class HomeViewModel(
             .filter { (day, date) ->
                 date != null && date.isAfter(today) && day.lessons.isNotEmpty()
             }
-            .minByOrNull { it.second!! }
+            .minByOrNull { it.second ?: LocalDate.MAX }
             ?.first
 
         val feedItems = mutableListOf<QuarterMarkFeedItem>()
@@ -464,7 +476,7 @@ class HomeViewModel(
     fun refresh(force: Boolean = true) {
         if (_uiState.value.isSyncing) return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncing = true, syncError = null)
+            _uiState.value = _uiState.value.copy(isSyncing = true, syncError = null, syncErrorRes = null)
             if (repository.getClassName().isNullOrBlank()) {
                 repository.refreshProfile()
             }
@@ -474,7 +486,8 @@ class HomeViewModel(
             val isExpired = ex is SessionExpiredException
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
-                syncError = ex?.message,
+                syncError = null,
+                syncErrorRes = ex.toAppError().messageRes,
                 showCaptchaDialog = isCaptcha,
                 captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
                 sessionExpired = isExpired,
@@ -492,7 +505,8 @@ class HomeViewModel(
         _uiState.value = _uiState.value.copy(
             showCaptchaDialog = false,
             captchaUrl = null,
-            syncError = null
+            syncError = null,
+            syncErrorRes = null
         )
         refresh(force = true)
     }
@@ -541,6 +555,7 @@ data class DiaryUiState(
     val completedHomeworkKeys: Set<String> = emptySet(),
     val isSyncing: Boolean = false,
     val syncError: String? = null,
+    val syncErrorRes: Int? = null,
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
     val sessionExpired: Boolean = false,
@@ -730,6 +745,7 @@ class DiaryViewModel(
                 currentWeekDate = null,
                 currentWeekKey = null,
                 syncError = null,
+                syncErrorRes = null,
                 prevWeekDate = null,
                 nextWeekDate = null,
                 missedLessons = null,
@@ -787,6 +803,7 @@ class DiaryViewModel(
                 it.copy(
                     isSyncing = true,
                     syncError = null,
+                    syncErrorRes = null,
                     currentWeekDate = weekDate,
                     selectedQuarterId = targetQuarterId
                 )
@@ -795,8 +812,7 @@ class DiaryViewModel(
             if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
                 val ex = result.exceptionOrNull()
-                val err = ex?.message.orEmpty().ifBlank { "Ошибка загрузки" }
-                val isCaptcha = ex is CaptchaRequiredException || err.contains("капч", ignoreCase = true)
+                val isCaptcha = ex is CaptchaRequiredException
                 val captchaUrl = if (isCaptcha) {
                     (ex as? CaptchaRequiredException)?.captchaUrl
                         ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
@@ -807,7 +823,8 @@ class DiaryViewModel(
                 updateState {
                     it.copy(
                         isSyncing = false,
-                        syncError = err,
+                        syncError = null,
+                        syncErrorRes = ex.toAppError().messageRes,
                         showCaptchaDialog = isCaptcha && captchaUrl != null,
                         captchaUrl = captchaUrl,
                         sessionExpired = isExpired
@@ -818,6 +835,7 @@ class DiaryViewModel(
                     it.copy(
                         isSyncing = false,
                         syncError = null,
+                        syncErrorRes = null,
                         showCaptchaDialog = false,
                         captchaUrl = null,
                         sessionExpired = false
@@ -870,6 +888,7 @@ class DiaryViewModel(
                 currentWeekDate = null,
                 currentWeekKey = null,
                 syncError = null,
+                syncErrorRes = null,
                 prevWeekDate = null,
                 nextWeekDate = null,
                 hasWeekMetadata = false,
@@ -883,7 +902,7 @@ class DiaryViewModel(
     }
 
     fun onCaptchaSolved(verifiedUrl: String? = null) {
-        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null) }
+        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null, syncErrorRes = null) }
         sync(quarterId = _uiState.value.selectedQuarterId, weekDate = _uiState.value.currentWeekDate, force = true)
     }
 
@@ -926,6 +945,7 @@ data class AnalyticsUiState(
     val isPrefetchingWeeks: Boolean = false,
     val gradeLevel: Int? = null,
     val syncError: String? = null,
+    val syncErrorRes: Int? = null,
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
     val sessionExpired: Boolean = false
@@ -1016,7 +1036,7 @@ class AnalyticsViewModel(
 
     fun syncTermMarks() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncingTermMarks = true, syncError = null)
+            _uiState.value = _uiState.value.copy(isSyncingTermMarks = true, syncError = null, syncErrorRes = null)
             val result = repository.syncTermMarks()
             val ex = result.exceptionOrNull()
             if (ex is CaptchaRequiredException) {
@@ -1024,7 +1044,8 @@ class AnalyticsViewModel(
             }
             _uiState.value = _uiState.value.copy(
                 isSyncingTermMarks = false,
-                syncError = ex?.message,
+                syncError = null,
+                syncErrorRes = ex.toAppError().messageRes,
                 showCaptchaDialog = ex is CaptchaRequiredException,
                 captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
                 sessionExpired = ex is SessionExpiredException,
@@ -1036,7 +1057,7 @@ class AnalyticsViewModel(
     fun syncAllWeeks() {
         val qId = _uiState.value.selectedQuarterId ?: return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncingWeeks = true, syncError = null)
+            _uiState.value = _uiState.value.copy(isSyncingWeeks = true, syncError = null, syncErrorRes = null)
             val result = repository.syncAllWeeksForQuarter(qId)
             val ex = result.exceptionOrNull()
             if (ex is CaptchaRequiredException) {
@@ -1044,7 +1065,8 @@ class AnalyticsViewModel(
             }
             _uiState.value = _uiState.value.copy(
                 isSyncingWeeks = false,
-                syncError = ex?.message,
+                syncError = null,
+                syncErrorRes = ex.toAppError().messageRes,
                 showCaptchaDialog = ex is CaptchaRequiredException,
                 captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
                 sessionExpired = ex is SessionExpiredException
@@ -1053,7 +1075,7 @@ class AnalyticsViewModel(
     }
 
     fun onCaptchaSolved(verifiedUrl: String? = null) {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null)
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null, syncErrorRes = null)
         val action = pendingCaptchaAction
         pendingCaptchaAction = null
         action?.invoke()
@@ -1247,12 +1269,15 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
     init {
         repository.getNews().onEach {
             _news.value = it
-            if (it.isEmpty()) refresh()
         }.launchIn(viewModelScope)
+        refresh()
     }
 
+    private var refreshJob: Job? = null
+
     fun refresh() {
-        viewModelScope.launch {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isRefreshing = true, error = null)
             val result = repository.syncNews()
             val ex = result.exceptionOrNull()

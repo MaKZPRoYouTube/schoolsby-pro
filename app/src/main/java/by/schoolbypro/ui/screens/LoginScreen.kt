@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
+import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AppleGroupedDivider
@@ -139,9 +140,9 @@ fun LoginScreen(
         }
     }
 
-    if (state.showCaptchaDialog && state.captchaUrl != null) {
+    state.captchaUrl?.takeIf { state.showCaptchaDialog }?.let { captchaUrl ->
         CaptchaDialog(
-            captchaUrl = state.captchaUrl!!,
+            captchaUrl = captchaUrl,
             sessionStorage = sessionStorage,
             onSyncCookies = onSyncCookies,
             onSolved = { viewModel.onCaptchaSolved(it) },
@@ -289,7 +290,10 @@ fun LoginScreen(
                     Box(modifier = Modifier.width(176.dp)) {
                         AppleSegmentedControl(
                             options = listOf("ru", "be", "en"),
-                            selected = settingsState.languageCode,
+                            selected = settingsState.languageCode.takeIf { it != LANGUAGE_SYSTEM }
+                                ?: java.util.Locale.getDefault().language
+                                    .takeIf { it in setOf("ru", "be", "en") }
+                                ?: "en",
                             onSelect = { settingsViewModel.setLanguageCode(it) },
                             labelProvider = { it.uppercase() },
                             optionTagProvider = { "login_lang_$it" }
@@ -599,8 +603,9 @@ fun LoginScreen(
                                 }
                             }
 
+                            val authError = state.errorRes?.let { stringResource(it) } ?: state.errorMessage
                             AnimatedVisibility(
-                                visible = state.errorMessage != null,
+                                visible = authError != null,
                                 enter = if (appearance.powerSavingMode) EnterTransition.None else expandVertically(tween(180)) + fadeIn(tween(180)),
                                 exit = if (appearance.powerSavingMode) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(120))
                             ) {
@@ -613,7 +618,7 @@ fun LoginScreen(
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Text(
-                                        text = state.errorMessage ?: "",
+                                        text = authError ?: "",
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         style = MaterialTheme.typography.bodySmall
                                     )

@@ -80,6 +80,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
+import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleGroupedRow
@@ -111,6 +112,8 @@ import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
 
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/ScholarBy"
+private const val SUPPORT_ISSUES_URL =
+    "https://github.com/MaKZPRoYouTube/schoolsby-pro/issues/new?template=bug_report.yml"
 
 @Composable
 fun ProfileSettingsScreen(
@@ -275,19 +278,21 @@ fun ProfileSettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                if (!state.schoolName.isNullOrBlank()) {
+                                state.schoolName?.takeIf { it.isNotBlank() }?.let { schoolName ->
                                     Text(
-                                        text = state.schoolName!!,
+                                        text = schoolName,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                Text(
-                                    text = "${state.subdomain ?: "schools"}.schools.by",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                state.subdomain?.takeIf { it.isNotBlank() }?.let { subdomain ->
+                                    Text(
+                                        text = "$subdomain.schools.by",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
 
@@ -494,12 +499,14 @@ fun ProfileSettingsScreen(
             item(key = "language_section") {
                 AppleInsetSection(title = stringResource(R.string.settings_language)) {
                     Column(modifier = Modifier.padding(density.cardPadding)) {
+                        val systemLanguageLabel = stringResource(R.string.settings_language_system)
                         AppleSegmentedControl(
-                            options = listOf("ru", "be", "en"),
+                            options = listOf(LANGUAGE_SYSTEM, "ru", "be", "en"),
                             selected = state.languageCode,
                             onSelect = { settingsViewModel.setLanguageCode(it) },
                             labelProvider = { code ->
                                 when (code) {
+                                    LANGUAGE_SYSTEM -> systemLanguageLabel
                                     "ru" -> "Русский"
                                     "be" -> "Беларуская"
                                     else -> "English"
@@ -625,9 +632,6 @@ fun ProfileSettingsScreen(
                                 append("Version: $verName ($verCode)\n")
                                 append("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
                                 append("Device: ${Build.MANUFACTURER} ${Build.MODEL}\n")
-                                if (!state.className.isNullOrBlank()) {
-                                    append("Class: ${state.className}\n")
-                                }
                             }
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             clipboard?.setPrimaryClip(ClipData.newPlainText("Scholar Diagnostics", diagInfo))
@@ -636,7 +640,7 @@ fun ProfileSettingsScreen(
                                 context.getString(R.string.settings_tg_bug_copied),
                                 Toast.LENGTH_LONG
                             ).show()
-                            openExternalUrl(context, TELEGRAM_CHANNEL_URL)
+                            openExternalUrl(context, SUPPORT_ISSUES_URL)
                         },
                         modifier = Modifier.testTag("tg_bug_button")
                     )

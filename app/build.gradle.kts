@@ -106,6 +106,11 @@ android {
         compose = true
     }
 
+    sourceSets {
+        // Schema JSON files are used by Room migration tests.
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+
     lint {
         checkReleaseBuilds = true
         abortOnError = true
@@ -183,7 +188,12 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Security & Encrypted Credentials
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.security:security-crypto:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
 }
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+

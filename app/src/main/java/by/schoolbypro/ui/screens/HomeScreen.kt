@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -113,11 +114,12 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
+    val syncErrorText = state.syncErrorRes?.let { stringResource(it) } ?: state.syncError
     var allMarksExpanded by rememberSaveable { mutableStateOf(false) }
 
-    if (state.showCaptchaDialog && state.captchaUrl != null) {
+    state.captchaUrl?.takeIf { state.showCaptchaDialog }?.let { captchaUrl ->
         CaptchaDialog(
-            captchaUrl = state.captchaUrl!!,
+            captchaUrl = captchaUrl,
             sessionStorage = sessionStorage,
             onSyncCookies = onSyncCookies,
             onSolved = { viewModel.onCaptchaSolved(it) },
@@ -186,14 +188,14 @@ fun HomeScreen(
                 )
             }
 
-            if (state.syncError != null) {
+            if (syncErrorText != null) {
                 item(key = "sync_error") {
                     GlassCard(
                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
                         Text(
-                            text = state.syncError ?: "",
+                            text = syncErrorText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(14.dp)
@@ -622,18 +624,33 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
         BelarusSchoolCalendar.AcademicPhase.EXTRA_WINTER_BREAK_1_2,
         BelarusSchoolCalendar.AcademicPhase.SUMMER_HOLIDAYS -> holidayName
         BelarusSchoolCalendar.AcademicPhase.EXAMS_9_11 ->
-            stringResource(R.string.cal_exams_9_11, status.gradeLevel ?: 9, status.daysRemaining)
+            pluralStringResource(
+                R.plurals.cal_exams_9_11,
+                status.daysRemaining.toInt(),
+                status.gradeLevel ?: 9,
+                status.daysRemaining
+            )
         BelarusSchoolCalendar.AcademicPhase.FIELD_CAMP_10 ->
             stringResource(R.string.cal_camp_10_title)
     }
 
     val subline = when (status.phase) {
         BelarusSchoolCalendar.AcademicPhase.QUARTER ->
-            stringResource(R.string.cal_days_to_quarter_end, status.quarterNumber ?: 1, status.daysRemaining)
+            pluralStringResource(
+                R.plurals.cal_days_to_quarter_end,
+                status.daysRemaining.toInt(),
+                status.quarterNumber ?: 1,
+                status.daysRemaining
+            )
         BelarusSchoolCalendar.AcademicPhase.HOLIDAYS,
         BelarusSchoolCalendar.AcademicPhase.EXTRA_WINTER_BREAK_1_2,
         BelarusSchoolCalendar.AcademicPhase.SUMMER_HOLIDAYS ->
-            stringResource(R.string.cal_days_to_new_quarter, status.nextQuarterNumber ?: 1, status.daysRemaining)
+            pluralStringResource(
+                R.plurals.cal_days_to_new_quarter,
+                status.daysRemaining.toInt(),
+                status.nextQuarterNumber ?: 1,
+                status.daysRemaining
+            )
         BelarusSchoolCalendar.AcademicPhase.EXAMS_9_11 ->
             "${status.phaseStart.format(dateFormatter)} – ${status.phaseEnd.format(dateFormatter)}"
         BelarusSchoolCalendar.AcademicPhase.FIELD_CAMP_10 ->

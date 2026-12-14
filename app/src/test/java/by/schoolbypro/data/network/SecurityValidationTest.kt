@@ -471,13 +471,15 @@ class SecurityValidationTest {
     }
 
     @Test
-    fun `formatTlsError maps certificate exceptions to readable messages`() {
+    fun `formatTlsError maps certificate exceptions to typed TLS errors`() {
         val certPathErr = java.security.cert.CertPathValidatorException("Trust anchor for certification path not found.")
         val mapped = SchoolsByTlsSupport.formatTlsError(javax.net.ssl.SSLHandshakeException("Handshake failed").apply { initCause(certPathErr) })
-        assertTrue(mapped != null && mapped.message!!.contains("SSL"))
+        assertTrue(mapped is TlsCertificateException)
+        assertTrue(mapped!!.message!!.contains("SSL"))
 
         val expired = SchoolsByTlsSupport.formatTlsError(java.security.cert.CertificateExpiredException("expired"))
-        assertTrue(expired != null && expired.message!!.contains("дату и время"))
+        assertTrue(expired is TlsCertificateException)
+        assertTrue(expired!!.message!!.contains("device date"))
 
         assertNull(SchoolsByTlsSupport.formatTlsError(java.io.IOException("timeout")))
     }
