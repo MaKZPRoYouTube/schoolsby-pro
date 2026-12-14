@@ -37,21 +37,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.BrightnessAuto
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -104,10 +89,11 @@ import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.ThemeMode
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
+import by.schoolbypro.ui.icons.AppIcons
 
 private const val RESET_PASSWORD_URL = "https://schools.by/login/reset-password"
 
@@ -185,7 +171,7 @@ fun LoginScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.HelpOutline,
+                            AppIcons.HelpOutline,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -221,7 +207,7 @@ fun LoginScreen(
 
                 ApplePrimaryCapsuleButton(
                     text = stringResource(R.string.forgot_open_site),
-                    leadingIcon = Icons.AutoMirrored.Filled.OpenInNew,
+                    leadingIcon = AppIcons.OpenInNew,
                     onClick = {
                         showForgotSheet = false
                         openExternalUrl(
@@ -237,7 +223,7 @@ fun LoginScreen(
 
                 AppleTintedCapsuleButton(
                     text = stringResource(R.string.forgot_open_in_app),
-                    leadingIcon = Icons.Default.Language,
+                    leadingIcon = AppIcons.Language,
                     onClick = {
                         showForgotSheet = false
                         showResetWebDialog = true
@@ -306,9 +292,9 @@ fun LoginScreen(
                         ThemeMode.DARK -> ThemeMode.SYSTEM
                     }
                     val themeIcon = when (settingsState.themeMode) {
-                        ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
-                        ThemeMode.LIGHT -> Icons.Default.LightMode
-                        ThemeMode.DARK -> Icons.Default.DarkMode
+                        ThemeMode.SYSTEM -> AppIcons.BrightnessAuto
+                        ThemeMode.LIGHT -> AppIcons.LightMode
+                        ThemeMode.DARK -> AppIcons.DarkMode
                     }
                     LiquidGlassIconButton(
                         onClick = { settingsViewModel.setThemeMode(nextTheme) },
@@ -381,7 +367,7 @@ fun LoginScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.School,
+                                            imageVector = AppIcons.School,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(24.dp)
@@ -401,7 +387,7 @@ fun LoginScreen(
                                     ) {
                                         Text(
                                             text = "schools.by",
-                                            fontFamily = PlusJakartaFontFamily,
+                                            fontFamily = InterFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.primary
@@ -480,7 +466,7 @@ fun LoginScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Person,
+                                        imageVector = AppIcons.Person,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
@@ -506,7 +492,10 @@ fun LoginScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                            keyboardOptions = KeyboardOptions(
+                                                autoCorrect = false,
+                                                imeAction = ImeAction.Next
+                                            ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("username_input")
@@ -525,7 +514,7 @@ fun LoginScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Lock,
+                                        imageVector = AppIcons.Lock,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
@@ -573,7 +562,7 @@ fun LoginScreen(
                                         modifier = Modifier.testTag("toggle_password_visibility")
                                     ) {
                                         Icon(
-                                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            imageVector = if (passwordVisible) AppIcons.VisibilityOff else AppIcons.Visibility,
                                             contentDescription = stringResource(R.string.login_password_label),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
@@ -606,8 +595,8 @@ fun LoginScreen(
                             val authError = state.errorRes?.let { stringResource(it) } ?: state.errorMessage
                             AnimatedVisibility(
                                 visible = authError != null,
-                                enter = if (appearance.powerSavingMode) EnterTransition.None else expandVertically(tween(180)) + fadeIn(tween(180)),
-                                exit = if (appearance.powerSavingMode) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(120))
+                                enter = if (appearance.reduceMotion) EnterTransition.None else expandVertically(tween(180)) + fadeIn(tween(180)),
+                                exit = if (appearance.reduceMotion) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(120))
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -632,7 +621,7 @@ fun LoginScreen(
                                     stringResource(R.string.login_button)
                                 },
                                 isLoading = state.isLoading,
-                                leadingIcon = Icons.AutoMirrored.Filled.ArrowForward,
+                                leadingIcon = AppIcons.ArrowForward,
                                 onClick = { viewModel.login(username, password, emptyMsg) },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -643,7 +632,7 @@ fun LoginScreen(
 
                             AppleTintedCapsuleButton(
                                 text = stringResource(R.string.login_demo_button),
-                                leadingIcon = Icons.Default.PlayArrow,
+                                leadingIcon = AppIcons.PlayArrow,
                                 enabled = !state.isLoading,
                                 onClick = { viewModel.enterDemoMode() },
                                 modifier = Modifier
@@ -676,7 +665,7 @@ fun LoginScreen(
                             .padding(horizontal = 14.dp, vertical = 11.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Security,
+                            imageVector = AppIcons.Security,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)

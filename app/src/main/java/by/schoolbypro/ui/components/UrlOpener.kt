@@ -1,5 +1,6 @@
 package by.schoolbypro.ui.components
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -27,10 +28,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +55,7 @@ import androidx.compose.ui.window.DialogProperties
 import by.schoolbypro.R
 import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import by.schoolbypro.ui.icons.AppIcons
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -132,6 +130,7 @@ private fun isSchoolsByUrl(url: String): Boolean {
     return host == "schools.by" || host.endsWith(".schools.by")
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun InAppBrowserDialog(
     title: String,
@@ -180,7 +179,7 @@ fun InAppBrowserDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Language,
+                        imageVector = AppIcons.Language,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -196,13 +195,13 @@ fun InAppBrowserDialog(
                     )
                     LiquidGlassIconButton(
                         onClick = { openExternalUrl(context, safeUrl) },
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        icon = AppIcons.OpenInNew,
                         contentDescription = safeUrl,
                         modifier = Modifier.testTag("browser_open_external_button")
                     )
                     LiquidGlassIconButton(
                         onClick = onDismiss,
-                        icon = Icons.Default.Close,
+                        icon = AppIcons.Close,
                         contentDescription = stringResource(R.string.common_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("browser_close_button")

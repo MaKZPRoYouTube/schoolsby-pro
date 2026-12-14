@@ -28,21 +28,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -91,7 +82,7 @@ import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.HomeViewModel
@@ -101,7 +92,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import by.schoolbypro.ui.icons.AppIcons
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -165,6 +158,11 @@ fun HomeScreen(
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = state.isSyncing,
+            onRefresh = { viewModel.refresh(force = true) },
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -235,7 +233,7 @@ fun HomeScreen(
                                 AnimatedGpaValue(
                                     value = state.overallAverage,
                                     style = MaterialTheme.typography.headlineLarge.copy(
-                                        fontFamily = PlusJakartaFontFamily,
+                                        fontFamily = InterFontFamily,
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface
@@ -266,14 +264,14 @@ fun HomeScreen(
                                         Text(
                                             text = "$rounded",
                                             color = Color.White,
-                                            fontFamily = PlusJakartaFontFamily,
+                                            fontFamily = InterFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = if (density.isCompact) 17.sp else 19.sp
                                         )
                                     }
                                 }
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    imageVector = AppIcons.KeyboardArrowRight,
                                     contentDescription = stringResource(R.string.tab_subjects),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -305,7 +303,7 @@ fun HomeScreen(
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.WarningAmber,
+                                    imageVector = AppIcons.WarningAmber,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(20.dp)
@@ -351,7 +349,7 @@ fun HomeScreen(
             if (todayDay == null || todayDay.lessons.isEmpty()) {
                 item(key = "today_empty") {
                     InlineEmptyPillCard(
-                        icon = Icons.Default.CalendarToday,
+                        icon = AppIcons.CalendarToday,
                         text = stringResource(R.string.home_no_lessons_today)
                     )
                 }
@@ -379,7 +377,7 @@ fun HomeScreen(
             if (tomorrowDay == null || tomorrowDay.lessons.isEmpty()) {
                 item(key = "tomorrow_empty") {
                     InlineEmptyPillCard(
-                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        icon = AppIcons.MenuBook,
                         text = stringResource(R.string.home_no_hw_tomorrow)
                     )
                 }
@@ -405,7 +403,7 @@ fun HomeScreen(
                         Text(
                             text = stringResource(R.string.home_marks_title),
                             style = MaterialTheme.typography.titleMedium,
-                            fontFamily = PlusJakartaFontFamily,
+                            fontFamily = InterFontFamily,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -433,7 +431,7 @@ fun HomeScreen(
                             modifier = Modifier.testTag("home_mark_all_read_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DoneAll,
+                                imageVector = AppIcons.DoneAll,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -447,7 +445,7 @@ fun HomeScreen(
             if (state.quarterMarksFeed.isEmpty()) {
                 item(key = "marks_empty") {
                     InlineEmptyPillCard(
-                        icon = Icons.Default.School,
+                        icon = AppIcons.School,
                         text = stringResource(R.string.home_no_marks_yet)
                     )
                 }
@@ -459,7 +457,7 @@ fun HomeScreen(
                     ) { markItem ->
                         QuarterMarkFeedRow(
                             item = markItem,
-                            modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
+                            modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem(),
                             onClick = { viewModel.markSingleMarkSeen(markItem.key) }
                         )
                     }
@@ -469,7 +467,7 @@ fun HomeScreen(
                     item(key = "marks_dropdown_toggle") {
                         val chevronRotation by animateFloatAsState(
                             targetValue = if (allMarksExpanded) 180f else 0f,
-                            animationSpec = if (appearance.powerSavingMode) tween(0) else spring(
+                            animationSpec = if (appearance.reduceMotion) tween(0) else spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMedium
                             ),
@@ -514,7 +512,7 @@ fun HomeScreen(
                                     }
                                 }
                                 Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    imageVector = AppIcons.KeyboardArrowDown,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
@@ -530,7 +528,7 @@ fun HomeScreen(
                         ) { markItem ->
                             QuarterMarkFeedRow(
                                 item = markItem,
-                                modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
+                                modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem(),
                                 onClick = {
                                     if (markItem.isNew) {
                                         viewModel.markSingleMarkSeen(markItem.key)
@@ -541,6 +539,7 @@ fun HomeScreen(
                     }
                 }
             }
+        }
         }
 
         // Apple iOS 27 Liquid Glass collapsible top navigation bar
@@ -586,14 +585,14 @@ fun HomeScreen(
                 ) {
                     LiquidGlassIconButton(
                         onClick = onOpenNews,
-                        icon = Icons.Outlined.Newspaper,
+                        icon = AppIcons.Newspaper,
                         contentDescription = stringResource(R.string.home_news_btn),
                         modifier = Modifier.testTag("home_news_button")
                     )
 
                     LiquidGlassIconButton(
                         onClick = { viewModel.refresh(force = true) },
-                        icon = Icons.Default.Refresh,
+                        icon = AppIcons.Refresh,
                         contentDescription = stringResource(R.string.common_refresh),
                         isLoading = state.isSyncing,
                         modifier = Modifier.testTag("home_refresh_button")
@@ -659,7 +658,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
 
     val animatedProgress by animateFloatAsState(
         targetValue = status.progressFraction,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else tween(450),
+        animationSpec = if (appearance.reduceMotion) tween(0) else tween(450),
         label = "calendar_progress"
     )
 
@@ -689,7 +688,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
                         Icon(
                             imageVector = if (status.phase == BelarusSchoolCalendar.AcademicPhase.FIELD_CAMP_10 ||
                                 status.phase == BelarusSchoolCalendar.AcademicPhase.EXAMS_9_11
-                            ) Icons.Default.School else Icons.Default.CalendarToday,
+                            ) AppIcons.School else AppIcons.CalendarToday,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(19.dp)
@@ -700,7 +699,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
                         Text(
                             text = headline,
                             style = MaterialTheme.typography.titleMedium,
-                            fontFamily = PlusJakartaFontFamily,
+                            fontFamily = InterFontFamily,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -782,7 +781,7 @@ private fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            fontFamily = PlusJakartaFontFamily,
+            fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -797,7 +796,7 @@ private fun SectionHeader(
             }
             if (onClick != null) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    imageVector = AppIcons.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
@@ -894,7 +893,7 @@ private fun HomeLessonRow(
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        imageVector = AppIcons.MenuBook,
                         contentDescription = null,
                         modifier = Modifier
                             .padding(top = 2.dp)
@@ -950,7 +949,7 @@ private fun HomeLessonRow(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        imageVector = AppIcons.OpenInNew,
                                         contentDescription = null,
                                         modifier = Modifier.size(12.dp),
                                         tint = MaterialTheme.colorScheme.primary

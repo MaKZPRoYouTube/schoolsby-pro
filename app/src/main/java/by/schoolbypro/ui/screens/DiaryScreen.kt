@@ -33,18 +33,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,13 +81,14 @@ import by.schoolbypro.ui.components.rememberLiquidGlassShader
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import by.schoolbypro.ui.icons.AppIcons
 
 private val QUARTER_LABEL_REGEX =
     Regex("^(\\d+)(?:\\s*(?:четверть|чвэрць|quarter))?$", RegexOption.IGNORE_CASE)
@@ -110,6 +103,7 @@ internal fun localizedQuarterTabLabel(quarter: QuarterTab, index: Int): String {
     return if (num != null) stringResource(R.string.cal_quarter_label, num) else quarter.label
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiaryScreen(
     viewModel: DiaryViewModel,
@@ -168,6 +162,11 @@ fun DiaryScreen(
     val weekGlassShader = rememberLiquidGlassShader()
 
     Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = state.isSyncing,
+            onRefresh = { viewModel.sync(force = true) },
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -206,7 +205,7 @@ fun DiaryScreen(
                     val switcherOuterRadius = 24.dp
                     val switcherInset = 4.dp
                     val switcherInnerRadius = remember { concentricRadius(switcherOuterRadius, switcherInset) }
-                    val switcherGlassFill = if (appearance.powerSavingMode) {
+                    val switcherGlassFill = if (appearance.reduceMotion) {
                         MaterialTheme.colorScheme.surface
                     } else {
                         MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.90f else 0.94f)
@@ -221,7 +220,7 @@ fun DiaryScreen(
                                 glassFill = switcherGlassFill,
                                 tintColor = MaterialTheme.colorScheme.primary,
                                 isDark = appearance.isDark,
-                                powerSavingMode = appearance.powerSavingMode,
+                                powerSavingMode = appearance.reduceMotion,
                                 shader = weekGlassShader,
                                 outlineColor = MaterialTheme.colorScheme.outlineVariant
                             )
@@ -248,7 +247,7 @@ fun DiaryScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    imageVector = AppIcons.KeyboardArrowLeft,
                                     contentDescription = stringResource(R.string.diary_prev_week),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
@@ -290,7 +289,7 @@ fun DiaryScreen(
                                 ) {
                                     if (showBackToCurrent) {
                                         Icon(
-                                            imageVector = Icons.Default.Today,
+                                            imageVector = AppIcons.Today,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(13.dp)
@@ -336,7 +335,7 @@ fun DiaryScreen(
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    imageVector = AppIcons.KeyboardArrowRight,
                                     contentDescription = stringResource(R.string.diary_next_week),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
@@ -367,7 +366,7 @@ fun DiaryScreen(
                 AnimatedContent(
                     targetState = Triple(state.selectedQuarterId, state.currentWeekKey, state.days.isEmpty()),
                     transitionSpec = {
-                        if (appearance.powerSavingMode) {
+                        if (appearance.reduceMotion) {
                             ContentTransform(EnterTransition.None, ExitTransition.None)
                         } else {
                             val dir = state.weekTransitionDirection
@@ -415,7 +414,7 @@ fun DiaryScreen(
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                imageVector = if (state.isSigned) Icons.Default.CheckCircle else Icons.Default.Schedule,
+                                                imageVector = if (state.isSigned) AppIcons.CheckCircle else AppIcons.Schedule,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                                 tint = if (state.isSigned) StatusPositive else MaterialTheme.colorScheme.onSurfaceVariant
@@ -458,7 +457,7 @@ fun DiaryScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.WarningAmber,
+                                            imageVector = AppIcons.WarningAmber,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.error
                                         )
@@ -526,6 +525,7 @@ fun DiaryScreen(
                 }
             }
         }
+        }
 
         // Apple iOS 27 Liquid Glass compact collapsible top navigation bar
         LiquidGlassTopBar(
@@ -568,7 +568,7 @@ fun DiaryScreen(
 
                 LiquidGlassIconButton(
                     onClick = { viewModel.sync(force = true) },
-                    icon = Icons.Default.Refresh,
+                    icon = AppIcons.Refresh,
                     contentDescription = stringResource(R.string.common_refresh),
                     isLoading = state.isSyncing,
                     modifier = Modifier.testTag("diary_refresh_button")
@@ -593,7 +593,7 @@ private fun DaySectionHeader(
         Text(
             text = day.label ?: day.dateIso ?: stringResource(R.string.diary_title),
             style = MaterialTheme.typography.titleMedium,
-            fontFamily = PlusJakartaFontFamily,
+            fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
@@ -654,7 +654,7 @@ private fun DiaryLessonRow(
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        imageVector = AppIcons.MenuBook,
                         contentDescription = null,
                         modifier = Modifier
                             .padding(top = 2.dp)
@@ -710,7 +710,7 @@ private fun DiaryLessonRow(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        imageVector = AppIcons.OpenInNew,
                                         contentDescription = null,
                                         modifier = Modifier.size(12.dp),
                                         tint = MaterialTheme.colorScheme.primary

@@ -1,5 +1,7 @@
 package by.schoolbypro.ui.components
 
+import android.annotation.SuppressLint
+
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -20,10 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +50,7 @@ import by.schoolbypro.R
 import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.security.SessionStorage
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import by.schoolbypro.ui.icons.AppIcons
 
 internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
     val candidate = rawUrl.trim().let {
@@ -67,6 +66,7 @@ internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
     return if (parsed.isHttps && allowedHost) parsed.toString() else null
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun CaptchaDialog(
     captchaUrl: String,
@@ -118,7 +118,7 @@ fun CaptchaDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Security,
+                        AppIcons.Security,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -136,13 +136,13 @@ fun CaptchaDialog(
                             loadError = false
                             webViewRef?.reload()
                         },
-                        icon = Icons.Default.Refresh,
+                        icon = AppIcons.Refresh,
                         contentDescription = stringResource(R.string.common_refresh),
                         modifier = Modifier.testTag("captcha_refresh_button")
                     )
                     LiquidGlassIconButton(
                         onClick = onDismiss,
-                        icon = Icons.Default.Close,
+                        icon = AppIcons.Close,
                         contentDescription = stringResource(R.string.common_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("captcha_close_button")

@@ -111,6 +111,14 @@ android {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
 
+    bundle {
+        // The app ships every locale in one APK and lets users switch language in-app;
+        // language splits would break the in-app override for Play downloads.
+        language {
+            enableSplit = false
+        }
+    }
+
     lint {
         checkReleaseBuilds = true
         abortOnError = true
@@ -168,7 +176,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 

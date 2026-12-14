@@ -21,9 +21,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,9 +61,10 @@ import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
+import by.schoolbypro.ui.icons.AppIcons
 
 private data class MergedReportRow(
     val subject: String,
@@ -176,7 +174,7 @@ fun ReportCardScreen(
                             AnimatedGpaValue(
                                 value = overallYearGpa,
                                 style = MaterialTheme.typography.headlineLarge.copy(
-                                    fontFamily = PlusJakartaFontFamily,
+                                    fontFamily = InterFontFamily,
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface
@@ -247,13 +245,13 @@ fun ReportCardScreen(
             } else {
                 itemsIndexed(mergedRows, key = { index, row -> "${index}_${row.subject}" }) { _, row ->
                     GlassCard(
-                        modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem()
+                        modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem()
                     ) {
                         Column(modifier = Modifier.padding(density.cardPadding)) {
                             Text(
                                 text = row.subject,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontFamily = PlusJakartaFontFamily,
+                                fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -322,7 +320,7 @@ fun ReportCardScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Info,
+                                        imageVector = AppIcons.Info,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.primary
@@ -371,7 +369,7 @@ fun ReportCardScreen(
 
                 LiquidGlassIconButton(
                     onClick = { viewModel.syncTermMarks() },
-                    icon = Icons.Default.Refresh,
+                    icon = AppIcons.Refresh,
                     contentDescription = stringResource(R.string.common_refresh),
                     isLoading = state.isSyncingTermMarks,
                     modifier = Modifier.testTag("report_refresh_button")

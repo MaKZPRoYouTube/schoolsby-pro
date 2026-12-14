@@ -35,12 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -92,7 +86,7 @@ import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.withTabularNumerals
@@ -100,6 +94,7 @@ import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.SubjectSortMode
 import java.util.Locale
 import kotlin.math.roundToInt
+import by.schoolbypro.ui.icons.AppIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -238,7 +233,7 @@ fun SubjectsForecastScreen(
                                 AnimatedGpaValue(
                                     value = state.overallAverage,
                                     style = MaterialTheme.typography.headlineLarge.copy(
-                                        fontFamily = PlusJakartaFontFamily,
+                                        fontFamily = InterFontFamily,
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface
@@ -251,7 +246,7 @@ fun SubjectsForecastScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Crossfade(
                                     targetState = isBusy,
-                                    animationSpec = tween(if (appearance.powerSavingMode) 0 else 180),
+                                    animationSpec = tween(if (appearance.reduceMotion) 0 else 180),
                                     label = "subjects_sync_crossfade"
                                 ) { syncing ->
                                     if (syncing) {
@@ -262,7 +257,7 @@ fun SubjectsForecastScreen(
                                     } else {
                                         AppleTintedCapsuleButton(
                                             text = stringResource(R.string.subjects_sync_all),
-                                            leadingIcon = Icons.Default.Refresh,
+                                            leadingIcon = AppIcons.Refresh,
                                             onClick = { viewModel.syncAllWeeks() },
                                             modifier = Modifier.testTag("subjects_sync_all_button")
                                         )
@@ -283,7 +278,7 @@ fun SubjectsForecastScreen(
                                     Text(
                                         text = "$rounded",
                                         color = Color.White,
-                                        fontFamily = PlusJakartaFontFamily,
+                                        fontFamily = InterFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = if (density.isCompact) 19.sp else 22.sp
                                     )
@@ -317,7 +312,7 @@ fun SubjectsForecastScreen(
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.WarningAmber,
+                                    imageVector = AppIcons.WarningAmber,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error
                                 )
@@ -373,7 +368,7 @@ fun SubjectsForecastScreen(
                 ) { _, summary ->
                     SubjectForecastCard(
                         summary = summary,
-                        modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem(),
+                        modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem(),
                         onSimulateClick = { viewModel.startSimulation(summary) }
                     )
                 }
@@ -410,7 +405,7 @@ fun SubjectsForecastScreen(
 
                 LiquidGlassIconButton(
                     onClick = { viewModel.syncAllWeeks() },
-                    icon = Icons.Default.Refresh,
+                    icon = AppIcons.Refresh,
                     contentDescription = stringResource(R.string.subjects_sync_all),
                     isLoading = isBusy,
                     modifier = Modifier.testTag("subjects_top_refresh_button")
@@ -477,7 +472,7 @@ private fun SubjectForecastCard(
                 Text(
                     text = summary.subject,
                     style = MaterialTheme.typography.titleMedium,
-                    fontFamily = PlusJakartaFontFamily,
+                    fontFamily = InterFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
@@ -528,7 +523,7 @@ private fun SubjectForecastCard(
                 if (displayIsAttested) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = AppIcons.CheckCircle,
                             contentDescription = null,
                             tint = StatusPositive,
                             modifier = Modifier.size(14.dp)
@@ -586,7 +581,7 @@ private fun SubjectForecastCard(
 
             AppleTintedCapsuleButton(
                 text = stringResource(R.string.subjects_open_simulator),
-                leadingIcon = Icons.Default.Calculate,
+                leadingIcon = AppIcons.Calculate,
                 onClick = onSimulateClick,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -623,7 +618,7 @@ private fun SubjectForecastSheet(
         } else {
             MaterialTheme.colorScheme.error
         },
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 200),
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 200),
         label = "sim_outcome_color"
     )
 
@@ -634,7 +629,7 @@ private fun SubjectForecastSheet(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = if (density.isCompact) 16.dp else 20.dp, vertical = 4.dp)
             .then(
-                if (appearance.powerSavingMode) Modifier
+                if (appearance.reduceMotion) Modifier
                 else Modifier.animateContentSize(
                     spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
                 )
@@ -645,7 +640,7 @@ private fun SubjectForecastSheet(
         Text(
             text = stringResource(R.string.sim_title, subject.subject),
             style = MaterialTheme.typography.titleLarge,
-            fontFamily = PlusJakartaFontFamily,
+            fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -675,7 +670,7 @@ private fun SubjectForecastSheet(
                     Text(
                         text = String.format(Locale.US, "%.2f", subject.averageGrade),
                         style = MaterialTheme.typography.headlineSmall.withTabularNumerals(),
-                        fontFamily = PlusJakartaFontFamily,
+                        fontFamily = InterFontFamily,
                         fontWeight = FontWeight.Bold
                     )
                     val notAttested = stringResource(R.string.mark_not_attested)
@@ -703,7 +698,7 @@ private fun SubjectForecastSheet(
                     AnimatedGpaValue(
                         value = simulatedAverage,
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFamily = PlusJakartaFontFamily,
+                            fontFamily = InterFontFamily,
                             fontWeight = FontWeight.Bold
                         ),
                         color = MaterialTheme.colorScheme.primary
@@ -873,7 +868,7 @@ private fun SubjectForecastSheet(
         ) {
             AppleTintedCapsuleButton(
                 text = stringResource(R.string.common_reset),
-                leadingIcon = Icons.Default.Refresh,
+                leadingIcon = AppIcons.Refresh,
                 onClick = onReset,
                 modifier = Modifier
                     .weight(1f)
@@ -882,7 +877,7 @@ private fun SubjectForecastSheet(
 
             ApplePrimaryCapsuleButton(
                 text = stringResource(R.string.common_done),
-                leadingIcon = Icons.Default.Close,
+                leadingIcon = AppIcons.Close,
                 onClick = onClose,
                 modifier = Modifier
                     .weight(1f)
@@ -939,7 +934,7 @@ private fun SimMarkAddButton(
     ) {
         Text(
             text = "$mark",
-            fontFamily = PlusJakartaFontFamily,
+            fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp,
             color = textColor

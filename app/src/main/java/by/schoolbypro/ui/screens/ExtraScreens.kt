@@ -23,12 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,10 +62,12 @@ import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.NewsViewModel
+import by.schoolbypro.ui.icons.AppIcons
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewsScreen(
     viewModel: NewsViewModel,
@@ -129,6 +129,11 @@ fun NewsScreen(
                     )
                 }
             } else {
+                PullToRefreshBox(
+                    isRefreshing = uiState.isRefreshing,
+                    onRefresh = { viewModel.refresh() },
+                    modifier = Modifier.fillMaxSize()
+                ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -152,7 +157,7 @@ fun NewsScreen(
 
                     itemsIndexed(news, key = { index, it -> "${index}_${it.id}" }) { _, item ->
                         GlassCard(
-                            modifier = if (appearance.powerSavingMode) Modifier else Modifier.animateItem()
+                            modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem()
                         ) {
                             Column(modifier = Modifier.padding(density.cardPadding)) {
                                 if (!item.date.isNullOrBlank()) {
@@ -167,7 +172,7 @@ fun NewsScreen(
                                 Text(
                                     text = item.title.ifBlank { stringResource(R.string.home_news_btn) },
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontFamily = PlusJakartaFontFamily,
+                                    fontFamily = InterFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -202,7 +207,7 @@ fun NewsScreen(
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                imageVector = AppIcons.OpenInNew,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(13.dp),
                                                 tint = MaterialTheme.colorScheme.primary
@@ -213,6 +218,7 @@ fun NewsScreen(
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -239,7 +245,7 @@ fun NewsScreen(
                     ) {
                         LiquidGlassIconButton(
                             onClick = onBack,
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            icon = AppIcons.ArrowBack,
                             contentDescription = stringResource(R.string.common_close),
                             tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.testTag("news_back_button")
@@ -260,7 +266,7 @@ fun NewsScreen(
 
                     LiquidGlassIconButton(
                         onClick = { viewModel.refresh() },
-                        icon = Icons.Default.Refresh,
+                        icon = AppIcons.Refresh,
                         contentDescription = stringResource(R.string.common_refresh),
                         isLoading = uiState.isRefreshing
                     )

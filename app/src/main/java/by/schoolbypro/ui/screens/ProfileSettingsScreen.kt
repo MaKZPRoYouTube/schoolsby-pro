@@ -40,20 +40,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.BatterySaver
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -103,13 +89,14 @@ import by.schoolbypro.ui.theme.AccentPalette
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.ThemeMode
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
+import by.schoolbypro.ui.icons.AppIcons
 
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/ScholarBy"
 private const val SUPPORT_ISSUES_URL =
@@ -220,7 +207,7 @@ fun ProfileSettingsScreen(
                                 Text(
                                     text = initial,
                                     fontSize = 23.sp,
-                                    fontFamily = PlusJakartaFontFamily,
+                                    fontFamily = InterFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -250,7 +237,7 @@ fun ProfileSettingsScreen(
 
                             LiquidGlassIconButton(
                                 onClick = { settingsViewModel.refreshProfileFromNetwork() },
-                                icon = Icons.Default.Refresh,
+                                icon = AppIcons.Refresh,
                                 contentDescription = stringResource(R.string.common_refresh),
                                 isLoading = state.isRefreshingProfile,
                                 modifier = Modifier.testTag("profile_refresh_button")
@@ -270,7 +257,7 @@ fun ProfileSettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.School,
+                                    imageVector = AppIcons.School,
                                     contentDescription = null,
                                     modifier = Modifier.size(17.dp),
                                     tint = MaterialTheme.colorScheme.onPrimary
@@ -312,7 +299,7 @@ fun ProfileSettingsScreen(
                 GlassCard {
                     AppleGroupedRow(
                         title = stringResource(R.string.home_news_btn),
-                        icon = Icons.Outlined.Newspaper,
+                        icon = AppIcons.Newspaper,
                         iconBgColor = Color(0xFF0A84FF),
                         showChevron = true,
                         onClick = onOpenNews,
@@ -437,7 +424,7 @@ fun ProfileSettingsScreen(
                                     palette = palette,
                                     selected = state.accentPalette == palette,
                                     isDark = appearance.isDark,
-                                    powerSavingMode = appearance.powerSavingMode,
+                                    powerSavingMode = appearance.reduceMotion,
                                     languageCode = state.languageCode,
                                     onClick = { settingsViewModel.setAccentPalette(palette) }
                                 )
@@ -482,7 +469,7 @@ fun ProfileSettingsScreen(
                     AppleGroupedRow(
                         title = stringResource(R.string.settings_power_saving),
                         subtitle = stringResource(R.string.settings_power_saving_desc),
-                        icon = Icons.Default.BatterySaver,
+                        icon = AppIcons.BatterySaver,
                         iconBgColor = Color(0xFF30D158),
                         trailingContent = {
                             AppleSwitch(
@@ -524,7 +511,7 @@ fun ProfileSettingsScreen(
                     AppleGroupedRow(
                         title = stringResource(R.string.settings_sync),
                         subtitle = stringResource(R.string.settings_sync_desc),
-                        icon = Icons.Default.Sync,
+                        icon = AppIcons.Sync,
                         iconBgColor = Color(0xFF5856D6),
                         trailingContent = {
                             AppleSwitch(
@@ -537,10 +524,10 @@ fun ProfileSettingsScreen(
 
                     AnimatedVisibility(
                         visible = state.autoSyncEnabled,
-                        enter = fadeIn(tween(if (appearance.powerSavingMode) 0 else 160)) +
-                            expandVertically(tween(if (appearance.powerSavingMode) 0 else 180)),
-                        exit = fadeOut(tween(if (appearance.powerSavingMode) 0 else 140)) +
-                            shrinkVertically(tween(if (appearance.powerSavingMode) 0 else 160))
+                        enter = fadeIn(tween(if (appearance.reduceMotion) 0 else 160)) +
+                            expandVertically(tween(if (appearance.reduceMotion) 0 else 180)),
+                        exit = fadeOut(tween(if (appearance.reduceMotion) 0 else 140)) +
+                            shrinkVertically(tween(if (appearance.reduceMotion) 0 else 160))
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             AppleGroupedDivider()
@@ -574,7 +561,7 @@ fun ProfileSettingsScreen(
 
                     AppleGroupedRow(
                         title = stringResource(R.string.settings_test_notif),
-                        icon = Icons.Default.Notifications,
+                        icon = AppIcons.Notifications,
                         iconBgColor = Color(0xFFFF9500),
                         showChevron = true,
                         onClick = {
@@ -602,7 +589,7 @@ fun ProfileSettingsScreen(
                 AppleInsetSection(title = stringResource(R.string.settings_community)) {
                     AppleGroupedRow(
                         title = stringResource(R.string.settings_tg_channel),
-                        icon = Icons.Default.Campaign,
+                        icon = AppIcons.Campaign,
                         iconBgColor = Color(0xFF007AFF),
                         showChevron = true,
                         onClick = { openExternalUrl(context, TELEGRAM_CHANNEL_URL) },
@@ -613,7 +600,7 @@ fun ProfileSettingsScreen(
 
                     AppleGroupedRow(
                         title = stringResource(R.string.settings_tg_bug),
-                        icon = Icons.Default.BugReport,
+                        icon = AppIcons.BugReport,
                         iconBgColor = Color(0xFFFF3B30),
                         showChevron = true,
                         onClick = {
@@ -661,7 +648,7 @@ fun ProfileSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Security,
+                            imageVector = AppIcons.Security,
                             contentDescription = null,
                             tint = if (state.hasSecureStorageError) {
                                 MaterialTheme.colorScheme.error
@@ -704,7 +691,7 @@ fun ProfileSettingsScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            imageVector = AppIcons.ExitToApp,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
@@ -823,7 +810,7 @@ private fun AccentSwatchItem(
             ) {
                 if (selected) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = AppIcons.Check,
                         contentDescription = label,
                         tint = checkTint,
                         modifier = Modifier.size(16.dp)

@@ -32,9 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,10 +50,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,10 +68,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import by.schoolbypro.ui.theme.LocalAppearance
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import kotlin.math.abs
+import by.schoolbypro.ui.icons.AppIcons
 
 /**
  * Smooth 0f..1f collapse fraction for Apple Large Title -> Inline Glass Top Bar transitions.
@@ -112,7 +112,7 @@ fun AppleLargeTitleHeader(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                if (!appearance.powerSavingMode) {
+                if (!appearance.reduceMotion) {
                     this.alpha = alpha
                     val scale = 1f - collapseFraction * 0.03f
                     scaleX = scale
@@ -172,11 +172,11 @@ fun LiquidGlassIconButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !appearance.powerSavingMode) 0.91f else 1f,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        targetValue = if (isPressed && !appearance.reduceMotion) 0.91f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "glass_icon_btn_scale"
     )
-    val circleFill = if (appearance.powerSavingMode) {
+    val circleFill = if (appearance.reduceMotion) {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.78f else 0.86f)
@@ -213,7 +213,7 @@ fun LiquidGlassIconButton(
                         )
                     )
                     onDrawBehind {
-                        if (!appearance.powerSavingMode) {
+                        if (!appearance.reduceMotion) {
                             drawRect(brush = zenithRim)
                         }
                     }
@@ -265,21 +265,21 @@ fun AppleChecklistButton(
 
     val scale by animateFloatAsState(
         targetValue = when {
-            isPressed && !appearance.powerSavingMode -> 0.86f
-            checked && !appearance.powerSavingMode -> 1.04f
+            isPressed && !appearance.reduceMotion -> 0.86f
+            checked && !appearance.reduceMotion -> 1.04f
             else -> 1f
         },
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "apple_check_scale"
     )
     val bgColor by animateColorAsState(
         targetValue = if (checked) primary else Color.Transparent,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 150),
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 150),
         label = "apple_check_bg"
     )
     val ringColor by animateColorAsState(
         targetValue = if (checked) primary else outline,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 150),
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 150),
         label = "apple_check_ring"
     )
 
@@ -313,7 +313,7 @@ fun AppleChecklistButton(
         ) {
             if (checked) {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = AppIcons.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(15.dp)
@@ -334,6 +334,7 @@ fun AppleSwitch(
     enabled: Boolean = true
 ) {
     val appearance = LocalAppearance.current
+    val haptics = LocalHapticFeedback.current
     val trackWidth = 51.dp
     val trackHeight = 31.dp
     val thumbSize = 27.dp
@@ -344,12 +345,12 @@ fun AppleSwitch(
 
     val trackColor by animateColorAsState(
         targetValue = if (checked) activeTrack else inactiveTrack,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 160),
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 160),
         label = "ios_switch_track"
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) trackWidth - thumbSize - trackPadding else trackPadding,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.DpCapsule,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.DpCapsule,
         label = "ios_switch_thumb"
     )
 
@@ -361,7 +362,10 @@ fun AppleSwitch(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 role = Role.Switch,
-                onClick = { onCheckedChange(!checked) }
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(!checked)
+                }
             )
             .alpha(if (enabled) 1f else 0.5f),
         contentAlignment = Alignment.Center
@@ -379,7 +383,7 @@ fun AppleSwitch(
                     .size(thumbSize),
                 shape = CircleShape,
                 color = Color.White,
-                shadowElevation = if (appearance.powerSavingMode) 0.dp else 2.dp
+                shadowElevation = if (appearance.reduceMotion) 0.dp else 2.dp
             ) {}
         }
     }
@@ -399,6 +403,7 @@ fun <T> AppleSegmentedControl(
 ) {
     if (options.isEmpty()) return
     val appearance = LocalAppearance.current
+    val haptics = LocalHapticFeedback.current
     val outerRadius = 16.dp
     val inset = 3.dp
     val innerRadius = remember { concentricRadius(outerRadius, inset) }
@@ -435,12 +440,12 @@ fun <T> AppleSegmentedControl(
         val slotWidth = maxWidth / count
         val indicatorOffset by animateDpAsState(
             targetValue = slotWidth * selectedIndex,
-            animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.DpCapsule,
+            animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.DpCapsule,
             label = "segmented_thumb_offset"
         )
         val animatedIndex by animateFloatAsState(
             targetValue = selectedIndex.toFloat(),
-            animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
+            animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Capsule,
             label = "segmented_thumb_stretch"
         )
 
@@ -450,7 +455,7 @@ fun <T> AppleSegmentedControl(
                 .width(slotWidth)
                 .height(itemHeight)
                 .graphicsLayer {
-                    if (!appearance.powerSavingMode) {
+                    if (!appearance.reduceMotion) {
                         val travel = abs(animatedIndex - selectedIndex.toFloat()).coerceIn(0f, 1f)
                         scaleX = 1f + travel * 0.08f
                     }
@@ -465,7 +470,7 @@ fun <T> AppleSegmentedControl(
                         )
                     )
                     onDrawBehind {
-                        if (!appearance.powerSavingMode) {
+                        if (!appearance.reduceMotion) {
                             drawRect(brush = topRim)
                         }
                     }
@@ -489,7 +494,7 @@ fun <T> AppleSegmentedControl(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    animationSpec = tween(if (appearance.powerSavingMode) 0 else 130),
+                    animationSpec = tween(if (appearance.reduceMotion) 0 else 130),
                     label = "segmented_text"
                 )
 
@@ -502,7 +507,10 @@ fun <T> AppleSegmentedControl(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = { onSelect(option) }
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(option)
+                            }
                         )
                         .then(if (itemTag != null) Modifier.testTag(itemTag) else Modifier)
                         .padding(horizontal = 4.dp),
@@ -634,7 +642,7 @@ fun AppleGroupedRow(
         if (showChevron) {
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                imageVector = AppIcons.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.size(20.dp)
@@ -760,8 +768,8 @@ fun ApplePrimaryCapsuleButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !appearance.powerSavingMode) 0.97f else 1f,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        targetValue = if (isPressed && enabled && !appearance.reduceMotion) 0.97f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "primary_capsule_scale"
     )
 
@@ -809,7 +817,7 @@ fun ApplePrimaryCapsuleButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                fontFamily = PlusJakartaFontFamily,
+                fontFamily = InterFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
                 maxLines = 1,
@@ -836,8 +844,8 @@ fun AppleTintedCapsuleButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !appearance.powerSavingMode) 0.97f else 1f,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        targetValue = if (isPressed && enabled && !appearance.reduceMotion) 0.97f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "tinted_capsule_scale"
     )
     val bgColor = tintColor.copy(alpha = if (appearance.isDark) 0.18f else 0.11f)
@@ -912,7 +920,7 @@ fun LiquidGlassNavigationRail(
     val innerInset = 6.dp
     val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
     val glassShader = rememberLiquidGlassShader()
-    val glassFill = if (appearance.powerSavingMode) {
+    val glassFill = if (appearance.reduceMotion) {
         MaterialTheme.colorScheme.surface
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.86f else 0.90f)
@@ -927,7 +935,7 @@ fun LiquidGlassNavigationRail(
                 glassFill = glassFill,
                 tintColor = primary,
                 isDark = appearance.isDark,
-                powerSavingMode = appearance.powerSavingMode,
+                powerSavingMode = appearance.reduceMotion,
                 shader = glassShader,
                 outlineColor = MaterialTheme.colorScheme.outlineVariant
             )
@@ -952,7 +960,7 @@ fun LiquidGlassNavigationRail(
                     } else {
                         Color.Transparent
                     },
-                    animationSpec = tween(if (appearance.powerSavingMode) 0 else 150),
+                    animationSpec = tween(if (appearance.reduceMotion) 0 else 150),
                     label = "rail_pill_bg_$index"
                 )
                 Column(
@@ -962,7 +970,7 @@ fun LiquidGlassNavigationRail(
                         .clip(RoundedCornerShape(innerRadius))
                         .background(bgColor)
                         .then(
-                            if (selected && !appearance.powerSavingMode) {
+                            if (selected && !appearance.reduceMotion) {
                                 Modifier.border(
                                     width = 0.6.dp,
                                     color = Color.White.copy(alpha = if (appearance.isDark) 0.16f else 0.72f),

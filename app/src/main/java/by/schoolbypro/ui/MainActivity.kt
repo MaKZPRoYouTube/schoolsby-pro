@@ -39,17 +39,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +93,7 @@ import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
 import java.util.Locale
+import by.schoolbypro.ui.icons.AppIcons
 
 enum class NavigationTab(
     @StringRes val labelRes: Int,
@@ -111,11 +101,11 @@ enum class NavigationTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    HOME(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-    DIARY(R.string.tab_diary, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_diary"),
-    REPORT(R.string.tab_report, Icons.Filled.TableChart, Icons.Outlined.TableChart, "nav_report"),
-    SUBJECTS(R.string.tab_subjects, Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_subjects"),
-    PROFILE(R.string.tab_profile, Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
+    HOME(R.string.tab_home, AppIcons.Home, AppIcons.Home, "nav_home"),
+    DIARY(R.string.tab_diary, AppIcons.CalendarMonth, AppIcons.CalendarMonth, "nav_diary"),
+    REPORT(R.string.tab_report, AppIcons.TableChart, AppIcons.TableChart, "nav_report"),
+    SUBJECTS(R.string.tab_subjects, AppIcons.Assessment, AppIcons.Assessment, "nav_subjects"),
+    PROFILE(R.string.tab_profile, AppIcons.Person, AppIcons.Person, "nav_profile")
 }
 
 internal data class PendingTabRequest(
@@ -216,6 +206,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Respect the system "Remove animations" accessibility setting.
+            val systemReduceMotion = remember {
+                android.provider.Settings.Global.getFloat(
+                    contentResolver,
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f
+                ) == 0f
+            }
+
             CompositionLocalProvider(
                 LocalContext provides localizedContext,
                 LocalConfiguration provides localizedConfig,
@@ -227,6 +226,7 @@ class MainActivity : ComponentActivity() {
                     accentPalette = settingsState.accentPalette,
                     markStyle = settingsState.markStyle,
                     powerSavingMode = settingsState.powerSavingMode,
+                    reduceMotion = systemReduceMotion,
                     languageCode = settingsState.languageCode
                 ) {
                     val appearance = LocalAppearance.current
@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
                             AnimatedContent(
                                 targetState = authState.isLoggedIn,
                                 transitionSpec = {
-                                    if (appearance.powerSavingMode) {
+                                    if (appearance.reduceMotion) {
                                         ContentTransform(EnterTransition.None, ExitTransition.None)
                                     } else {
                                         fadeIn(tween(220)) togetherWith fadeOut(tween(160))
@@ -397,7 +397,7 @@ internal fun MainAppContent(
                         val isSelected = tab == currentTab
                         val enterProgress by animateFloatAsState(
                             targetValue = if (isSelected) 1f else 0f,
-                            animationSpec = if (!isSelected || appearance.powerSavingMode) {
+                            animationSpec = if (!isSelected || appearance.reduceMotion) {
                                 tween(0)
                             } else {
                                 by.schoolbypro.ui.components.AppleSprings.Transition
@@ -420,7 +420,7 @@ internal fun MainAppContent(
                                     }
                                 }
                                 .graphicsLayer {
-                                    if (isSelected && !appearance.powerSavingMode) {
+                                    if (isSelected && !appearance.reduceMotion) {
                                         alpha = 0.60f + (0.40f * enterProgress)
                                         val scale = 0.988f + (0.012f * enterProgress)
                                         scaleX = scale
@@ -511,7 +511,7 @@ internal fun MainAppContent(
 
             AnimatedVisibility(
                 visible = showNewsOverlay,
-                enter = if (appearance.powerSavingMode) {
+                enter = if (appearance.reduceMotion) {
                     EnterTransition.None
                 } else {
                     fadeIn(tween(180)) + slideInVertically(
@@ -521,7 +521,7 @@ internal fun MainAppContent(
                         )
                     ) { it / 12 }
                 },
-                exit = if (appearance.powerSavingMode) {
+                exit = if (appearance.reduceMotion) {
                     ExitTransition.None
                 } else {
                     fadeOut(tween(150)) + slideOutVertically(tween(170)) { it / 12 }

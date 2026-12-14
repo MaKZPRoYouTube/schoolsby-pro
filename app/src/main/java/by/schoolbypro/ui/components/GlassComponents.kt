@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -69,6 +70,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shader
@@ -105,7 +107,7 @@ import by.schoolbypro.ui.theme.GradeAbsent
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
-import by.schoolbypro.ui.theme.PlusJakartaFontFamily
+import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.getGradeColor
@@ -130,17 +132,17 @@ fun GlassCard(
     val appearance = LocalAppearance.current
     val shape = shapeOverride ?: remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
-    val resolvedContainer = containerColor ?: if (appearance.powerSavingMode) {
+    val resolvedContainer = containerColor ?: if (appearance.reduceMotion) {
         MaterialTheme.colorScheme.surface
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.94f else 0.97f)
     }
 
     val outline = MaterialTheme.colorScheme.outlineVariant
-    val borderStroke = remember(borderColor, outline, appearance.isDark, appearance.powerSavingMode) {
+    val borderStroke = remember(borderColor, outline, appearance.isDark, appearance.reduceMotion) {
         if (borderColor != null) {
             BorderStroke(0.75.dp, borderColor)
-        } else if (appearance.powerSavingMode) {
+        } else if (appearance.reduceMotion) {
             BorderStroke(0.75.dp, outline.copy(alpha = 0.5f))
         } else {
             val specularBrush = Brush.verticalGradient(
@@ -157,8 +159,8 @@ fun GlassCard(
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val scale by animateFloatAsState(
-            targetValue = if (isPressed && !appearance.powerSavingMode) 0.984f else 1f,
-            animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+            targetValue = if (isPressed && !appearance.reduceMotion) 0.984f else 1f,
+            animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
             label = "card_press_scale"
         )
         modifier
@@ -208,7 +210,7 @@ fun AmbientBackdrop(
                 .fillMaxSize()
                 .background(bg)
                 .drawWithCache {
-                    if (appearance.powerSavingMode) {
+                    if (appearance.reduceMotion) {
                         onDrawBehind { }
                     } else if (silkShader != null && size.width > 1f && size.height > 1f) {
                         val shaderBrush = object : ShaderBrush() {
@@ -262,15 +264,15 @@ fun LiquidGlassTopBar(
     val clampedProgress = scrollProgress.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = clampedProgress,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 120),
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 120),
         label = "tg_topbar_progress"
     )
-    val bgAlpha = if (appearance.powerSavingMode) {
+    val bgAlpha = if (appearance.reduceMotion) {
         if (animatedProgress > 0.05f) 1f else 0f
     } else {
         (if (appearance.isDark) 0.86f else 0.88f) * animatedProgress
     }
-    val glassReveal = if (appearance.powerSavingMode) 0f else animatedProgress
+    val glassReveal = if (appearance.reduceMotion) 0f else animatedProgress
     val dividerAlpha = 0.55f * animatedProgress
 
     Column(
@@ -355,18 +357,18 @@ fun TelegramPillChip(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && !appearance.powerSavingMode) 0.95f else 1f,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        targetValue = if (isPressed && !appearance.reduceMotion) 0.95f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "chip_press_scale"
     )
     val bg by animateColorAsState(
         targetValue = if (selected) primary else surface.copy(alpha = if (appearance.isDark) 0.88f else 0.94f),
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 140),
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 140),
         label = "tg_chip_bg"
     )
     val textColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(if (appearance.powerSavingMode) 0 else 140),
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 140),
         label = "tg_chip_text"
     )
 
@@ -387,7 +389,7 @@ fun TelegramPillChip(
                     )
                 )
                 onDrawBehind {
-                    if (!appearance.powerSavingMode) {
+                    if (!appearance.reduceMotion) {
                         drawRect(brush = rim)
                     }
                 }
@@ -440,6 +442,7 @@ fun LiquidGlassBottomBar(
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalAppearance.current
+    val haptics = LocalHapticFeedback.current
     val primary = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
     val bg = MaterialTheme.colorScheme.background
@@ -452,7 +455,7 @@ fun LiquidGlassBottomBar(
     val barShape = remember { RoundedCornerShape(outerRadius) }
     val pillShape = remember { RoundedCornerShape(innerRadius) }
 
-    val glassFill = if (appearance.powerSavingMode) {
+    val glassFill = if (appearance.reduceMotion) {
         surface
     } else {
         surface.copy(alpha = if (appearance.isDark) 0.80f else 0.84f)
@@ -462,8 +465,8 @@ fun LiquidGlassBottomBar(
     var lightOrigin by remember { mutableStateOf(Offset(0.24f, 0.10f)) }
 
     val pressProgress by animateFloatAsState(
-        targetValue = if (isBarPressed && !appearance.powerSavingMode) 1f else 0f,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Press,
+        targetValue = if (isBarPressed && !appearance.reduceMotion) 1f else 0f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "liquid_bar_press"
     )
 
@@ -493,8 +496,8 @@ fun LiquidGlassBottomBar(
                     scaleX = s
                     scaleY = s
                 }
-                .pointerInput(appearance.powerSavingMode) {
-                    if (appearance.powerSavingMode) return@pointerInput
+                .pointerInput(appearance.reduceMotion) {
+                    if (appearance.reduceMotion) return@pointerInput
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -514,7 +517,7 @@ fun LiquidGlassBottomBar(
                     glassFill = glassFill,
                     tintColor = primary,
                     isDark = appearance.isDark,
-                    powerSavingMode = appearance.powerSavingMode,
+                    powerSavingMode = appearance.reduceMotion,
                     shader = glassShader,
                     lightOriginProvider = { lightOrigin },
                     pressProgressProvider = { pressProgress },
@@ -531,12 +534,12 @@ fun LiquidGlassBottomBar(
                 val clampedIndex = selectedIndex.coerceIn(0, count - 1)
                 val indicatorOffset by animateDpAsState(
                     targetValue = slotWidth * clampedIndex,
-                    animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.DpCapsule,
+                    animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.DpCapsule,
                     label = "tg_glass_pill_offset"
                 )
                 val animatedSlotIndex by animateFloatAsState(
                     targetValue = clampedIndex.toFloat(),
-                    animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
+                    animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Capsule,
                     label = "tg_glass_pill_travel"
                 )
 
@@ -550,7 +553,7 @@ fun LiquidGlassBottomBar(
                         .height(itemHeight)
                         .padding(horizontal = 2.dp)
                         .graphicsLayer {
-                            if (!appearance.powerSavingMode) {
+                            if (!appearance.reduceMotion) {
                                 val travel = abs(animatedSlotIndex - clampedIndex.toFloat()).coerceIn(0f, 1f)
                                 scaleX = 1f + travel * 0.14f
                                 scaleY = 1f - travel * 0.05f
@@ -575,7 +578,7 @@ fun LiquidGlassBottomBar(
                                 )
                             )
                             onDrawBehind {
-                                if (!appearance.powerSavingMode) {
+                                if (!appearance.reduceMotion) {
                                     drawRect(brush = pillSpecular)
                                 }
                             }
@@ -604,8 +607,8 @@ fun LiquidGlassBottomBar(
                         }
 
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected && !appearance.powerSavingMode) 1.07f else 1f,
-                            animationSpec = if (appearance.powerSavingMode) tween(0) else AppleSprings.Capsule,
+                            targetValue = if (selected && !appearance.reduceMotion) 1.07f else 1f,
+                            animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Capsule,
                             label = "nav_icon_scale_$index"
                         )
                         Column(
@@ -616,7 +619,10 @@ fun LiquidGlassBottomBar(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                    onClick = { onSelect(index) }
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(index)
+                                    }
                                 )
                                 .padding(horizontal = 2.dp, vertical = 5.dp)
                                 .testTag(item.testTag),
@@ -776,7 +782,7 @@ fun MarkBadge(
             Text(
                 text = if (isAbsent) stringResource(R.string.mark_absent_short) else trimmed.removePrefix("~"),
                 color = contentColor,
-                fontFamily = PlusJakartaFontFamily,
+                fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = fontSize,
                 style = TextStyle(fontFeatureSettings = "tnum"),
@@ -812,7 +818,7 @@ fun AnimatedGpaValue(
     val appearance = LocalAppearance.current
     val animated by animateFloatAsState(
         targetValue = value.toFloat(),
-        animationSpec = if (appearance.powerSavingMode) tween(0) else tween(420),
+        animationSpec = if (appearance.reduceMotion) tween(0) else tween(420),
         label = "animated_gpa_value"
     )
     Text(
@@ -844,7 +850,7 @@ fun QuarterProgressChart(
 
     val revealProgress by animateFloatAsState(
         targetValue = if (points.size >= 2) 1f else 0f,
-        animationSpec = if (appearance.powerSavingMode) tween(0) else tween(520),
+        animationSpec = if (appearance.reduceMotion) tween(0) else tween(520),
         label = "chart_reveal"
     )
 
@@ -1090,14 +1096,14 @@ fun EmptyStateIllustrationCard(
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
     val visibleState = remember(imageRes) {
-        androidx.compose.animation.core.MutableTransitionState(appearance.powerSavingMode).apply {
+        androidx.compose.animation.core.MutableTransitionState(appearance.reduceMotion).apply {
             targetState = true
         }
     }
 
     AnimatedVisibility(
         visibleState = visibleState,
-        enter = if (appearance.powerSavingMode) {
+        enter = if (appearance.reduceMotion) {
             androidx.compose.animation.EnterTransition.None
         } else {
             fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))
@@ -1145,7 +1151,7 @@ fun EmptyStateIllustrationCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontFamily = PlusJakartaFontFamily,
+                    fontFamily = InterFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
