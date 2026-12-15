@@ -59,6 +59,7 @@ import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
@@ -119,6 +120,20 @@ fun NewsScreen(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
+                  Column(verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)) {
+                    if (uiState.verificationNeeded) {
+                        VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
+                    }
+                    uiState.errorRes?.let { errorRes ->
+                        GlassCard {
+                            Text(
+                                text = stringResource(errorRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(density.cardPadding)
+                            )
+                        }
+                    }
                     EmptyStateIllustrationCard(
                         imageRes = R.drawable.img_empty_news_1797074169106,
                         isLoading = uiState.isRefreshing,
@@ -130,9 +145,10 @@ fun NewsScreen(
                         subtitle = stringResource(R.string.empty_news_subtitle),
                         actionLabel = if (!uiState.isRefreshing) stringResource(R.string.common_refresh) else null,
                         onAction = if (!uiState.isRefreshing) {
-                            { viewModel.refresh() }
+                            { viewModel.refresh(silent = false) }
                         } else null
                     )
+                  }
                 }
             } else {
                 PullToRefreshBox(
@@ -164,6 +180,25 @@ fun NewsScreen(
                             title = stringResource(R.string.home_news_btn),
                             collapseFraction = collapseFraction
                         )
+                    }
+
+                    if (uiState.verificationNeeded) {
+                        item(key = "verification_banner") {
+                            VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
+                        }
+                    }
+
+                    uiState.errorRes?.let { errorRes ->
+                        item(key = "news_error") {
+                            GlassCard {
+                                Text(
+                                    text = stringResource(errorRes),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(density.cardPadding)
+                                )
+                            }
+                        }
                     }
 
                     itemsIndexed(news, key = { index, it -> "${index}_${it.id}" }) { _, item ->

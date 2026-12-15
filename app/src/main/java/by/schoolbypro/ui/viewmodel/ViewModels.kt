@@ -984,7 +984,9 @@ data class AnalyticsUiState(
     val syncErrorRes: Int? = null,
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
-    val sessionExpired: Boolean = false
+    val sessionExpired: Boolean = false,
+    /** Background sync hit a captcha: banner instead of an interrupting dialog. */
+    val verificationNeeded: Boolean = false
 )
 
 class AnalyticsViewModel(
@@ -1070,56 +1072,78 @@ class AnalyticsViewModel(
         syncTermMarks()
     }
 
-    fun syncTermMarks() {
+    fun syncTermMarks(silent: Boolean = true) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncingTermMarks = true, syncError = null, syncErrorRes = null)
             val result = repository.syncTermMarks()
             val ex = result.exceptionOrNull()
-            if (ex is CaptchaRequiredException) {
-                pendingCaptchaAction = { syncTermMarks() }
+            val isCaptcha = ex is CaptchaRequiredException
+            val captchaUrl = if (isCaptcha) {
+                (ex as CaptchaRequiredException).captchaUrl
+                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
+            } else null
+            if (isCaptcha) {
+                pendingCaptchaAction = { syncTermMarks(silent) }
+            } else if (ex == null) {
+                pendingCaptchaAction = null
             }
             _uiState.value = _uiState.value.copy(
                 isSyncingTermMarks = false,
                 syncError = null,
                 syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = ex is CaptchaRequiredException,
-                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                captchaUrl = captchaUrl,
+                verificationNeeded = isCaptcha && captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException,
                 gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
             )
         }
     }
 
-    fun syncAllWeeks() {
+    fun syncAllWeeks(silent: Boolean = true) {
         val qId = _uiState.value.selectedQuarterId ?: return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncingWeeks = true, syncError = null, syncErrorRes = null)
             val result = repository.syncAllWeeksForQuarter(qId)
             val ex = result.exceptionOrNull()
-            if (ex is CaptchaRequiredException) {
-                pendingCaptchaAction = { syncAllWeeks() }
+            val isCaptcha = ex is CaptchaRequiredException
+            val captchaUrl = if (isCaptcha) {
+                (ex as CaptchaRequiredException).captchaUrl
+                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
+            } else null
+            if (isCaptcha) {
+                pendingCaptchaAction = { syncAllWeeks(silent) }
+            } else if (ex == null) {
+                pendingCaptchaAction = null
             }
             _uiState.value = _uiState.value.copy(
                 isSyncingWeeks = false,
                 syncError = null,
                 syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = ex is CaptchaRequiredException,
-                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                captchaUrl = captchaUrl,
+                verificationNeeded = isCaptcha && captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException
             )
         }
     }
 
     fun onCaptchaSolved(verifiedUrl: String? = null) {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null, syncErrorRes = null)
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false, syncError = null, syncErrorRes = null)
         val action = pendingCaptchaAction
         pendingCaptchaAction = null
         action?.invoke()
     }
 
+    /** Opens the verification sheet from the passive banner. */
+    fun requestVerification() {
+        if (_uiState.value.captchaUrl == null) return
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = true, verificationNeeded = false)
+    }
+
     fun dismissCaptcha() {
         pendingCaptchaAction = null
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false)
     }
 
     fun acknowledgeSessionExpired() {
@@ -1288,10 +1312,12 @@ class AnalyticsViewModel(
 // ---------------- NEWS ----------------
 data class NewsUiState(
     val isRefreshing: Boolean = false,
-    val error: String? = null,
+    val errorRes: Int? = null,
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
-    val sessionExpired: Boolean = false
+    val sessionExpired: Boolean = false,
+    /** Background refresh hit a captcha: banner instead of an interrupting dialog. */
+    val verificationNeeded: Boolean = false
 )
 
 class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
@@ -1305,34 +1331,48 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
         repository.getNews().onEach {
             _news.value = it
         }.launchIn(viewModelScope)
-        refresh()
+        // Eager creation must never surface an interrupting captcha dialog:
+        // cached news renders first, verification becomes a passive banner.
+        refresh(silent = true)
     }
 
     private var refreshJob: Job? = null
 
-    fun refresh() {
+    fun refresh(silent: Boolean = false) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isRefreshing = true, error = null)
+            _uiState.value = _uiState.value.copy(isRefreshing = true, errorRes = null)
             val result = repository.syncNews()
             val ex = result.exceptionOrNull()
+            val isCaptcha = ex is CaptchaRequiredException
+            val captchaUrl = if (isCaptcha) {
+                (ex as CaptchaRequiredException).captchaUrl
+                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
+            } else null
             _uiState.value = _uiState.value.copy(
                 isRefreshing = false,
-                error = ex?.message,
-                showCaptchaDialog = ex is CaptchaRequiredException,
-                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                errorRes = ex?.toAppError()?.messageRes,
+                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                captchaUrl = captchaUrl,
+                verificationNeeded = isCaptcha && captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException
             )
         }
     }
 
     fun onCaptchaSolved(verifiedUrl: String? = null) {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, error = null)
-        refresh()
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false, errorRes = null)
+        refresh(silent = true)
+    }
+
+    /** Opens the verification sheet from the passive banner. */
+    fun requestVerification() {
+        if (_uiState.value.captchaUrl == null) return
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = true, verificationNeeded = false)
     }
 
     fun dismissCaptcha() {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
+        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false)
     }
 
     fun acknowledgeSessionExpired() {

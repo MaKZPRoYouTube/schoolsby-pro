@@ -84,6 +84,7 @@ fun CaptchaDialog(
     var loadError by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var requestedUrl by remember { mutableStateOf(safeCaptchaUrl) }
 
     LaunchedEffect(safeCaptchaUrl) {
         if (safeCaptchaUrl == null) {
@@ -272,22 +273,27 @@ fun CaptchaDialog(
                                         super.onPageFinished(view, url)
                                         val verifiedUrl = url?.let(::sanitizeSchoolsByHttpsUrl)
                                         val lowerVerified = verifiedUrl?.lowercase().orEmpty()
-                                        if (!solvedCalled && !sslBlocked && !loadError && verifiedUrl != null && !lowerVerified.contains("/captcha")) {
+                                        if (!solvedCalled && !sslBlocked && !loadError && verifiedUrl != null && !lowerVerified.contains("/captcha") && !lowerVerified.contains("/login")) {
                                             if (lowerVerified.contains("/pupil/")) {
                                                 solvedCalled = true
                                                 onSyncCookies(verifiedUrl)
                                                 onSolved(verifiedUrl)
                                             } else if (view != null) {
+                                                // Solved only on positive proof of an authenticated page:
+                                                // no challenge markers AND a logout/pupil link present.
+                                                // Absence of markers alone (home, login, error pages) is not proof.
                                                 val jsCheck = """
                                                     (function() {
                                                         var h = (document.documentElement ? document.documentElement.innerHTML : '').toLowerCase();
-                                                        return h.indexOf('captcha_response') >= 0 ||
+                                                        var hasChallenge = h.indexOf('captcha_response') >= 0 ||
                                                             h.indexOf('captcha_wrapper') >= 0 ||
                                                             h.indexOf('id_captcha') >= 0 ||
                                                             h.indexOf('g-recaptcha') >= 0 ||
                                                             h.indexOf('smart-captcha') >= 0 ||
                                                             h.indexOf('cf-challenge') >= 0 ||
                                                             h.indexOf('challenge-form') >= 0;
+                                                        var hasAuth = document.querySelector('a[href*="/logout"], a[href*="/pupil/"]') !== null;
+                                                        return !hasChallenge && hasAuth;
                                                     })();
                                                 """.trimIndent()
                                                 view.evaluateJavascript(jsCheck) { raw ->
@@ -304,6 +310,14 @@ fun CaptchaDialog(
                                 }
 
                                 loadUrl(safeCaptchaUrl)
+                            }
+                        },
+                        update = { view ->
+                            // Reload when the caller supplies a new captcha URL while the dialog
+                            // is still open (factory only runs once). Never reload after solving.
+                            if (!solvedCalled && safeCaptchaUrl != requestedUrl) {
+                                requestedUrl = safeCaptchaUrl
+                                view.loadUrl(safeCaptchaUrl)
                             }
                         },
                         modifier = Modifier.fillMaxSize()

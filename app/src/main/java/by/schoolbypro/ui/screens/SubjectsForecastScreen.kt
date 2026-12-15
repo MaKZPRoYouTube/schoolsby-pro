@@ -78,6 +78,7 @@ import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.rememberBottomBarClearance
@@ -181,6 +182,12 @@ fun SubjectsForecastScreen(
                 )
             }
 
+            if (state.verificationNeeded) {
+                item(key = "verification_banner") {
+                    VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
+                }
+            }
+
             item(key = "subjects_controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppleSegmentedControl(
@@ -262,7 +269,7 @@ fun SubjectsForecastScreen(
                                         AppleTintedCapsuleButton(
                                             text = stringResource(R.string.subjects_sync_all),
                                             leadingIcon = AppIcons.Refresh,
-                                            onClick = { viewModel.syncAllWeeks() },
+                                            onClick = { viewModel.syncAllWeeks(silent = false) },
                                             modifier = Modifier.testTag("subjects_sync_all_button")
                                         )
                                     }
@@ -361,7 +368,7 @@ fun SubjectsForecastScreen(
                         subtitle = stringResource(R.string.empty_subjects_subtitle),
                         actionLabel = if (!isBusy) stringResource(R.string.subjects_sync_all) else null,
                         onAction = if (!isBusy) {
-                            { viewModel.syncAllWeeks() }
+                            { viewModel.syncAllWeeks(silent = false) }
                         } else null
                     )
                 }
@@ -409,7 +416,7 @@ fun SubjectsForecastScreen(
                 )
 
                 LiquidGlassIconButton(
-                    onClick = { viewModel.syncAllWeeks() },
+                    onClick = { viewModel.syncAllWeeks(silent = false) },
                     icon = AppIcons.Refresh,
                     contentDescription = stringResource(R.string.subjects_sync_all),
                     isLoading = isBusy,

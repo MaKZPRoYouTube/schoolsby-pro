@@ -55,6 +55,7 @@ import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
@@ -156,6 +157,12 @@ fun ReportCardScreen(
                 )
             }
 
+            if (state.verificationNeeded) {
+                item(key = "verification_banner") {
+                    VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
+                }
+            }
+
             item(key = "report_summary_hero") {
                 GlassCard(
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -242,7 +249,7 @@ fun ReportCardScreen(
                         subtitle = stringResource(R.string.empty_report_subtitle),
                         actionLabel = if (!isBusy) stringResource(R.string.common_refresh) else null,
                         onAction = if (!isBusy) {
-                            { viewModel.syncTermMarks() }
+                            { viewModel.syncTermMarks(silent = false) }
                         } else null
                     )
                 }
@@ -373,7 +380,7 @@ fun ReportCardScreen(
                 )
 
                 LiquidGlassIconButton(
-                    onClick = { viewModel.syncTermMarks() },
+                    onClick = { viewModel.syncTermMarks(silent = false) },
                     icon = AppIcons.Refresh,
                     contentDescription = stringResource(R.string.common_refresh),
                     isLoading = state.isSyncingTermMarks,
