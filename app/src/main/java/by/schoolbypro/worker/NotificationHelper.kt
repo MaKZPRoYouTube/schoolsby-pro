@@ -117,8 +117,11 @@ object NotificationHelper {
             .setStyle(style)
             .setGroup(NOTIFICATION_GROUP_MARKS)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setOnlyAlertOnce(!isTest)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            // Every genuinely new batch must alert again even while the previous
+            // notification still sits in the shade (same ID replaces content);
+            // duplicate batches cannot occur because events come from a DB diff.
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
 

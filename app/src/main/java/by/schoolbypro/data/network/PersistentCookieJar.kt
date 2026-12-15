@@ -169,7 +169,6 @@ class PersistentCookieJar(
         val host = url.host.lowercase()
         if (!url.isHttps || !isAllowedHost(host)) return emptyList()
         val exactMatches = mutableListOf<Cookie>()
-        val fallbackMatches = mutableListOf<Cookie>()
         val currentTime = System.currentTimeMillis()
 
         if (cookieStore.isEmpty()) {
@@ -191,27 +190,16 @@ class PersistentCookieJar(
                 ArrayList(list)
             }
             for (cookie in safeList) {
+                // RFC 6265 matching only: domain (incl. host-only semantics), path, scheme, expiry.
+                // Cookies never leak across subdomains by being re-scoped to the request host.
                 if (cookie.matches(url)) {
                     exactMatches.add(cookie)
-                } else if (isAllowedHost(host) && isAllowedHost(cookie.domain)) {
-                    // Cross-subdomain sharing: cookie from schools.by or *.schools.by applies across portal
-                    try {
-                        fallbackMatches.add(
-                            Cookie.Builder()
-                                .name(cookie.name)
-                                .value(cookie.value)
-                                .domain(host)
-                                .path("/")
-                                .secure()
-                                .build()
-                        )
-                    } catch (_: Exception) {}
                 }
             }
         }
 
-        // Exact host matches and root-domain matches win over cross-subdomain copies; distinct keeps first
-        return (exactMatches + fallbackMatches).distinctBy { it.name }
+        // Same name on different paths/domains are distinct cookies; keep first per identity.
+        return exactMatches.distinctBy { Triple(it.name, it.domain, it.path) }
     }
 
     fun updateCookiesFromWeb(url: String) {
@@ -239,14 +227,19 @@ class PersistentCookieJar(
                 if (key.isBlank() || value.isBlank() || value.equals("deleted", ignoreCase = true)) continue
 
                 val cookieDomain = if (key == "sessionid" || key == "csrftoken") "schools.by" else targetHost
+                // CookieManager.getCookie exposes no attributes; preserve the ones we
+                // already learned from Set-Cookie headers for this name/domain.
+                val existing = findCookie(cookieDomain, key)
                 val cookie = runCatching {
-                    Cookie.Builder()
+                    val builder = Cookie.Builder()
                         .domain(cookieDomain)
                         .name(key)
                         .value(value)
-                        .path("/")
+                        .path(existing?.path?.takeIf { it.isNotBlank() } ?: "/")
                         .secure()
-                        .build()
+                        .expiresAt(existing?.expiresAt ?: Long.MAX_VALUE)
+                    if (existing?.httpOnly == true) builder.httpOnly()
+                    builder.build()
                 }.getOrNull() ?: continue
 
                 saveCookie(cookieDomain, cookie, overwrite = true)
@@ -266,7 +259,8 @@ class PersistentCookieJar(
 
     private fun saveCookie(domain: String, cookie: Cookie, overwrite: Boolean = true) {
         val cleanDomain = domain.removePrefix(".").lowercase()
-        val list = cookieStore.getOrPut(cleanDomain) { mutableListOf() }
+        // computeIfAbsent is atomic on ConcurrentHashMap; getOrPut could lose a bucket.
+        val list = cookieStore.computeIfAbsent(cleanDomain) { mutableListOf() }
         synchronized(list) {
             val existing = list.any { it.name == cookie.name && it.path == cookie.path }
             if (existing && !overwrite) return
@@ -274,6 +268,12 @@ class PersistentCookieJar(
             // Keep latest cookie at front so prioritization preserves newest value
             list.add(0, cookie)
         }
+    }
+
+    private fun findCookie(domain: String, name: String): Cookie? {
+        val cleanDomain = domain.removePrefix(".").lowercase()
+        val list = cookieStore[cleanDomain] ?: return null
+        return synchronized(list) { list.firstOrNull { it.name == name } }
     }
 
     private fun removeCookie(domain: String, name: String, path: String) {

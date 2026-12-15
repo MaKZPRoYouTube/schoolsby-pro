@@ -17,7 +17,6 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Cache
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.io.File
@@ -319,6 +318,12 @@ class SchoolsByRemoteDataSourceImpl(
                         return@withContext Result.failure(IOException("HTTP error $statusCode during login"))
                     }
 
+                    if (!isAllowedSchoolsByHost(responseHost)) {
+                        return@withContext Result.failure(
+                            AuthenticationException("Unexpected redirect host after login")
+                        )
+                    }
+
                     if (isCaptchaChallenge(responseUrl, responseBody)) {
                         if (attempt == 0) {
                             warmUpClearanceCookies("$BASE_URL/")
@@ -551,16 +556,27 @@ class SchoolsByRemoteDataSourceImpl(
                 ) { _, html ->
                     val doc = Jsoup.parse(html)
                     val parsedItems = mutableListOf<NewsItem>()
+                    val baseUrl = url.toHttpUrlOrNull()
 
                     doc.select(".sch_news_item, .news_item, article.news, div.news_block, .b-news-item").forEachIndexed { index, el ->
                         val titleEl = el.selectFirst(".title a, h2 a, h3 a, .news_title") ?: el.selectFirst("a[href*='/news/']")
                         val title = titleEl?.text()?.trim() ?: el.selectFirst("h2, h3")?.text()?.trim().orEmpty()
-                        val link = titleEl?.attr("href")?.trim()?.let { href ->
-                            when {
-                                href.startsWith("https://") -> href
-                                href.startsWith("http://") -> "https://" + href.removePrefix("http://")
-                                href.startsWith("/") -> "https://$safeSub.schools.by$href"
-                                else -> null
+                        // Resolve relative hrefs against the news page; upgrade http to https;
+                        // drop embedded credentials. External https links are kept deliberately
+                        // (school news may link out), non-http(s) schemes resolve to null.
+                        val link = titleEl?.attr("href")?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
+                            val resolved = when {
+                                href.startsWith("https://", ignoreCase = true) ||
+                                    href.startsWith("http://", ignoreCase = true) -> href
+                                else -> baseUrl?.resolve(href)?.toString()
+                            }
+                            resolved?.toHttpUrlOrNull()?.let { parsed ->
+                                when {
+                                    parsed.username.isNotEmpty() || parsed.password.isNotEmpty() -> null
+                                    parsed.scheme.equals("http", ignoreCase = true) ->
+                                        parsed.newBuilder().scheme("https").build().toString()
+                                    else -> parsed.toString()
+                                }
                             }
                         }
                         val date = el.selectFirst(".line_small small, .date, .news_date, time")?.text()?.trim()
@@ -587,6 +603,7 @@ class SchoolsByRemoteDataSourceImpl(
                     .withBrowserHeaders(referer = "https://$safeSub.schools.by/")
                     .build()
 
+                for (attempt in 0..1) {
                 client.newCall(request).execute().use { response ->
                     if (response.code == 404) {
                         return@withContext Result.success(emptyList())
@@ -594,6 +611,10 @@ class SchoolsByRemoteDataSourceImpl(
                     val finalUrl = response.request.url.toString()
                     val html = response.body?.string().orEmpty()
                     if (isCaptchaChallenge(finalUrl, html)) {
+                        if (attempt == 0) {
+                            warmUpClearanceCookies("https://$safeSub.schools.by/")
+                            return@use
+                        }
                         return@withContext Result.failure(CaptchaRequiredException(resolveCaptchaUrl(safeSub, finalUrl)))
                     }
                     if (isLoginRedirect(finalUrl, html)) {
@@ -623,8 +644,10 @@ class SchoolsByRemoteDataSourceImpl(
                         )
                     }
 
-                    Result.success(dialogs)
+                    return@withContext Result.success(dialogs)
                 }
+                }
+                Result.failure(CaptchaRequiredException(resolveCaptchaUrl(safeSub)))
             } catch (e: Exception) {
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
@@ -660,15 +683,13 @@ class SchoolsByRemoteDataSourceImpl(
 private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar, cacheDirectory: File?): OkHttpClient {
     val trustManager = SchoolsByTlsSupport.createSchoolsByTrustManager()
     val sslContext = SchoolsByTlsSupport.createSslContext(trustManager)
+    // No HTTP cache for authenticated portal HTML: Room is the offline cache, and a
+    // stale HTTP response must never resurrect an old diary week. cacheDirectory is
+    // accepted for API compatibility and intentionally unused.
     return OkHttpClient.Builder()
         .sslSocketFactory(sslContext.socketFactory, trustManager)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .cookieJar(cookieJar)
-        .apply {
-            if (cacheDirectory != null) {
-                cache(Cache(File(cacheDirectory, "http_cache"), HTTP_CACHE_SIZE_BYTES))
-            }
-        }
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)
@@ -678,4 +699,3 @@ private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar, cacheDirec
         .build()
 }
 
-private const val HTTP_CACHE_SIZE_BYTES = 10L * 1024 * 1024

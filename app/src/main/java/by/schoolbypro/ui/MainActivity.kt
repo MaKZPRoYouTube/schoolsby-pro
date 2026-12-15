@@ -189,6 +189,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(settingsState.languageCode) {
                 if (settingsState.languageCode != LANGUAGE_SYSTEM) {
                     Locale.setDefault(Locale(settingsState.languageCode))
+                } else {
+                    // Returning to system language must undo the previous explicit default.
+                    Locale.setDefault(Resources.getSystem().configuration.locales[0])
                 }
             }
 

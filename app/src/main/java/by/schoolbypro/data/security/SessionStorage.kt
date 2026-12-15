@@ -327,7 +327,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         prefs.edit().putInt(KEY_SYNC_INTERVAL, minutes).apply()
     }
 
-    override fun getSyncIntervalMinutes(): Int = prefs.getInt(KEY_SYNC_INTERVAL, 15)
+    override fun getSyncIntervalMinutes(): Int = prefs.getInt(KEY_SYNC_INTERVAL, 30)
 
     override fun setLastSyncTimestamp(timestamp: Long) {
         prefs.edit().putLong(KEY_LAST_SYNC, timestamp).apply()
