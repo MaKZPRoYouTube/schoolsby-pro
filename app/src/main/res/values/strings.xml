@@ -44,6 +44,8 @@
     <string name="home_no_lessons_today">На сегодня уроков в расписании нет</string>
     <string name="home_no_hw_tomorrow">На ближайший учебный день заданий пока нет</string>
     <string name="home_no_marks_yet">Отметки за текущую четверть ещё не выставлены</string>
+    <string name="home_loading_lessons">Загрузка расписания…</string>
+    <string name="home_loading_marks">Загрузка отметок…</string>
     <string name="home_hw_progress">Выполнено %1$d из %2$d ДЗ</string>
     <string name="home_at_risk_title">Риск неаттестации (Н/А)</string>
     <string name="home_at_risk_subtitle">По правилам РБ для четвертной аттестации нужно минимум 3 отметки:</string>

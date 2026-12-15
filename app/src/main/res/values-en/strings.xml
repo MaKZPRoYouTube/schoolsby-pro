@@ -44,6 +44,8 @@
     <string name="home_no_lessons_today">No lessons scheduled for today</string>
     <string name="home_no_hw_tomorrow">No homework posted for the next school day yet</string>
     <string name="home_no_marks_yet">No marks posted for the current quarter yet</string>
+    <string name="home_loading_lessons">Loading schedule…</string>
+    <string name="home_loading_marks">Loading marks…</string>
     <string name="home_hw_progress">%1$d of %2$d HW done</string>
     <string name="home_at_risk_title">Attestation Risk (N/A)</string>
     <string name="home_at_risk_subtitle">Belarus rules require at least 3 marks per quarter:</string>

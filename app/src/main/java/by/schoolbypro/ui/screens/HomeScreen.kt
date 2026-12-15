@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -256,11 +257,20 @@ fun HomeScreen(
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                AnimatedVisibility(visible = state.isPrefetchingWeeks) {
+                                AnimatedVisibility(
+                                    visible = state.isPrefetchingWeeks ||
+                                        (state.isSyncing && state.overallAverage == 0.0)
+                                ) {
                                     Column {
                                         Spacer(modifier = Modifier.height(6.dp))
                                         AppleStatusPill(
-                                            text = stringResource(R.string.home_prefetching_weeks),
+                                            text = stringResource(
+                                                if (state.isPrefetchingWeeks) {
+                                                    R.string.home_prefetching_weeks
+                                                } else {
+                                                    R.string.home_loading_marks
+                                                }
+                                            ),
                                             isLoading = true
                                         )
                                     }
@@ -368,7 +378,10 @@ fun HomeScreen(
                 item(key = "today_empty") {
                     InlineEmptyPillCard(
                         icon = AppIcons.CalendarToday,
-                        text = stringResource(R.string.home_no_lessons_today)
+                        text = stringResource(
+                            if (state.isSyncing) R.string.home_loading_lessons else R.string.home_no_lessons_today
+                        ),
+                        isLoading = state.isSyncing
                     )
                 }
             } else {
@@ -396,7 +409,10 @@ fun HomeScreen(
                 item(key = "tomorrow_empty") {
                     InlineEmptyPillCard(
                         icon = AppIcons.MenuBook,
-                        text = stringResource(R.string.home_no_hw_tomorrow)
+                        text = stringResource(
+                            if (state.isSyncing) R.string.home_loading_lessons else R.string.home_no_hw_tomorrow
+                        ),
+                        isLoading = state.isSyncing
                     )
                 }
             } else {
@@ -464,7 +480,10 @@ fun HomeScreen(
                 item(key = "marks_empty") {
                     InlineEmptyPillCard(
                         icon = AppIcons.School,
-                        text = stringResource(R.string.home_no_marks_yet)
+                        text = stringResource(
+                            if (state.isSyncing) R.string.home_loading_marks else R.string.home_no_marks_yet
+                        ),
+                        isLoading = state.isSyncing
                     )
                 }
             } else {
@@ -1093,7 +1112,8 @@ private fun QuarterMarkFeedRow(
 @Composable
 private fun InlineEmptyPillCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String
+    text: String,
+    isLoading: Boolean = false
 ) {
     val density = LocalUiDensity.current
     GlassCard {
@@ -1110,12 +1130,20 @@ private fun InlineEmptyPillCard(
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(

@@ -44,6 +44,8 @@
     <string name="home_no_lessons_today">На сёння ўрокаў у раскладзе няма</string>
     <string name="home_no_hw_tomorrow">На бліжэйшы навучальны дзень заданняў пакуль няма</string>
     <string name="home_no_marks_yet">Адзнакі за бягучую чвэрць яшчэ не выстаўлены</string>
+    <string name="home_loading_lessons">Загрузка раскладу…</string>
+    <string name="home_loading_marks">Загрузка адзнак…</string>
     <string name="home_hw_progress">Выканана %1$d з %2$d ДЗ</string>
     <string name="home_at_risk_title">Рызыка неатэстацыі (Н/А)</string>
     <string name="home_at_risk_subtitle">Па правілах РБ для атэстацыі за чвэрць патрэбна мінімум 3 адзнакі:</string>
