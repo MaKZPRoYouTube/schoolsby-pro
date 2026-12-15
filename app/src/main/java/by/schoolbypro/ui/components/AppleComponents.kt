@@ -141,7 +141,7 @@ fun AppleLargeTitleHeader(
             if (!badgeText.isNullOrBlank()) {
                 AppleStatusPill(
                     text = badgeText,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.primary
                 )
             }

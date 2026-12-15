@@ -644,9 +644,9 @@ fun ProfileSettingsScreen(
             item(key = "security_card") {
                 GlassCard(
                     containerColor = if (state.hasSecureStorageError) {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                        MaterialTheme.colorScheme.errorContainer
                     } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        MaterialTheme.colorScheme.primaryContainer
                     }
                 ) {
                     Row(
@@ -854,7 +854,7 @@ private fun InfoChipBanner(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+            .background(MaterialTheme.colorScheme.primaryContainer)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Text(

@@ -165,7 +165,7 @@ fun ReportCardScreen(
 
             item(key = "report_summary_hero") {
                 GlassCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                     borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                 ) {
                     Row(
@@ -326,7 +326,7 @@ fun ReportCardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {

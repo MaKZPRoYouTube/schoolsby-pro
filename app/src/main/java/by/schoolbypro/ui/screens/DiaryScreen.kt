@@ -282,7 +282,7 @@ fun DiaryScreen(
                                     .clip(RoundedCornerShape(switcherInnerRadius))
                                     .background(
                                         if (showBackToCurrent) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+                                            MaterialTheme.colorScheme.primaryContainer
                                         } else {
                                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f)
                                         }
@@ -366,7 +366,7 @@ fun DiaryScreen(
             if (syncErrorText != null && !state.verificationNeeded) {
                 item(key = "sync_error") {
                     GlassCard(
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.90f),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
                         Text(
@@ -465,7 +465,7 @@ fun DiaryScreen(
 
                             if (state.upcomingTests.isNotEmpty()) {
                                 GlassCard(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
                                     borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {

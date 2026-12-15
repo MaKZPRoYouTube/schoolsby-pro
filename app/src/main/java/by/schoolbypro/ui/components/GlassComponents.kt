@@ -129,12 +129,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Grouped Liquid Glass content card.
- *
- * The fill is genuinely translucent (the mesh backdrop bleeds through), the edge carries a
- * diagonal specular rim, the top gets a zenith sheen and the bottom a whisper of inner shade.
- * No blur pass is attached to scrolling cards: the wallpaper behind them is already soft, and
- * a per-row render effect would cost frames during flings.
+ * Grouped content card in the standard material (Apple HIG: Liquid Glass belongs to the
+ * floating navigation/control layer, not to content). Solid fill with a hairline border;
+ * glass optics (blur/lens/rim) are reserved for floating chrome — tab bar, top bars,
+ * segmented controls, sheets — which sample the recorded backdrop via Backdrop/Haze.
  */
 @Composable
 fun GlassCard(
@@ -149,11 +147,11 @@ fun GlassCard(
     val appearance = LocalAppearance.current
     val shape = shapeOverride ?: remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
-    val resolvedContainer = containerColor ?: glassSurfaceColor(
-        isDark = appearance.isDark,
-        reduceMotion = appearance.reduceMotion
+    val resolvedContainer = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLow
+    val borderStroke = BorderStroke(
+        LiquidGlass.Hairline,
+        borderColor ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     )
-    val borderStroke = borderColor?.let { BorderStroke(LiquidGlass.Hairline, it) }
 
     val interactiveModifier = if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -179,13 +177,7 @@ fun GlassCard(
     }
 
     Surface(
-        modifier = interactiveModifier
-            .liquidGlassShadow(shape = shape, elevation = 14.dp, isDark = appearance.isDark)
-            .liquidGlassRim(
-                shape = shape,
-                isDark = appearance.isDark,
-                intensity = if (borderColor != null) 0.55f else 1f
-            ),
+        modifier = interactiveModifier,
         shape = shape,
         color = resolvedContainer,
         tonalElevation = 0.dp,
@@ -217,19 +209,19 @@ fun AmbientBackdrop(
     val orbs = remember(appearance.isDark, scheme.primary) {
         if (appearance.isDark) {
             listOf(
-                AmbientOrb(scheme.primary.copy(alpha = 0.36f), 0.10f, 0.04f, 0.05f, 0.03f, 0.64f, 0f),
-                AmbientOrb(Color(0xFF7C4DFF).copy(alpha = 0.32f), 0.92f, 0.12f, 0.04f, 0.05f, 0.60f, 1.7f),
-                AmbientOrb(Color(0xFF0A84FF).copy(alpha = 0.24f), 0.86f, 0.66f, 0.05f, 0.04f, 0.56f, 3.1f),
-                AmbientOrb(Color(0xFFFF2D95).copy(alpha = 0.20f), 0.08f, 0.84f, 0.04f, 0.04f, 0.52f, 4.4f),
-                AmbientOrb(Color(0xFF30D158).copy(alpha = 0.12f), 0.52f, 0.46f, 0.08f, 0.06f, 0.46f, 5.6f)
+                AmbientOrb(scheme.primary.copy(alpha = 0.18f), 0.10f, 0.04f, 0.05f, 0.03f, 0.64f, 0f),
+                AmbientOrb(Color(0xFF7C4DFF).copy(alpha = 0.16f), 0.92f, 0.12f, 0.04f, 0.05f, 0.60f, 1.7f),
+                AmbientOrb(Color(0xFF0A84FF).copy(alpha = 0.12f), 0.86f, 0.66f, 0.05f, 0.04f, 0.56f, 3.1f),
+                AmbientOrb(Color(0xFFFF2D95).copy(alpha = 0.10f), 0.08f, 0.84f, 0.04f, 0.04f, 0.52f, 4.4f),
+                AmbientOrb(Color(0xFF30D158).copy(alpha = 0.06f), 0.52f, 0.46f, 0.08f, 0.06f, 0.46f, 5.6f)
             )
         } else {
             listOf(
-                AmbientOrb(Color(0xFF2F6BFF).copy(alpha = 0.26f), 0.06f, 0.00f, 0.05f, 0.03f, 0.60f, 0f),
-                AmbientOrb(Color(0xFFFF9F0A).copy(alpha = 0.24f), 0.96f, 0.10f, 0.04f, 0.05f, 0.54f, 1.7f),
-                AmbientOrb(Color(0xFF8B5CF6).copy(alpha = 0.24f), 0.94f, 0.66f, 0.05f, 0.04f, 0.56f, 3.1f),
-                AmbientOrb(Color(0xFF10B981).copy(alpha = 0.18f), 0.04f, 0.90f, 0.04f, 0.04f, 0.48f, 4.4f),
-                AmbientOrb(Color(0xFFFF375F).copy(alpha = 0.13f), 0.48f, 0.38f, 0.08f, 0.06f, 0.44f, 5.6f)
+                AmbientOrb(Color(0xFF2F6BFF).copy(alpha = 0.13f), 0.06f, 0.00f, 0.05f, 0.03f, 0.60f, 0f),
+                AmbientOrb(Color(0xFFFF9F0A).copy(alpha = 0.12f), 0.96f, 0.10f, 0.04f, 0.05f, 0.54f, 1.7f),
+                AmbientOrb(Color(0xFF8B5CF6).copy(alpha = 0.12f), 0.94f, 0.66f, 0.05f, 0.04f, 0.56f, 3.1f),
+                AmbientOrb(Color(0xFF10B981).copy(alpha = 0.09f), 0.04f, 0.90f, 0.04f, 0.04f, 0.48f, 4.4f),
+                AmbientOrb(Color(0xFFFF375F).copy(alpha = 0.07f), 0.48f, 0.38f, 0.08f, 0.06f, 0.44f, 5.6f)
             )
         }
     }

@@ -221,7 +221,7 @@ fun SubjectsForecastScreen(
             // Overall Quarter Average Card + Progress Chart
             item(key = "gpa_hero") {
                 GlassCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                     borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                 ) {
                     Column(
@@ -317,7 +317,7 @@ fun SubjectsForecastScreen(
             if (visibleAtRiskSubjects.isNotEmpty()) {
                 item(key = "at_risk_radar") {
                     GlassCard(
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {

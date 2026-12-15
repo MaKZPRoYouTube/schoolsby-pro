@@ -208,7 +208,7 @@ fun HomeScreen(
             if (syncErrorText != null && !state.verificationNeeded) {
                 item(key = "sync_error") {
                     GlassCard(
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
                         Text(
@@ -325,7 +325,7 @@ fun HomeScreen(
             if (state.atRiskSubjects.isNotEmpty()) {
                 item(key = "at_risk_card") {
                     GlassCard(
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -703,7 +703,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
     val density = LocalUiDensity.current
 
     GlassCard(
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
     ) {
         Column(modifier = Modifier.padding(density.cardPadding)) {

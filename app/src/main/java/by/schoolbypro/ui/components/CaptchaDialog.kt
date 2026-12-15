@@ -368,7 +368,7 @@ fun VerificationNeededBanner(
 ) {
     GlassCard(
         cornerRadius = 20.dp,
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
         modifier = modifier
             .fillMaxWidth()
