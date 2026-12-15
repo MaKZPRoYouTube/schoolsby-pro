@@ -183,6 +183,10 @@ dependencies {
     // Liquid Glass backdrop blur (iOS 26/27 style).
     implementation("dev.chrisbanes.haze:haze:1.7.3")
 
+    // SPIKE (beta24): true lensing via recorded backdrop layer + AGSL refraction.
+    // Decision gate: keep Kyant Backdrop, vendor it, or fall back to Haze-only.
+    implementation("io.github.kyant0:backdrop:2.0.2")
+
     // Network & HTML Parsing
     implementation("org.jsoup:jsoup:1.24.1")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")

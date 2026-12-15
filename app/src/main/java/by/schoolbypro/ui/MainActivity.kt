@@ -93,6 +93,9 @@ import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.material3.MaterialTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.util.Locale
 import by.schoolbypro.ui.icons.AppIcons
 
@@ -392,11 +395,20 @@ internal fun MainAppContent(
     // the capsule samples it. Keeping one state avoids re-recording the screen per child.
     val chromeHaze = remember { HazeState() }
 
+    // SPIKE (beta24): recorded layer sampled by the tab capsule for true lensing.
+    // Background colour is drawn into the layer first: the mesh orbs live outside
+    // the recorded subtree, so without this the sampled pixels would be transparent.
+    val chromeBackdropColor = MaterialTheme.colorScheme.background
+    val chromeBackdrop = rememberLayerBackdrop {
+        drawRect(chromeBackdropColor)
+        drawContent()
+    }
+
     CompositionLocalProvider(LocalGlassChromeHaze provides chromeHaze) {
         AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->
-                    Box(modifier = areaModifier) {
+                    Box(modifier = areaModifier.layerBackdrop(chromeBackdrop)) {
                         visitedTabs.forEach { tab ->
                             val isSelected = tab == currentTab
                             val enterProgress by animateFloatAsState(
@@ -508,6 +520,7 @@ internal fun MainAppContent(
                                 currentTab = NavigationTab.entries[index]
                             },
                             hazeState = chromeHaze,
+                            backdrop = chromeBackdrop,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .zIndex(10f)

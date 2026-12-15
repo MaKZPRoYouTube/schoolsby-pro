@@ -116,6 +116,11 @@ import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -539,7 +544,8 @@ fun LiquidGlassBottomBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    backdrop: LayerBackdrop? = null
 ) {
     val appearance = LocalAppearance.current
     val haptics = LocalHapticFeedback.current
@@ -553,8 +559,11 @@ fun LiquidGlassBottomBar(
     val pillShape = remember { RoundedCornerShape(innerRadius) }
     val hazeStyle = rememberGlassHazeStyle(isDark, primary)
     val blurActive = hazeState != null && !appearance.reduceMotion
+    // SPIKE: true lensing samples the recorded backdrop layer; Haze remains the fallback.
+    val lensActive = backdrop != null && !appearance.reduceMotion && !appearance.powerSavingMode
 
     val barFill = when {
+        lensActive -> Color.Transparent
         appearance.reduceMotion -> surface
         blurActive -> surface.copy(alpha = 0.04f)
         else -> surface.copy(alpha = if (isDark) 0.74f else 0.82f)
@@ -609,12 +618,30 @@ fun LiquidGlassBottomBar(
                 .liquidGlassShadow(capsuleShape, elevation = 24.dp, isDark = isDark)
                 .clip(capsuleShape)
                 .then(
-                    if (blurActive) {
-                        Modifier.hazeChild(hazeState!!, hazeStyle) {
+                    when {
+                        lensActive -> Modifier.drawBackdrop(
+                            backdrop = backdrop!!,
+                            shape = { capsuleShape },
+                            effects = {
+                                vibrancy()
+                                blur(6f.dp.toPx())
+                                lens(
+                                    refractionHeight = 16f.dp.toPx(),
+                                    refractionAmount = 32f.dp.toPx(),
+                                    depthEffect = true,
+                                    chromaticAberration = true
+                                )
+                            },
+                            highlight = { null },
+                            shadow = { null },
+                            onDrawSurface = {
+                                drawRect(surface.copy(alpha = if (isDark) 0.25f else 0.30f))
+                            }
+                        )
+                        blurActive -> Modifier.hazeChild(hazeState!!, hazeStyle) {
                             inputScale = HazeInputScale.Fixed(0.5f)
                         }
-                    } else {
-                        Modifier
+                        else -> Modifier
                     }
                 )
                 .background(barFill)
