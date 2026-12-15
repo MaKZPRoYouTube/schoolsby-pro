@@ -25,14 +25,25 @@ interface DiaryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDays(days: List<DayEntryEntity>)
 
+    // Default week (weekId == null): the latest stored week that is not in the future
+    // relative to :currentWeekMonday (ISO Monday of the current week), falling back to
+    // the nearest future week. Picking the plain maximum weekId would surface a
+    // prefetched next week as "current" after restart/offline.
     @Query(
         "SELECT * FROM days WHERE quarterId = :quarterId AND weekId = " +
             "CASE WHEN :weekId IS NOT NULL AND :weekId != '' THEN :weekId " +
             "ELSE (SELECT weekId FROM days WHERE quarterId = :quarterId AND weekId != '' " +
-            "ORDER BY (weekId LIKE '____-__-__') DESC, weekId DESC LIMIT 1) END " +
+            "ORDER BY (weekId LIKE '____-__-__') DESC, " +
+            "CASE WHEN weekId LIKE '____-__-__' AND weekId <= :currentWeekMonday THEN 0 ELSE 1 END ASC, " +
+            "CASE WHEN weekId <= :currentWeekMonday THEN weekId END DESC, " +
+            "weekId ASC LIMIT 1) END " +
             "ORDER BY orderIndex ASC"
     )
-    fun getDaysForQuarter(quarterId: String, weekId: String? = null): Flow<List<DayEntryEntity>>
+    fun getDaysForQuarter(
+        quarterId: String,
+        weekId: String? = null,
+        currentWeekMonday: String = ""
+    ): Flow<List<DayEntryEntity>>
 
     @Query("SELECT * FROM days WHERE quarterId = :quarterId ORDER BY weekId ASC, orderIndex ASC")
     fun getAllDaysForQuarter(quarterId: String): Flow<List<DayEntryEntity>>

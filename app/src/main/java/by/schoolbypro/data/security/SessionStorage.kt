@@ -68,6 +68,17 @@ interface SessionStorage {
     fun setLastSyncTimestamp(timestamp: Long)
     fun getLastSyncTimestamp(): Long
 
+    /**
+     * Background sync pauses network attempts until this epoch-ms after a captcha
+     * challenge or expired session, instead of retrying on every worker run.
+     * Cleared by any successful sync. Default no-op for lightweight test doubles.
+     */
+    fun setVerificationPauseUntil(timestamp: Long) {}
+
+    fun getVerificationPauseUntil(): Long = 0L
+
+    fun clearVerificationPause() {}
+
     fun setThemeMode(mode: Int)
     fun getThemeMode(): Int
     fun setAccentId(accentId: String)
@@ -297,6 +308,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
                 .remove(KEY_COMPLETED_HOMEWORK)
                 .remove(KEY_UNSEEN_NEW_MARKS)
                 .remove(KEY_LAST_SYNC)
+                .remove(KEY_VERIFICATION_PAUSE_UNTIL)
                 .remove(KEY_DEMO_MODE)
                 .putBoolean(KEY_IS_LOGGED_IN, false)
                 .apply()
@@ -322,6 +334,16 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun getLastSyncTimestamp(): Long = prefs.getLong(KEY_LAST_SYNC, 0L)
+
+    override fun setVerificationPauseUntil(timestamp: Long) {
+        prefs.edit().putLong(KEY_VERIFICATION_PAUSE_UNTIL, timestamp).apply()
+    }
+
+    override fun getVerificationPauseUntil(): Long = prefs.getLong(KEY_VERIFICATION_PAUSE_UNTIL, 0L)
+
+    override fun clearVerificationPause() {
+        prefs.edit().remove(KEY_VERIFICATION_PAUSE_UNTIL).apply()
+    }
 
     override fun setThemeMode(mode: Int) {
         prefs.edit().putInt(KEY_THEME_MODE, mode).apply()
@@ -429,6 +451,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_SYNC_INTERVAL = "sync_interval"
         private const val KEY_LAST_SYNC = "last_sync"
+        private const val KEY_VERIFICATION_PAUSE_UNTIL = "verification_pause_until"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_ID = "accent_id"
         private const val KEY_MARK_STYLE_ID = "mark_style_id"

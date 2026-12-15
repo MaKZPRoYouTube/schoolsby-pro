@@ -28,12 +28,22 @@ class DiarySyncWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
+    private var sessionStorageOrNull: by.schoolbypro.data.security.SessionStorage? = null
+
     override suspend fun doWork(): Result {
         return try {
             val app = applicationContext as? SchoolByApplication
             val sessionStorage = app?.sessionStorage ?: EncryptedSessionStorage(applicationContext)
+            sessionStorageOrNull = sessionStorage
 
             if (!sessionStorage.isLoggedIn() || sessionStorage.isDemoMode() || !sessionStorage.isAutoSyncEnabled()) {
+                return Result.success()
+            }
+
+            // After a captcha/expired session we pause background network attempts
+            // instead of hammering the portal on every periodic run. Foreground
+            // syncs are unaffected and clear the pause on success.
+            if (System.currentTimeMillis() < sessionStorage.getVerificationPauseUntil()) {
                 return Result.success()
             }
 
@@ -49,6 +59,7 @@ class DiarySyncWorker(
 
             val syncResult = repository.syncDiary()
             if (syncResult.isSuccess) {
+                sessionStorage.clearVerificationPause()
                 val newMarks = syncResult.getOrNull().orEmpty()
                 if (newMarks.isNotEmpty()) {
                     try {
@@ -63,16 +74,24 @@ class DiarySyncWorker(
                 val error = syncResult.exceptionOrNull()
                 if (error is CancellationException) throw error
                 Log.w(TAG, "Diary sync returned failure on attempt $runAttemptCount", error)
-                handleFailure(error)
+                handleFailure(error, sessionStorage)
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Diary sync threw exception on attempt $runAttemptCount", e)
-            handleFailure(e)
+            handleFailure(e, sessionStorageOrNull)
         }
     }
 
-    private fun handleFailure(error: Throwable?): Result {
+    private fun handleFailure(
+        error: Throwable?,
+        sessionStorage: by.schoolbypro.data.security.SessionStorage?
+    ): Result {
+        if (error is CaptchaRequiredException || error is SessionExpiredException) {
+            sessionStorage?.setVerificationPauseUntil(
+                System.currentTimeMillis() + VERIFICATION_PAUSE_MS
+            )
+        }
         val shouldRetry = runAttemptCount < MAX_RETRY_ATTEMPTS && when (error) {
             is SecurityException,
             is IllegalArgumentException,
@@ -94,6 +113,7 @@ class DiarySyncWorker(
         private const val TAG = "DiarySyncWorker"
         private const val WORK_NAME = "schools_by_periodic_diary_sync"
         private const val MAX_RETRY_ATTEMPTS = 3
+        private const val VERIFICATION_PAUSE_MS = 6L * 60L * 60L * 1000L
         private const val KEY_SYNC_ERROR = "sync_error"
 
         fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 30) {
