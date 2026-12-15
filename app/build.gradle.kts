@@ -187,7 +187,7 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:1.1.1")
 
     // Network & HTML Parsing
-    implementation("org.jsoup:jsoup:1.18.1")
+    implementation("org.jsoup:jsoup:1.24.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Offline-First Room Database
