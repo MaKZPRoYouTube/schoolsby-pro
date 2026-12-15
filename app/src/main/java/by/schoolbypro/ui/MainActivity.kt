@@ -340,6 +340,8 @@ internal fun MainAppContent(
     val analyticsState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
     val newsState by newsViewModel.uiState.collectAsStateWithLifecycle()
 
+    val sessionExpiredText = stringResource(R.string.session_expired_error)
+
     LaunchedEffect(
         homeState.sessionExpired,
         diaryState.sessionExpired,
@@ -353,7 +355,7 @@ internal fun MainAppContent(
             newsViewModel.acknowledgeSessionExpired()
             Toast.makeText(
                 context,
-                context.getString(R.string.session_expired_error),
+                sessionExpiredText,
                 Toast.LENGTH_LONG
             ).show()
             authViewModel.logout()

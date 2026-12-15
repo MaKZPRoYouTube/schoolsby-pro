@@ -114,6 +114,8 @@ fun ProfileSettingsScreen(
 ) {
     val state by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val testNotifText = stringResource(R.string.settings_test_notif)
+    val bugCopiedText = stringResource(R.string.settings_tg_bug_copied)
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -124,7 +126,7 @@ fun ProfileSettingsScreen(
         if (granted && NotificationHelper.sendTestNotification(context)) {
             Toast.makeText(
                 context,
-                context.getString(R.string.settings_test_notif),
+                testNotifText,
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -584,7 +586,7 @@ fun ProfileSettingsScreen(
                             } else if (NotificationHelper.sendTestNotification(context)) {
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.settings_test_notif),
+                                    testNotifText,
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -628,7 +630,7 @@ fun ProfileSettingsScreen(
                             clipboard?.setPrimaryClip(ClipData.newPlainText("Scholar Diagnostics", diagInfo))
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.settings_tg_bug_copied),
+                                bugCopiedText,
                                 Toast.LENGTH_LONG
                             ).show()
                             openExternalUrl(context, SUPPORT_ISSUES_URL)
