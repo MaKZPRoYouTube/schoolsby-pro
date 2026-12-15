@@ -65,6 +65,8 @@ import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.icons.AppIcons
+import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import dev.chrisbanes.haze.haze
 
 private data class MergedReportRow(
     val subject: String,
@@ -126,6 +128,7 @@ fun ReportCardScreen(
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
+    val topBarHaze = LocalGlassChromeHaze.current
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val isBusy = state.isSyncingTermMarks || state.isPrefetchingWeeks
 
@@ -133,6 +136,7 @@ fun ReportCardScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
@@ -341,6 +345,7 @@ fun ReportCardScreen(
 
         // Apple iOS 27 Liquid Glass collapsible top navigation bar
         LiquidGlassTopBar(
+            hazeState = topBarHaze,
             scrollProgress = collapseFraction,
             isLoading = isBusy,
             onHeightMeasured = { measured -> topBarHeight = measured },

@@ -71,6 +71,7 @@ import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
 import by.schoolbypro.ui.components.LiquidGlassNavigationRail
 import by.schoolbypro.ui.components.LiquidNavItem
+import by.schoolbypro.ui.components.LocalGlassChromeHaze
 import by.schoolbypro.ui.components.LocalUseNavigationRail
 import by.schoolbypro.ui.screens.DiaryScreen
 import by.schoolbypro.ui.screens.HomeScreen
@@ -91,6 +92,7 @@ import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
+import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import by.schoolbypro.ui.icons.AppIcons
 
@@ -384,153 +386,160 @@ internal fun MainAppContent(
         )
     }
 
-    AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->
-                Box(modifier = areaModifier) {
-                    visitedTabs.forEach { tab ->
-                        val isSelected = tab == currentTab
-                        val enterProgress by animateFloatAsState(
-                            targetValue = if (isSelected) 1f else 0f,
-                            animationSpec = if (!isSelected || appearance.reduceMotion) {
-                                tween(0)
-                            } else {
-                                by.schoolbypro.ui.components.AppleSprings.Transition
-                            },
-                            label = "tab_enter_${tab.name}"
-                        )
+    // Single backdrop layer for the floating tab capsule: the whole screen is the blur source,
+    // the capsule samples it. Keeping one state avoids re-recording the screen per child.
+    val chromeHaze = remember { HazeState() }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .zIndex(if (isSelected) 1f else 0f)
-                                .layout { measurable, constraints ->
-                                    if (!isSelected) {
-                                        layout(0, 0) {}
-                                    } else {
-                                        val placeable = measurable.measure(constraints)
-                                        layout(placeable.width, placeable.height) {
-                                            placeable.placeRelative(0, 0)
+    CompositionLocalProvider(LocalGlassChromeHaze provides chromeHaze) {
+        AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->
+                    Box(modifier = areaModifier) {
+                        visitedTabs.forEach { tab ->
+                            val isSelected = tab == currentTab
+                            val enterProgress by animateFloatAsState(
+                                targetValue = if (isSelected) 1f else 0f,
+                                animationSpec = if (!isSelected || appearance.reduceMotion) {
+                                    tween(0)
+                                } else {
+                                    by.schoolbypro.ui.components.AppleSprings.Transition
+                                },
+                                label = "tab_enter_${tab.name}"
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(if (isSelected) 1f else 0f)
+                                    .layout { measurable, constraints ->
+                                        if (!isSelected) {
+                                            layout(0, 0) {}
+                                        } else {
+                                            val placeable = measurable.measure(constraints)
+                                            layout(placeable.width, placeable.height) {
+                                                placeable.placeRelative(0, 0)
+                                            }
                                         }
                                     }
-                                }
-                                .graphicsLayer {
-                                    if (isSelected && !appearance.reduceMotion) {
-                                        alpha = 0.60f + (0.40f * enterProgress)
-                                        val scale = 0.988f + (0.012f * enterProgress)
-                                        scaleX = scale
-                                        scaleY = scale
-                                    } else {
-                                        alpha = if (isSelected) 1f else 0f
-                                        scaleX = 1f
-                                        scaleY = 1f
+                                    .graphicsLayer {
+                                        if (isSelected && !appearance.reduceMotion) {
+                                            alpha = 0.60f + (0.40f * enterProgress)
+                                            val scale = 0.988f + (0.012f * enterProgress)
+                                            scaleX = scale
+                                            scaleY = scale
+                                        } else {
+                                            alpha = if (isSelected) 1f else 0f
+                                            scaleX = 1f
+                                            scaleY = 1f
+                                        }
                                     }
+                            ) {
+                                when (tab) {
+                                    NavigationTab.HOME -> HomeScreen(
+                                        viewModel = homeViewModel,
+                                        sessionStorage = sessionStorage,
+                                        onSyncCookies = onSyncCookies,
+                                        onOpenNews = { showNewsOverlay = true },
+                                        onOpenDiary = { currentTab = NavigationTab.DIARY },
+                                        onOpenSubjects = { currentTab = NavigationTab.SUBJECTS }
+                                    )
+                                    NavigationTab.DIARY -> DiaryScreen(
+                                        viewModel = diaryViewModel,
+                                        sessionStorage = sessionStorage,
+                                        onSyncCookies = onSyncCookies
+                                    )
+                                    NavigationTab.REPORT -> ReportCardScreen(
+                                        viewModel = analyticsViewModel,
+                                        sessionStorage = sessionStorage,
+                                        onSyncCookies = onSyncCookies
+                                    )
+                                    NavigationTab.SUBJECTS -> SubjectsForecastScreen(
+                                        viewModel = analyticsViewModel,
+                                        sessionStorage = sessionStorage,
+                                        onSyncCookies = onSyncCookies
+                                    )
+                                    NavigationTab.PROFILE -> ProfileSettingsScreen(
+                                        authViewModel = authViewModel,
+                                        settingsViewModel = settingsViewModel,
+                                        onOpenNews = { showNewsOverlay = true },
+                                        onLoggedOut = onLoggedOut
+                                    )
                                 }
-                        ) {
-                            when (tab) {
-                                NavigationTab.HOME -> HomeScreen(
-                                    viewModel = homeViewModel,
-                                    sessionStorage = sessionStorage,
-                                    onSyncCookies = onSyncCookies,
-                                    onOpenNews = { showNewsOverlay = true },
-                                    onOpenDiary = { currentTab = NavigationTab.DIARY },
-                                    onOpenSubjects = { currentTab = NavigationTab.SUBJECTS }
-                                )
-                                NavigationTab.DIARY -> DiaryScreen(
-                                    viewModel = diaryViewModel,
-                                    sessionStorage = sessionStorage,
-                                    onSyncCookies = onSyncCookies
-                                )
-                                NavigationTab.REPORT -> ReportCardScreen(
-                                    viewModel = analyticsViewModel,
-                                    sessionStorage = sessionStorage,
-                                    onSyncCookies = onSyncCookies
-                                )
-                                NavigationTab.SUBJECTS -> SubjectsForecastScreen(
-                                    viewModel = analyticsViewModel,
-                                    sessionStorage = sessionStorage,
-                                    onSyncCookies = onSyncCookies
-                                )
-                                NavigationTab.PROFILE -> ProfileSettingsScreen(
-                                    authViewModel = authViewModel,
-                                    settingsViewModel = settingsViewModel,
-                                    onOpenNews = { showNewsOverlay = true },
-                                    onLoggedOut = onLoggedOut
-                                )
                             }
                         }
                     }
                 }
-            }
 
-            if (useNavigationRail) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LiquidGlassNavigationRail(
+                if (useNavigationRail) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LiquidGlassNavigationRail(
+                                items = navLabels,
+                                selectedIndex = currentTab.ordinal,
+                                onSelect = { index ->
+                                    currentTab = NavigationTab.entries[index]
+                                }
+                            )
+                        }
+                        contentArea(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        contentArea(Modifier.fillMaxSize())
+
+                        LiquidGlassBottomBar(
                             items = navLabels,
                             selectedIndex = currentTab.ordinal,
                             onSelect = { index ->
                                 currentTab = NavigationTab.entries[index]
-                            }
+                            },
+                            hazeState = chromeHaze,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .zIndex(10f)
                         )
                     }
-                    contentArea(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+                }
+
+                AnimatedVisibility(
+                    visible = showNewsOverlay,
+                    enter = if (appearance.reduceMotion) {
+                        EnterTransition.None
+                    } else {
+                        fadeIn(tween(180)) + slideInVertically(
+                            animationSpec = androidx.compose.animation.core.spring(
+                                dampingRatio = 0.86f,
+                                stiffness = 380f
+                            )
+                        ) { it / 12 }
+                    },
+                    exit = if (appearance.reduceMotion) {
+                        ExitTransition.None
+                    } else {
+                        fadeOut(tween(150)) + slideOutVertically(tween(170)) { it / 12 }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(20f)
+                ) {
+                    NewsScreen(
+                        viewModel = newsViewModel,
+                        sessionStorage = sessionStorage,
+                        onSyncCookies = onSyncCookies,
+                        onBack = { showNewsOverlay = false }
                     )
                 }
-            } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    contentArea(Modifier.fillMaxSize())
-
-                    LiquidGlassBottomBar(
-                        items = navLabels,
-                        selectedIndex = currentTab.ordinal,
-                        onSelect = { index ->
-                            currentTab = NavigationTab.entries[index]
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .zIndex(10f)
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = showNewsOverlay,
-                enter = if (appearance.reduceMotion) {
-                    EnterTransition.None
-                } else {
-                    fadeIn(tween(180)) + slideInVertically(
-                        animationSpec = androidx.compose.animation.core.spring(
-                            dampingRatio = 0.86f,
-                            stiffness = 380f
-                        )
-                    ) { it / 12 }
-                },
-                exit = if (appearance.reduceMotion) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(tween(150)) + slideOutVertically(tween(170)) { it / 12 }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(20f)
-            ) {
-                NewsScreen(
-                    viewModel = newsViewModel,
-                    sessionStorage = sessionStorage,
-                    onSyncCookies = onSyncCookies,
-                    onBack = { showNewsOverlay = false }
-                )
             }
         }
     }

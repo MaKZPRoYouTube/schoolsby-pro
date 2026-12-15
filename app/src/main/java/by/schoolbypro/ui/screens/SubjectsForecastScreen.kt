@@ -95,6 +95,8 @@ import by.schoolbypro.ui.viewmodel.SubjectSortMode
 import java.util.Locale
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
+import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,6 +140,7 @@ fun SubjectsForecastScreen(
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
+    val topBarHaze = LocalGlassChromeHaze.current
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val isBusy = state.isSyncingWeeks || state.isPrefetchingWeeks
 
@@ -159,6 +162,7 @@ fun SubjectsForecastScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
@@ -377,6 +381,7 @@ fun SubjectsForecastScreen(
 
         // Apple iOS 27 Liquid Glass compact collapsible top navigation bar
         LiquidGlassTopBar(
+            hazeState = topBarHaze,
             scrollProgress = collapseFraction,
             isLoading = isBusy,
             onHeightMeasured = { measured -> topBarHeight = measured },
@@ -419,7 +424,7 @@ fun SubjectsForecastScreen(
             onDismissRequest = { viewModel.closeSimulation() },
             sheetState = sheetState,
             dragHandle = null,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             SubjectForecastSheet(

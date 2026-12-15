@@ -55,8 +55,8 @@ android {
         applicationId = "by.schoolbypro"
         minSdk = 33 // Android 13
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.0.0-beta21"
+        versionCode = 23
+        versionName = "1.0.0-beta22"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -181,6 +181,10 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Liquid Glass backdrop blur (iOS 26/27 style). Haze 1.1.x targets Compose 1.7,
+    // matching this project's BOM; newer majors require a Compose/Kotlin upgrade.
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
 
     // Network & HTML Parsing
     implementation("org.jsoup:jsoup:1.18.1")

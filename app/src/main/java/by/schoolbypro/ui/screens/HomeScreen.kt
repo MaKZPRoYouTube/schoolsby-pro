@@ -93,6 +93,8 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
+import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,6 +157,7 @@ fun HomeScreen(
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
+    val topBarHaze = LocalGlassChromeHaze.current
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -166,6 +169,7 @@ fun HomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
@@ -544,6 +548,7 @@ fun HomeScreen(
 
         // Apple iOS 27 Liquid Glass collapsible top navigation bar
         LiquidGlassTopBar(
+            hazeState = topBarHaze,
             scrollProgress = collapseFraction,
             isLoading = state.isSyncing || state.isPrefetchingWeeks,
             onHeightMeasured = { measured -> topBarHeight = measured },

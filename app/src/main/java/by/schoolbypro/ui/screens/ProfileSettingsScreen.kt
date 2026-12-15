@@ -78,6 +78,7 @@ import by.schoolbypro.ui.components.AppleSprings
 import by.schoolbypro.ui.components.AppleStatusPill
 import by.schoolbypro.ui.components.AppleSwitch
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
@@ -97,6 +98,8 @@ import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
 import by.schoolbypro.ui.icons.AppIcons
+import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import dev.chrisbanes.haze.haze
 
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/ScholarBy"
 private const val SUPPORT_ISSUES_URL =
@@ -132,10 +135,15 @@ fun ProfileSettingsScreen(
     }
 
     if (showLogoutDialog) {
+        val dialogShape = RoundedCornerShape(26.dp)
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.liquidGlassRim(dialogShape, appearance.isDark, intensity = 0.7f),
+            containerColor = MaterialTheme.colorScheme.surface.copy(
+                alpha = if (appearance.isDark) 0.88f else 0.94f
+            ),
+            tonalElevation = 0.dp,
+            shape = dialogShape,
             title = { Text(stringResource(R.string.settings_logout), fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.settings_logout_confirm)) },
             confirmButton = {
@@ -162,12 +170,14 @@ fun ProfileSettingsScreen(
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
+    val topBarHaze = LocalGlassChromeHaze.current
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
@@ -704,6 +714,7 @@ fun ProfileSettingsScreen(
 
         // Apple iOS 27 Liquid Glass collapsible top navigation bar
         LiquidGlassTopBar(
+            hazeState = topBarHaze,
             scrollProgress = collapseFraction,
             isLoading = state.isRefreshingProfile,
             onHeightMeasured = { measured -> topBarHeight = measured },

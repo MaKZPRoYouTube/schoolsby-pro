@@ -66,6 +66,8 @@ import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.icons.AppIcons
+import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +97,7 @@ fun NewsScreen(
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
+    val topBarHaze = LocalGlassChromeHaze.current
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     AmbientBackdrop {
@@ -137,6 +140,7 @@ fun NewsScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
+                        .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                         .fillMaxSize()
                         .widthIn(max = 640.dp)
                         .align(Alignment.TopCenter),
@@ -224,6 +228,7 @@ fun NewsScreen(
 
             // Apple iOS 27 Liquid Glass collapsible top navigation bar
             LiquidGlassTopBar(
+                hazeState = topBarHaze,
                 scrollProgress = if (news.isEmpty()) 1f else collapseFraction,
                 isLoading = uiState.isRefreshing,
                 onHeightMeasured = { measured -> topBarHeight = measured },

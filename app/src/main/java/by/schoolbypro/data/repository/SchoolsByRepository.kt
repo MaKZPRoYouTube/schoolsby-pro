@@ -624,9 +624,12 @@ class SchoolsByRepositoryImpl(
 
         if (weekDate == null) {
             backgroundPrefetchJob?.cancel()
-            val myGen = prefetchGeneration.incrementAndGet()
-            _isPrefetchingWeeks.value = true
+            prefetchGeneration.incrementAndGet()
             backgroundPrefetchJob = repoScope.launch {
+                // The flag is raised inside the job: a coroutine cancelled before its first
+                // suspension point never enters try/finally, so raising it outside would leak
+                // a permanent "loading" state.
+                _isPrefetchingWeeks.value = true
                 try {
                     if (!sessionStorage.isLoggedIn()) return@launch
                     if (sessionStorage.getClassName().isNullOrBlank()) {
@@ -665,9 +668,7 @@ class SchoolsByRepositoryImpl(
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                 } finally {
-                    if (prefetchGeneration.get() == myGen) {
-                        _isPrefetchingWeeks.value = false
-                    }
+                    _isPrefetchingWeeks.value = false
                 }
             }
         }
@@ -758,9 +759,9 @@ class SchoolsByRepositoryImpl(
         recalculateSummaries(pupilId, effectiveQuarterId)
 
         backgroundPrefetchJob?.cancel()
-        val myGen = prefetchGeneration.incrementAndGet()
-        _isPrefetchingWeeks.value = true
+        prefetchGeneration.incrementAndGet()
         backgroundPrefetchJob = repoScope.launch {
+            _isPrefetchingWeeks.value = true
             try {
                 for (pastWeek in weeks.drop(1)) {
                     delay(1100)
@@ -782,9 +783,7 @@ class SchoolsByRepositoryImpl(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
             } finally {
-                if (prefetchGeneration.get() == myGen) {
-                    _isPrefetchingWeeks.value = false
-                }
+                _isPrefetchingWeeks.value = false
             }
         }
 

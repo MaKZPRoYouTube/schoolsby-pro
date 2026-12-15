@@ -178,8 +178,10 @@ fun LiquidGlassIconButton(
     )
     val circleFill = if (appearance.reduceMotion) {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    } else if (appearance.isDark) {
+        Color.White.copy(alpha = 0.12f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.78f else 0.86f)
+        Color.White.copy(alpha = 0.60f)
     }
 
     Box(
@@ -221,9 +223,9 @@ fun LiquidGlassIconButton(
                 .border(
                     width = 0.75.dp,
                     color = if (appearance.isDark) {
-                        Color.White.copy(alpha = 0.16f)
+                        Color.White.copy(alpha = 0.18f)
                     } else {
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+                        Color.White.copy(alpha = 0.85f)
                     },
                     shape = CircleShape
                 ),
@@ -411,9 +413,9 @@ fun <T> AppleSegmentedControl(
     val thumbShape = remember { RoundedCornerShape(innerRadius) }
 
     val trackBg = if (appearance.isDark) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        Color.White.copy(alpha = 0.09f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.84f)
+        Color.White.copy(alpha = 0.46f)
     }
     val thumbBg = if (appearance.isDark) {
         Color(0xFF3A3A3C)

@@ -90,6 +90,8 @@ import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import by.schoolbypro.ui.icons.AppIcons
+import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import dev.chrisbanes.haze.haze
 
 @Composable
 internal fun localizedQuarterTabLabel(quarter: QuarterTab, index: Int): String {
@@ -152,6 +154,7 @@ fun DiaryScreen(
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
+    val topBarHaze = LocalGlassChromeHaze.current
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val weekGlassShader = rememberLiquidGlassShader()
 
@@ -164,6 +167,7 @@ fun DiaryScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
@@ -523,6 +527,7 @@ fun DiaryScreen(
 
         // Apple iOS 27 Liquid Glass compact collapsible top navigation bar
         LiquidGlassTopBar(
+            hazeState = topBarHaze,
             scrollProgress = collapseFraction,
             isLoading = state.isSyncing,
             onHeightMeasured = { measured -> topBarHeight = measured },
