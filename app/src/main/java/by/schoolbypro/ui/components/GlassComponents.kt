@@ -562,7 +562,6 @@ fun LiquidGlassBottomBar(
     }
 
     var isBarPressed by remember { mutableStateOf(false) }
-    var lightOrigin by remember { mutableStateOf(Offset(0.24f, 0.10f)) }
 
     val pressProgress by animateFloatAsState(
         targetValue = if (isBarPressed && !appearance.reduceMotion) 1f else 0f,
@@ -597,12 +596,6 @@ fun LiquidGlassBottomBar(
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val active = event.changes.firstOrNull()
-                            if (active != null && size.width > 0 && size.height > 0) {
-                                val nx = (active.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                val ny = (active.position.y / size.height.toFloat()).coerceIn(0f, 1f)
-                                lightOrigin = Offset(nx, ny)
-                            }
                             isBarPressed = event.changes.any { it.pressed }
                         }
                     }
@@ -627,7 +620,10 @@ fun LiquidGlassBottomBar(
                             highlight = { null },
                             shadow = { null },
                             onDrawSurface = {
-                                drawRect(surface.copy(alpha = if (isDark) 0.25f else 0.30f))
+                                drawRect(surface.copy(alpha = if (isDark) 0.18f else 0.24f))
+                                // Luminosity lift: sampled dark content would otherwise
+                                // render the capsule near-black (Apple adapts likewise).
+                                drawRect(Color.White.copy(alpha = if (isDark) 0.10f else 0.06f))
                             }
                         )
                         blurActive -> Modifier.hazeChild(hazeState!!, hazeStyle) {

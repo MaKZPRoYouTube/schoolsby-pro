@@ -155,12 +155,14 @@ fun rememberGlassHazeStyle(
         HazeStyle(
             backgroundColor = surface,
             tints = listOf(
-                HazeTint(surface.copy(alpha = if (isDark) 0.44f else 0.50f)),
-                HazeTint(tint.copy(alpha = if (isDark) 0.16f else 0.09f)),
-                HazeTint(Color.White.copy(alpha = if (isDark) 0.05f else 0.14f))
+                HazeTint(surface.copy(alpha = if (isDark) 0.30f else 0.36f)),
+                HazeTint(tint.copy(alpha = if (isDark) 0.12f else 0.07f)),
+                HazeTint(Color.White.copy(alpha = if (isDark) 0.04f else 0.10f))
             ),
-            blurRadius = if (strong) 36.dp else 28.dp,
-            noiseFactor = 0.05f
+            // Apple's regular glass is mostly lensing with light diffusion (kit frost ~6),
+            // not heavy blur; 18dp keeps legibility over busy lists without the milky wash.
+            blurRadius = if (strong) 24.dp else 18.dp,
+            noiseFactor = 0.03f
         )
     }
 }

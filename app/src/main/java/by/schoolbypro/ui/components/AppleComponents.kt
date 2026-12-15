@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -421,10 +422,11 @@ fun <T> AppleSegmentedControl(
     } else {
         Color.White.copy(alpha = 0.46f)
     }
+    // Glass thumb: translucent fill over the track with a specular rim (Apple segmented style).
     val thumbBg = if (appearance.isDark) {
-        Color(0xFF3A3A3C)
+        Color.White.copy(alpha = 0.18f)
     } else {
-        Color.White
+        Color.White.copy(alpha = 0.85f)
     }
 
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
@@ -466,6 +468,12 @@ fun <T> AppleSegmentedControl(
                         scaleX = 1f + travel * 0.08f
                     }
                 }
+                .shadow(
+                    elevation = 6.dp,
+                    shape = thumbShape,
+                    ambientColor = Color.Black.copy(alpha = 0.25f),
+                    spotColor = Color.Black.copy(alpha = 0.35f)
+                )
                 .clip(thumbShape)
                 .background(thumbBg)
                 .drawWithCache {
@@ -483,7 +491,11 @@ fun <T> AppleSegmentedControl(
                 }
                 .border(
                     width = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (appearance.isDark) 0.35f else 0.45f),
+                    color = if (appearance.isDark) {
+                        Color.White.copy(alpha = 0.30f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    },
                     shape = thumbShape
                 )
         )
