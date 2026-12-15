@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -92,6 +93,8 @@ import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.MaterialTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -333,10 +336,24 @@ internal fun MainAppContent(
         }
     }
 
-    val homeViewModel: HomeViewModel = viewModel { HomeViewModel(repository) }
-    val diaryViewModel: DiaryViewModel = viewModel { DiaryViewModel(repository) }
-    val analyticsViewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel(repository) }
-    val newsViewModel: NewsViewModel = viewModel { NewsViewModel(repository) }
+    // Scoped store for the logged-in area: these ViewModels are created fresh on every
+    // login (init blocks re-run their silent refreshes against the new pupil) and
+    // cleared when this content leaves composition on logout, instead of surviving
+    // in the Activity store bound to the previous account. Auth/Settings VMs live
+    // in the parent Activity store and are unaffected.
+    val mainStoreOwner = remember {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(mainStoreOwner) {
+        onDispose { mainStoreOwner.viewModelStore.clear() }
+    }
+
+    val homeViewModel: HomeViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { HomeViewModel(repository) }
+    val diaryViewModel: DiaryViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { DiaryViewModel(repository) }
+    val analyticsViewModel: AnalyticsViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { AnalyticsViewModel(repository) }
+    val newsViewModel: NewsViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { NewsViewModel(repository) }
 
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val diaryState by diaryViewModel.uiState.collectAsStateWithLifecycle()

@@ -110,6 +110,7 @@ class SchoolsByRepositoryImpl(
     private var backgroundPrefetchJob: Job? = null
     private var backgroundTermMarksJob: Job? = null
     private val prefetchGeneration = AtomicLong(0L)
+    private val sessionGeneration = AtomicLong(0L)
 
     private val _currentWeek = MutableStateFlow<WeekEntry?>(null)
     override val currentWeek: StateFlow<WeekEntry?> = _currentWeek.asStateFlow()
@@ -153,6 +154,8 @@ class SchoolsByRepositoryImpl(
         val previousPupilId = sessionStorage.getPupilId()
         val result = remoteDataSource.login(username, password)
         if (result.isSuccess) {
+            // New session: invalidate any pending async clear from a previous logout.
+            sessionGeneration.incrementAndGet()
             sessionStorage.setDemoMode(false)
             val loginResult = result.getOrThrow()
             if (previousPupilId != null && previousPupilId != loginResult.pupilId) {
@@ -182,6 +185,7 @@ class SchoolsByRepositoryImpl(
     }
 
     override suspend fun enterDemoMode(): Result<LoginResult> {
+        sessionGeneration.incrementAndGet()
         cancelActiveBackgroundWork()
         lastDefaultDiarySyncAt = 0L
         lastTermMarksSyncAt = 0L
@@ -279,10 +283,16 @@ class SchoolsByRepositoryImpl(
         _currentWeek.value = null
         sessionStorage.clearSession()
         cookieJar.clear()
+        // The clear runs async under the sync mutexes; guard it with the session
+        // generation so a fast re-login (or demo entry) cancels the wipe instead
+        // of deleting freshly synced data.
+        val generationAtLogout = sessionGeneration.incrementAndGet()
         repoScope.launch {
             syncMutex.withLock {
                 termMarksMutex.withLock {
-                    runCatching { database.clearAllTables() }
+                    if (sessionGeneration.get() == generationAtLogout) {
+                        runCatching { database.clearAllTables() }
+                    }
                 }
             }
         }
