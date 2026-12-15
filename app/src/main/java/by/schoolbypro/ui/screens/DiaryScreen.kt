@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,8 +72,12 @@ import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
+import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.components.liquidGlassRim
+import by.schoolbypro.ui.components.liquidGlassShadow
 import by.schoolbypro.ui.components.liquidGlassSurface
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
@@ -155,6 +160,7 @@ fun DiaryScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
+    val pullRefreshState = rememberPullToRefreshState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val weekGlassShader = rememberLiquidGlassShader()
 
@@ -162,7 +168,11 @@ fun DiaryScreen(
         PullToRefreshBox(
             isRefreshing = state.isSyncing,
             onRefresh = { viewModel.sync(force = true) },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            state = pullRefreshState,
+            indicator = {
+                LiquidGlassPullIndicator(state = pullRefreshState, isRefreshing = state.isSyncing)
+            }
         ) {
         LazyColumn(
             state = listState,
@@ -209,10 +219,12 @@ fun DiaryScreen(
                         MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.90f else 0.94f)
                     }
 
+                    val switcherShape = remember { RoundedCornerShape(switcherOuterRadius) }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(switcherOuterRadius))
+                            .liquidGlassShadow(switcherShape, elevation = 14.dp, isDark = appearance.isDark)
+                            .clip(switcherShape)
                             .liquidGlassSurface(
                                 cornerRadius = switcherOuterRadius,
                                 glassFill = switcherGlassFill,
@@ -222,6 +234,7 @@ fun DiaryScreen(
                                 shader = weekGlassShader,
                                 outlineColor = MaterialTheme.colorScheme.outlineVariant
                             )
+                            .liquidGlassRim(switcherShape, appearance.isDark, intensity = 0.7f)
                     ) {
                         Row(
                             modifier = Modifier
@@ -344,7 +357,13 @@ fun DiaryScreen(
                 }
             }
 
-            if (syncErrorText != null) {
+            if (state.verificationNeeded && state.captchaUrl != null) {
+                item(key = "verification_needed") {
+                    VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
+                }
+            }
+
+            if (syncErrorText != null && !state.verificationNeeded) {
                 item(key = "sync_error") {
                     GlassCard(
                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.90f),

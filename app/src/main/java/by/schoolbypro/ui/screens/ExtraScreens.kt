@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,7 @@ import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
+import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
@@ -97,6 +99,7 @@ fun NewsScreen(
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
+    val pullRefreshState = rememberPullToRefreshState()
     val topBarHaze = LocalGlassChromeHaze.current
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
@@ -135,7 +138,11 @@ fun NewsScreen(
                 PullToRefreshBox(
                     isRefreshing = uiState.isRefreshing,
                     onRefresh = { viewModel.refresh() },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    state = pullRefreshState,
+                    indicator = {
+                        LiquidGlassPullIndicator(state = pullRefreshState, isRefreshing = uiState.isRefreshing)
+                    }
                 ) {
                 LazyColumn(
                     state = listState,

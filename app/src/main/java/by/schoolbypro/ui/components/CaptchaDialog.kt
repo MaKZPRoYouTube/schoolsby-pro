@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -334,6 +337,71 @@ fun CaptchaDialog(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Passive "security check needed" banner. Shown instead of an automatic captcha dialog
+ * after a background sync, so opening the app never interrupts the user. Tapping
+ * "Verify" opens the same human-solved [CaptchaDialog] used after an explicit action.
+ */
+@Composable
+fun VerificationNeededBanner(
+    onVerify: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        cornerRadius = 20.dp,
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("verification_needed_banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppIcons.Security,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.verification_needed_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.verification_needed_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(
+                onClick = onVerify,
+                modifier = Modifier.testTag("verification_needed_action")
+            ) {
+                Text(
+                    text = stringResource(R.string.verification_needed_action),
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

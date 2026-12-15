@@ -34,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,6 +67,7 @@ import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
 import by.schoolbypro.ui.components.AnimatedGpaValue
+import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.AppleChecklistButton
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
@@ -73,6 +75,7 @@ import by.schoolbypro.ui.components.AppleStatusPill
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
+import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
@@ -158,13 +161,18 @@ fun HomeScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
+    val pullRefreshState = rememberPullToRefreshState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = state.isSyncing,
             onRefresh = { viewModel.refresh(force = true) },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            state = pullRefreshState,
+            indicator = {
+                LiquidGlassPullIndicator(state = pullRefreshState, isRefreshing = state.isSyncing)
+            }
         ) {
         LazyColumn(
             state = listState,
@@ -190,7 +198,13 @@ fun HomeScreen(
                 )
             }
 
-            if (syncErrorText != null) {
+            if (state.verificationNeeded && state.captchaUrl != null) {
+                item(key = "verification_needed") {
+                    VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
+                }
+            }
+
+            if (syncErrorText != null && !state.verificationNeeded) {
                 item(key = "sync_error") {
                     GlassCard(
                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),

@@ -485,7 +485,8 @@ internal fun MainAppContent(
                                 selectedIndex = currentTab.ordinal,
                                 onSelect = { index ->
                                     currentTab = NavigationTab.entries[index]
-                                }
+                                },
+                                hazeState = chromeHaze
                             )
                         }
                         contentArea(

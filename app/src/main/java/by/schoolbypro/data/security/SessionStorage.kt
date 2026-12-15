@@ -51,6 +51,16 @@ interface SessionStorage {
     fun isDemoMode(): Boolean
     fun clearSession()
 
+    /**
+     * Snapshot of every portal cookie the network layer holds (including anti-bot
+     * clearance tokens). Keeping them across process death is what stops the app from
+     * asking for a captcha on each cold start.
+     */
+    fun savePersistedCookies(serialized: String?) {}
+
+    /** @see savePersistedCookies */
+    fun getPersistedCookies(): String? = null
+
     fun setAutoSyncEnabled(enabled: Boolean)
     fun isAutoSyncEnabled(): Boolean
     fun setSyncIntervalMinutes(minutes: Int)
@@ -94,6 +104,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     @Volatile private var inMemoryClassName: String? = null
     @Volatile private var inMemorySessionCookie: String? = null
     @Volatile private var inMemoryCsrfToken: String? = null
+    @Volatile private var inMemoryPersistedCookies: String? = null
 
     private val setMutationLock = Any()
 
@@ -193,6 +204,21 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         editor.apply()
     }
 
+    override fun savePersistedCookies(serialized: String?) {
+        inMemoryPersistedCookies = serialized
+        val secure = securePrefsOrNull() ?: return
+        val editor = secure.edit()
+        if (serialized.isNullOrBlank()) {
+            editor.remove(KEY_PERSISTED_COOKIES)
+        } else {
+            editor.putString(KEY_PERSISTED_COOKIES, serialized)
+        }
+        editor.apply()
+    }
+
+    override fun getPersistedCookies(): String? =
+        inMemoryPersistedCookies ?: securePrefsOrNull()?.getString(KEY_PERSISTED_COOKIES, null)
+
     override fun saveProfileDetails(pupilName: String?, schoolName: String?, className: String?) {
         if (!pupilName.isNullOrBlank()) inMemoryPupilName = pupilName
         if (!schoolName.isNullOrBlank()) inMemorySchoolName = schoolName
@@ -255,6 +281,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         inMemoryClassName = null
         inMemorySessionCookie = null
         inMemoryCsrfToken = null
+        inMemoryPersistedCookies = null
         synchronized(setMutationLock) {
             // Remove from the fallback file too: older app versions may have written
             // plaintext copies there, and logout must always scrub them.
@@ -266,6 +293,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
                 .remove(KEY_CLASS_NAME)
                 .remove(KEY_SESSION_COOKIE)
                 .remove(KEY_CSRF_TOKEN)
+                .remove(KEY_PERSISTED_COOKIES)
                 .remove(KEY_COMPLETED_HOMEWORK)
                 .remove(KEY_UNSEEN_NEW_MARKS)
                 .remove(KEY_LAST_SYNC)
@@ -395,6 +423,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         private const val KEY_CLASS_NAME = "class_name"
         private const val KEY_SESSION_COOKIE = "session_cookie"
         private const val KEY_CSRF_TOKEN = "csrf_token"
+        private const val KEY_PERSISTED_COOKIES = "persisted_cookies"
         private const val KEY_IS_LOGGED_IN = "is_logged_in"
         private const val KEY_DEMO_MODE = "is_demo_mode"
         private const val KEY_AUTO_SYNC = "auto_sync"

@@ -310,7 +310,12 @@ data class HomeUiState(
     val syncErrorRes: Int? = null,
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
-    val sessionExpired: Boolean = false
+    val sessionExpired: Boolean = false,
+    /**
+     * Set when a background/silent sync hit a captcha challenge. The dialog is not opened
+     * automatically: cached data stays on screen and the user decides when to verify.
+     */
+    val verificationNeeded: Boolean = false
 )
 
 private data class HomeCombinedInput(
@@ -344,7 +349,9 @@ class HomeViewModel(
         observeCompletedHomework()
         observePrefetchState()
         observeQuarters()
-        refresh(force = false)
+        // First paint must never be interrupted by a captcha dialog: load whatever is
+        // cached and only surface a compact "verify" banner if the portal asks for one.
+        refresh(force = false, silent = true)
     }
 
     private fun observeCompletedHomework() {
@@ -451,8 +458,7 @@ class HomeViewModel(
         val trend = buildQuarterGpaTrend(allDays)
         val liveSummaries = computeLiveSubjectSummaries(allDays)
         val effectiveSummaries = if (liveSummaries.isNotEmpty()) liveSummaries else dbSummaries
-        val nonZero = effectiveSummaries.filter { it.averageGrade > 0.0 }
-        val overall = if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
+        val overall = overallAverageOf(effectiveSummaries)
         val atRisk = effectiveSummaries.filter { !it.isAttested && it.grades.isNotEmpty() }
 
         return current.copy(
@@ -473,7 +479,7 @@ class HomeViewModel(
         )
     }
 
-    fun refresh(force: Boolean = true) {
+    fun refresh(force: Boolean = true, silent: Boolean = false) {
         if (_uiState.value.isSyncing) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncing = true, syncError = null, syncErrorRes = null)
@@ -482,14 +488,16 @@ class HomeViewModel(
             }
             val result = repository.syncDiary(force = force)
             val ex = result.exceptionOrNull()
-            val isCaptcha = ex is CaptchaRequiredException
+            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+            val needsVerification = ex is CaptchaRequiredException && captchaUrl != null
             val isExpired = ex is SessionExpiredException
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
                 syncError = null,
                 syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = isCaptcha,
-                captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl,
+                showCaptchaDialog = needsVerification && !silent,
+                captchaUrl = captchaUrl,
+                verificationNeeded = needsVerification && silent,
                 sessionExpired = isExpired,
                 studentName = repository.getStudentName(),
                 className = repository.getClassName(),
@@ -505,14 +513,29 @@ class HomeViewModel(
         _uiState.value = _uiState.value.copy(
             showCaptchaDialog = false,
             captchaUrl = null,
+            verificationNeeded = false,
             syncError = null,
             syncErrorRes = null
         )
         refresh(force = true)
     }
 
+    /** Opens the verification sheet from the passive banner in the feed. */
+    fun requestVerification() {
+        val url = _uiState.value.captchaUrl ?: return
+        _uiState.value = _uiState.value.copy(
+            showCaptchaDialog = true,
+            verificationNeeded = false,
+            captchaUrl = url
+        )
+    }
+
     fun dismissCaptcha() {
-        _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
+        _uiState.value = _uiState.value.copy(
+            showCaptchaDialog = false,
+            captchaUrl = null,
+            verificationNeeded = false
+        )
     }
 
     fun acknowledgeSessionExpired() {
@@ -559,6 +582,8 @@ data class DiaryUiState(
     val showCaptchaDialog: Boolean = false,
     val captchaUrl: String? = null,
     val sessionExpired: Boolean = false,
+    /** Background sync hit a captcha: banner instead of an interrupting dialog. */
+    val verificationNeeded: Boolean = false,
     val prevWeekDate: LocalDate? = null,
     val nextWeekDate: LocalDate? = null,
     val currentWeekDate: LocalDate? = null,
@@ -592,7 +617,9 @@ class DiaryViewModel(
         observeCompletedHomework()
         observeQuarters()
         observeCurrentWeek()
-        sync(force = false)
+        // Opening the diary must not interrupt the user with a captcha dialog:
+        // cached days render first, verification becomes a passive banner.
+        sync(force = false, silent = true)
     }
 
     private fun observeCompletedHomework() {
@@ -791,7 +818,8 @@ class DiaryViewModel(
     fun sync(
         quarterId: String? = null,
         weekDate: LocalDate? = _uiState.value.currentWeekDate,
-        force: Boolean = false
+        force: Boolean = false,
+        silent: Boolean = false
     ) {
         val targetQuarterId = quarterId ?: _uiState.value.selectedQuarterId
         val target = targetQuarterId to weekDate
@@ -825,8 +853,9 @@ class DiaryViewModel(
                         isSyncing = false,
                         syncError = null,
                         syncErrorRes = ex?.toAppError()?.messageRes,
-                        showCaptchaDialog = isCaptcha && captchaUrl != null,
+                        showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
                         captchaUrl = captchaUrl,
+                        verificationNeeded = isCaptcha && captchaUrl != null && silent,
                         sessionExpired = isExpired
                     )
                 }
@@ -838,6 +867,7 @@ class DiaryViewModel(
                         syncErrorRes = null,
                         showCaptchaDialog = false,
                         captchaUrl = null,
+                        verificationNeeded = false,
                         sessionExpired = false
                     )
                 }
@@ -902,12 +932,18 @@ class DiaryViewModel(
     }
 
     fun onCaptchaSolved(verifiedUrl: String? = null) {
-        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, syncError = null, syncErrorRes = null) }
+        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false, syncError = null, syncErrorRes = null) }
         sync(quarterId = _uiState.value.selectedQuarterId, weekDate = _uiState.value.currentWeekDate, force = true)
     }
 
+    /** Opens the verification sheet from the passive banner. */
+    fun requestVerification() {
+        if (_uiState.value.captchaUrl == null) return
+        updateState { it.copy(showCaptchaDialog = true, verificationNeeded = false) }
+    }
+
     fun dismissCaptcha() {
-        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null) }
+        updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false) }
     }
 
     fun acknowledgeSessionExpired() {
@@ -1119,8 +1155,7 @@ class AnalyticsViewModel(
                     rawList.isNotEmpty() -> rawList
                     else -> computeSummariesFromTermMarks(quarterId, currentTermMarks, currentQuarters)
                 }
-                val nonZero = resolved.filter { it.averageGrade > 0.0 }
-                val avg = if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
+                val avg = overallAverageOf(resolved)
                 val risk = resolved.filter { !it.isAttested && it.grades.isNotEmpty() }
                 Triple(resolved, avg, risk)
             }
@@ -1305,9 +1340,14 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
     }
 }
 
-internal fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendPoint> {
-    val formatter = DateTimeFormatter.ofPattern("dd.MM")
-    val sorted = allDays
+/**
+ * Collapses duplicate rows for the same calendar date (week prefetches may store the
+ * same day twice) keeping the entry with the most numeric grades, then sorts by date.
+ */
+internal fun dedupeDaysByDate(
+    allDays: List<DayWithLessons>
+): List<Pair<DayWithLessons, LocalDate?>> =
+    allDays
         .map { day ->
             val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             day to date
@@ -1320,48 +1360,70 @@ internal fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendP
         }
         .sortedWith(compareBy<Pair<DayWithLessons, LocalDate?>> { it.second ?: LocalDate.MAX }.thenBy { it.first.dayId })
 
-    var runningSum = 0
+/**
+ * Headline quarter average: mean of per-subject averages, so every subject weighs the
+ * same regardless of how many lessons it has. The trend chart uses the exact same
+ * formula at every point so its last value always matches the headline number.
+ */
+internal fun overallAverageOf(summaries: List<SubjectSummary>): Double {
+    val nonZero = summaries.filter { it.averageGrade > 0.0 }
+    return if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
+}
+
+internal fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendPoint> {
+    val formatter = DateTimeFormatter.ofPattern("dd.MM")
+    val sorted = dedupeDaysByDate(allDays)
+
+    // Running per-subject sums: the point value is the mean of subject averages,
+    // mirroring overallAverageOf(computeLiveSubjectSummaries(...)).
+    val subjectSums = mutableMapOf<String, Int>()
+    val subjectCounts = mutableMapOf<String, Int>()
     var runningCount = 0
     val points = mutableListOf<GpaTrendPoint>()
 
     sorted.forEach { (day, date) ->
         val dayGrades = day.lessons.flatMap { it.numericGrades }
         if (dayGrades.isNotEmpty()) {
-            runningSum += dayGrades.sum()
+            day.lessons.forEach { lesson ->
+                val grades = lesson.numericGrades
+                if (grades.isNotEmpty()) {
+                    subjectSums[lesson.subject] = (subjectSums[lesson.subject] ?: 0) + grades.sum()
+                    subjectCounts[lesson.subject] = (subjectCounts[lesson.subject] ?: 0) + grades.size
+                }
+            }
             runningCount += dayGrades.size
+            val subjectAverage = subjectSums.keys
+                .mapNotNull { subject ->
+                    val count = subjectCounts[subject] ?: 0
+                    if (count > 0) (subjectSums[subject] ?: 0).toDouble() / count else null
+                }
+                .averageOrNull()
             val dayMarksSummary = day.lessons
                 .filter { it.numericGrades.isNotEmpty() }
                 .joinToString(", ") { it.mark ?: it.numericGrades.joinToString("/") }
                 .ifBlank { dayGrades.joinToString(", ") }
             val label = date?.format(formatter) ?: day.label?.take(8).orEmpty()
-            points.add(
-                GpaTrendPoint(
-                    dateLabel = label,
-                    average = runningSum.toDouble() / runningCount,
-                    lastMark = dayMarksSummary,
-                    marksCount = runningCount
+            if (subjectAverage != null) {
+                points.add(
+                    GpaTrendPoint(
+                        dateLabel = label,
+                        average = subjectAverage,
+                        lastMark = dayMarksSummary,
+                        marksCount = runningCount
+                    )
                 )
-            )
+            }
         }
     }
     return points
 }
 
+private fun List<Double>.averageOrNull(): Double? =
+    if (isEmpty()) null else average()
+
 internal fun computeLiveSubjectSummaries(allDays: List<DayWithLessons>): List<SubjectSummary> {
     if (allDays.isEmpty()) return emptyList()
-    val dedupedDays = allDays
-        .map { day ->
-            val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            day to date
-        }
-        .groupBy { (day, date) -> date?.toString() ?: day.dayId }
-        .values
-        .map { sameDateEntries ->
-            sameDateEntries.maxByOrNull { (d, _) -> d.lessons.sumOf { it.numericGrades.size } }
-                ?: sameDateEntries.first()
-        }
-        .sortedWith(compareBy<Pair<DayWithLessons, LocalDate?>> { it.second ?: LocalDate.MAX }.thenBy { it.first.dayId })
-        .map { it.first }
+    val dedupedDays = dedupeDaysByDate(allDays).map { it.first }
 
     val lessonsBySubject = dedupedDays
         .flatMap { it.lessons }

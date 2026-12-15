@@ -70,6 +70,10 @@ import androidx.compose.ui.unit.sp
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeChild
 import by.schoolbypro.ui.theme.concentricRadius
 import kotlin.math.abs
 import by.schoolbypro.ui.icons.AppIcons
@@ -909,38 +913,45 @@ fun AppleTintedCapsuleButton(
 /**
  * Floating vertical iOS 27 Liquid Glass navigation rail for tablets and wide windows.
  */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun LiquidGlassNavigationRail(
     items: List<LiquidNavItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
     val outerRadius = 28.dp
     val innerInset = 6.dp
     val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
-    val glassShader = rememberLiquidGlassShader()
-    val glassFill = if (appearance.reduceMotion) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.86f else 0.90f)
+    val railShape = remember { RoundedCornerShape(outerRadius) }
+    val hazeStyle = rememberGlassHazeStyle(appearance.isDark, primary)
+    val blurActive = hazeState != null && !appearance.reduceMotion
+    val glassFill = when {
+        appearance.reduceMotion -> MaterialTheme.colorScheme.surface
+        blurActive -> MaterialTheme.colorScheme.surface.copy(alpha = 0.04f)
+        else -> MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.80f else 0.88f)
     }
 
     Box(
         modifier = modifier
             .width(96.dp)
-            .clip(RoundedCornerShape(outerRadius))
-            .liquidGlassSurface(
-                cornerRadius = outerRadius,
-                glassFill = glassFill,
-                tintColor = primary,
-                isDark = appearance.isDark,
-                powerSavingMode = appearance.reduceMotion,
-                shader = glassShader,
-                outlineColor = MaterialTheme.colorScheme.outlineVariant
+            .liquidGlassShadow(railShape, elevation = 18.dp, isDark = appearance.isDark)
+            .clip(railShape)
+            .then(
+                if (blurActive) {
+                    Modifier.hazeChild(hazeState!!, hazeStyle) {
+                        inputScale = HazeInputScale.Fixed(0.5f)
+                    }
+                } else {
+                    Modifier
+                }
             )
+            .background(glassFill)
+            .liquidGlassRim(railShape, appearance.isDark)
             .padding(horizontal = innerInset, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {

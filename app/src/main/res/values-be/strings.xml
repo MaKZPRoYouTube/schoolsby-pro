@@ -227,6 +227,9 @@
     <string name="error_not_authenticated">Сесія несапраўдная. Увайдзіце зноў.</string>
     <string name="error_invalid_input">Некарэктныя даныя запыту.</string>
     <string name="error_captcha_required">schools.by запытаў пацвярджэнне бяспекі (капча).</string>
+    <string name="verification_needed_title">Патрэбна праверка бяспекі</string>
+    <string name="verification_needed_body">schools.by часова абмежаваў доступ. Адкрыецца праверка — пасля яе дадзеныя абновяцца аўтаматычна.</string>
+    <string name="verification_needed_action">Пацвердзіць</string>
     <string name="error_session_expired">Сесія скончылася, неабходна ўвайсці зноў.</string>
     <string name="error_tls_certificate">Не ўдалося пацвердзіць сапраўднасць SSL-сертыфіката schools.by. Праверце дату на прыладзе, налады VPN або проксі.</string>
     <string name="error_unknown">Адбылася памылка. Паспрабуйце яшчэ раз.</string>

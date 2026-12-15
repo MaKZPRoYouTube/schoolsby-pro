@@ -219,6 +219,9 @@
     <string name="error_not_authenticated">Your session is not valid. Please sign in again.</string>
     <string name="error_invalid_input">The request contained invalid data.</string>
     <string name="error_captcha_required">schools.by requested a security check (captcha).</string>
+    <string name="verification_needed_title">Security check needed</string>
+    <string name="verification_needed_body">schools.by temporarily limited access. A verification will open — your data will refresh automatically afterwards.</string>
+    <string name="verification_needed_action">Verify</string>
     <string name="error_session_expired">Your session has expired. Please sign in again.</string>
     <string name="error_tls_certificate">Could not verify the schools.by SSL certificate. Check the device date, VPN or proxy settings.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>

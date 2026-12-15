@@ -227,6 +227,9 @@
     <string name="error_not_authenticated">Сессия недействительна. Войдите заново.</string>
     <string name="error_invalid_input">Некорректные данные запроса.</string>
     <string name="error_captcha_required">schools.by запросил подтверждение безопасности (капча).</string>
+    <string name="verification_needed_title">Нужна проверка безопасности</string>
+    <string name="verification_needed_body">schools.by временно ограничил доступ. Откроется проверка — после неё данные обновятся автоматически.</string>
+    <string name="verification_needed_action">Подтвердить</string>
     <string name="error_session_expired">Сессия истекла, необходимо войти заново.</string>
     <string name="error_tls_certificate">Не удалось подтвердить подлинность SSL-сертификата schools.by. Проверьте дату на устройстве, настройки VPN или прокси.</string>
     <string name="error_unknown">Произошла ошибка. Попробуйте ещё раз.</string>

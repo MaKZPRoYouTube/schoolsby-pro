@@ -5,6 +5,8 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -16,6 +18,11 @@ class PersistentCookieJar(
 ) : CookieJar {
 
     private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
+
+    private val persistLock = Any()
+
+    @Volatile
+    private var lastPersistedSnapshot: String? = null
 
     init {
         restoreFromStorage()
@@ -50,6 +57,75 @@ class PersistentCookieJar(
                 saveCookie("schools.by", cookie, overwrite = false)
             }
         } catch (_: Exception) {}
+
+        restorePersistedCookies()
+    }
+
+    /**
+     * Restores the full cookie snapshot saved by [persist]. Anti-bot clearance tokens live
+     * for days, so keeping them across process death removes most captcha prompts.
+     */
+    private fun restorePersistedCookies() {
+        val serialized = runCatching { sessionStorage.getPersistedCookies() }.getOrNull()
+        if (serialized.isNullOrBlank()) return
+        lastPersistedSnapshot = serialized
+        val now = System.currentTimeMillis()
+        serialized.lineSequence().forEach { line ->
+            if (line.isBlank()) return@forEach
+            val parts = line.split(FIELD_SEPARATOR)
+            if (parts.size < 7) return@forEach
+            val restored = runCatching {
+                val domain = decodeField(parts[0])
+                val path = decodeField(parts[1]).ifBlank { "/" }
+                val name = decodeField(parts[2])
+                val value = decodeField(parts[3])
+                val expiresAt = parts[4].toLongOrNull() ?: Long.MAX_VALUE
+                val hostOnly = parts[5] == "1"
+                val httpOnly = parts[6] == "1"
+                if (domain.isBlank() || name.isBlank() || value.isBlank()) return@runCatching null
+                if (!isAllowedHost(domain) || expiresAt <= now) return@runCatching null
+                val builder = Cookie.Builder()
+                    .name(name)
+                    .value(value)
+                    .path(path)
+                    .secure()
+                    .expiresAt(expiresAt)
+                if (hostOnly) builder.hostOnlyDomain(domain) else builder.domain(domain)
+                if (httpOnly) builder.httpOnly()
+                builder.build() to domain
+            }.getOrNull() ?: return@forEach
+            saveCookie(restored.second, restored.first, overwrite = false)
+        }
+    }
+
+    /**
+     * Stores every non-expired cookie in encrypted preferences. Cheap enough to call after
+     * each response because the snapshot is only written when it actually changed.
+     */
+    private fun persist() {
+        val snapshot = synchronized(persistLock) {
+            val now = System.currentTimeMillis()
+            val out = StringBuilder()
+            var count = 0
+            for ((_, list) in cookieStore) {
+                val bucket = synchronized(list) { list.filter { it.expiresAt > now } }
+                for (cookie in bucket) {
+                    if (count >= MAX_PERSISTED_COOKIES) break
+                    out.append(encodeField(cookie.domain)).append(FIELD_SEPARATOR)
+                        .append(encodeField(cookie.path)).append(FIELD_SEPARATOR)
+                        .append(encodeField(cookie.name)).append(FIELD_SEPARATOR)
+                        .append(encodeField(cookie.value)).append(FIELD_SEPARATOR)
+                        .append(cookie.expiresAt).append(FIELD_SEPARATOR)
+                        .append(if (cookie.hostOnly) 1 else 0).append(FIELD_SEPARATOR)
+                        .append(if (cookie.httpOnly) 1 else 0).append('\n')
+                    count++
+                }
+            }
+            out.toString()
+        }
+        if (snapshot == lastPersistedSnapshot) return
+        lastPersistedSnapshot = snapshot
+        runCatching { sessionStorage.savePersistedCookies(snapshot.takeIf { it.isNotBlank() }) }
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -86,6 +162,7 @@ class PersistentCookieJar(
                 csrfToken = newCsrf
             )
         }
+        persist()
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
@@ -184,6 +261,7 @@ class PersistentCookieJar(
                 csrfToken = newCsrf
             )
         }
+        persist()
     }
 
     private fun saveCookie(domain: String, cookie: Cookie, overwrite: Boolean = true) {
@@ -206,6 +284,13 @@ class PersistentCookieJar(
         }
     }
 
+    private fun encodeField(value: String): String =
+        Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+
+    private fun decodeField(value: String): String =
+        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+
     fun getCsrfToken(): String? {
         for (list in cookieStore.values) {
             val token = synchronized(list) {
@@ -218,10 +303,16 @@ class PersistentCookieJar(
 
     fun clear() {
         cookieStore.clear()
+        lastPersistedSnapshot = null
         sessionStorage.clearSession()
         runCatching {
             android.webkit.CookieManager.getInstance().removeAllCookies(null)
             android.webkit.CookieManager.getInstance().flush()
         }
+    }
+
+    private companion object {
+        const val FIELD_SEPARATOR = '|'
+        const val MAX_PERSISTED_COOKIES = 96
     }
 }
