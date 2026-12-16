@@ -442,22 +442,25 @@ internal fun MainAppContent(
                     Box(modifier = areaModifier.layerBackdrop(chromeBackdrop)) {
                         visitedTabs.forEach { tab ->
                             val isSelected = tab == currentTab
+                            // True crossfade: incoming springs in (alpha+scale), outgoing
+                            // fades out over 140ms underneath before leaving layout.
                             val enterProgress by animateFloatAsState(
                                 targetValue = if (isSelected) 1f else 0f,
-                                animationSpec = if (!isSelected || appearance.reduceMotion) {
-                                    tween(0)
-                                } else {
-                                    by.schoolbypro.ui.components.AppleSprings.Transition
+                                animationSpec = when {
+                                    appearance.reduceMotion -> tween(0)
+                                    isSelected -> by.schoolbypro.ui.components.AppleSprings.Transition
+                                    else -> tween(140)
                                 },
                                 label = "tab_enter_${tab.name}"
                             )
+                            val laidOut = isSelected || enterProgress > 0.01f
 
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .zIndex(if (isSelected) 1f else 0f)
                                     .layout { measurable, constraints ->
-                                        if (!isSelected) {
+                                        if (!laidOut) {
                                             layout(0, 0) {}
                                         } else {
                                             val placeable = measurable.measure(constraints)
@@ -467,15 +470,15 @@ internal fun MainAppContent(
                                         }
                                     }
                                     .graphicsLayer {
-                                        if (isSelected && !appearance.reduceMotion) {
-                                            alpha = 0.60f + (0.40f * enterProgress)
-                                            val scale = 0.988f + (0.012f * enterProgress)
-                                            scaleX = scale
-                                            scaleY = scale
-                                        } else {
+                                        if (appearance.reduceMotion) {
                                             alpha = if (isSelected) 1f else 0f
                                             scaleX = 1f
                                             scaleY = 1f
+                                        } else {
+                                            alpha = enterProgress
+                                            val scale = 0.988f + (0.012f * enterProgress)
+                                            scaleX = scale
+                                            scaleY = scale
                                         }
                                     }
                             ) {
