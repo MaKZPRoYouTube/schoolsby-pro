@@ -583,6 +583,14 @@ fun LiquidGlassBottomBar(
     )
     val barHeight = LiquidGlass.BarHeight + (50.dp - LiquidGlass.BarHeight) * minimizeFraction
     val barMaxWidth = 520.dp + (340.dp - 520.dp) * minimizeFraction
+    val lensSurfaceAlpha = when {
+        appearance.increaseContrast -> 0.85f
+        else -> {
+            var alpha = 0.08f + appearance.glassClarity.coerceIn(0f, 1f) * (if (isDark) 0.32f else 0.36f)
+            if (appearance.reduceTransparency) alpha += 0.22f
+            alpha.coerceIn(0f, 0.7f)
+        }
+    }
 
 
     Box(
@@ -636,7 +644,7 @@ fun LiquidGlassBottomBar(
                             highlight = { null },
                             shadow = { null },
                             onDrawSurface = {
-                                drawRect(surface.copy(alpha = if (isDark) 0.18f else 0.24f))
+                                drawRect(surface.copy(alpha = lensSurfaceAlpha))
                                 // Luminosity lift: sampled dark content would otherwise
                                 // render the capsule near-black (Apple adapts likewise).
                                 drawRect(Color.White.copy(alpha = if (isDark) 0.10f else 0.06f))

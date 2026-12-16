@@ -87,6 +87,12 @@ interface SessionStorage {
     fun getMarkStyleId(): String
     fun setPowerSavingEnabled(enabled: Boolean)
     fun isPowerSavingEnabled(): Boolean
+    fun setReduceTransparency(enabled: Boolean)
+    fun isReduceTransparencyEnabled(): Boolean
+    fun setIncreaseContrast(enabled: Boolean)
+    fun isIncreaseContrastEnabled(): Boolean
+    fun setGlassClarity(value: Float)
+    fun getGlassClarity(): Float
     fun setLanguageCode(code: String)
     fun getLanguageCode(): String
 
@@ -369,6 +375,24 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
 
     override fun isPowerSavingEnabled(): Boolean = prefs.getBoolean(KEY_POWER_SAVING, false)
 
+    override fun setReduceTransparency(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REDUCE_TRANSPARENCY, enabled).apply()
+    }
+
+    override fun isReduceTransparencyEnabled(): Boolean = prefs.getBoolean(KEY_REDUCE_TRANSPARENCY, false)
+
+    override fun setIncreaseContrast(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INCREASE_CONTRAST, enabled).apply()
+    }
+
+    override fun isIncreaseContrastEnabled(): Boolean = prefs.getBoolean(KEY_INCREASE_CONTRAST, false)
+
+    override fun setGlassClarity(value: Float) {
+        prefs.edit().putFloat(KEY_GLASS_CLARITY, value.coerceIn(0f, 1f)).apply()
+    }
+
+    override fun getGlassClarity(): Float = prefs.getFloat(KEY_GLASS_CLARITY, 0.5f)
+
     override fun setLanguageCode(code: String) {
         prefs.edit().putString(KEY_LANGUAGE_CODE, code).apply()
     }
@@ -456,6 +480,9 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         private const val KEY_ACCENT_ID = "accent_id"
         private const val KEY_MARK_STYLE_ID = "mark_style_id"
         private const val KEY_POWER_SAVING = "power_saving"
+        private const val KEY_REDUCE_TRANSPARENCY = "reduce_transparency"
+        private const val KEY_INCREASE_CONTRAST = "increase_contrast"
+        private const val KEY_GLASS_CLARITY = "glass_clarity"
         private const val KEY_LANGUAGE_CODE = "language_code"
         private const val KEY_COMPLETED_HOMEWORK = "completed_homework_keys"
         private const val KEY_UNSEEN_NEW_MARKS = "unseen_new_mark_keys"

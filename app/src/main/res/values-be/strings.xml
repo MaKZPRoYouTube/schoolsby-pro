@@ -161,6 +161,12 @@
     <string name="mark_style_classic">Плітка</string>
     <string name="settings_power_saving">Рэжым энергазберажэння</string>
     <string name="settings_power_saving_desc">Адключае эфекты шкла, анімацыі і зніжае частату фону</string>
+    <string name="settings_glass_clarity">Празрыстасць шкла</string>
+    <string name="settings_glass_clarity_desc">Ад сапраўды празрыстага да шчыльнага таніраванага</string>
+    <string name="settings_reduce_transparency">Паменшыць празрыстасць</string>
+    <string name="settings_reduce_transparency_desc">Шкло становіцца шчыльнейшым і чытэльнейшым</string>
+    <string name="settings_increase_contrast">Высокі кантраст</string>
+    <string name="settings_increase_contrast_desc">Элементы шкла становяцца амаль непразрыстымі</string>
     <string name="settings_language_system">Сістэмны</string>
     <string name="settings_language">Мова дадатку</string>
     <string name="settings_sync">Фонавая сінхранізацыя</string>

@@ -170,6 +170,12 @@ data class AppearanceConfig(
     val powerSavingMode: Boolean = false,
     /** True when the OS "remove animations" accessibility setting is on (or power saving). */
     val reduceMotion: Boolean = false,
+    /** Frostier glass (Apple Reduce Transparency analogue). */
+    val reduceTransparency: Boolean = false,
+    /** Near-opaque glass with strong edges (Apple Increase Contrast analogue). */
+    val increaseContrast: Boolean = false,
+    /** 0 = ultra-clear .. 1 = fully tinted (Apple Liquid Glass slider, default mid). */
+    val glassClarity: Float = 0.5f,
     val languageCode: String = LANGUAGE_SYSTEM,
     val isDark: Boolean = false
 )
@@ -223,6 +229,9 @@ fun SchoolByTheme(
     markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     powerSavingMode: Boolean = false,
     reduceMotion: Boolean = false,
+    reduceTransparency: Boolean = false,
+    increaseContrast: Boolean = false,
+    glassClarity: Float = 0.5f,
     languageCode: String = LANGUAGE_SYSTEM,
     content: @Composable () -> Unit
 ) {
@@ -318,6 +327,9 @@ fun SchoolByTheme(
         markStyle = markStyle,
         powerSavingMode = powerSavingMode,
         reduceMotion = powerSavingMode || reduceMotion,
+        reduceTransparency = reduceTransparency,
+        increaseContrast = increaseContrast,
+        glassClarity = glassClarity.coerceIn(0f, 1f),
         languageCode = languageCode,
         isDark = isDark
     )

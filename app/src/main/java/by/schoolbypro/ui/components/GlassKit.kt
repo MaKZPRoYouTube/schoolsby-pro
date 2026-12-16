@@ -156,17 +156,27 @@ fun rememberGlassHazeStyle(
     strong: Boolean = false
 ): HazeStyle {
     val surface = MaterialTheme.colorScheme.surface
-    return remember(isDark, tint, surface, strong) {
+    val appearance = by.schoolbypro.ui.theme.LocalAppearance.current
+    val clarity = appearance.glassClarity.coerceIn(0f, 1f)
+    val reduceTransparency = appearance.reduceTransparency
+    val increaseContrast = appearance.increaseContrast
+    return remember(isDark, tint, surface, strong, clarity, reduceTransparency, increaseContrast) {
+        var surfaceAlpha = (if (isDark) 0.30f else 0.36f) * (0.55f + clarity * 0.8f)
+        if (reduceTransparency) surfaceAlpha *= 1.6f
+        if (increaseContrast) surfaceAlpha = maxOf(surfaceAlpha, 0.78f)
+        surfaceAlpha = surfaceAlpha.coerceIn(0f, 0.85f)
+        var blurDp = (if (strong) 24f else 18f) * (0.7f + clarity * 0.55f)
+        if (reduceTransparency) blurDp *= 1.4f
         HazeStyle(
             backgroundColor = surface,
             tints = listOf(
-                HazeTint(surface.copy(alpha = if (isDark) 0.30f else 0.36f)),
+                HazeTint(surface.copy(alpha = surfaceAlpha)),
                 HazeTint(tint.copy(alpha = if (isDark) 0.12f else 0.07f)),
                 HazeTint(Color.White.copy(alpha = if (isDark) 0.04f else 0.10f))
             ),
             // Apple's regular glass is mostly lensing with light diffusion (kit frost ~6),
             // not heavy blur; 18dp keeps legibility over busy lists without the milky wash.
-            blurRadius = if (strong) 24.dp else 18.dp,
+            blurRadius = blurDp.dp,
             noiseFactor = 0.03f
         )
     }

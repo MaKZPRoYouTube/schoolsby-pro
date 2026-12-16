@@ -161,6 +161,12 @@
     <string name="mark_style_classic">Плитка</string>
     <string name="settings_power_saving">Режим энергосбережения</string>
     <string name="settings_power_saving_desc">Отключает эффекты стекла, анимации и снижает частоту фона</string>
+    <string name="settings_glass_clarity">Прозрачность стекла</string>
+    <string name="settings_glass_clarity_desc">От совсем прозрачного до плотного тонированного</string>
+    <string name="settings_reduce_transparency">Уменьшить прозрачность</string>
+    <string name="settings_reduce_transparency_desc">Стекло становится плотнее и читаемее</string>
+    <string name="settings_increase_contrast">Высокий контраст</string>
+    <string name="settings_increase_contrast_desc">Элементы стекла становятся почти непрозрачными</string>
     <string name="settings_language_system">Системный</string>
     <string name="settings_language">Язык приложения</string>
     <string name="settings_sync">Фоновая синхронизация</string>

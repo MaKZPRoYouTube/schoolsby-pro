@@ -44,6 +44,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -492,6 +493,61 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                 checked = state.powerSavingMode,
                                 onCheckedChange = { settingsViewModel.setPowerSavingMode(it, context) },
                                 modifier = Modifier.testTag("power_saving_switch")
+                            )
+                        }
+                    )
+
+                    AppleGroupedDivider(insetStart = 58.dp, insetEnd = 16.dp)
+
+                    Column(modifier = Modifier.padding(horizontal = density.cardPadding, vertical = 6.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_glass_clarity),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_glass_clarity_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Slider(
+                            value = state.glassClarity,
+                            onValueChange = { settingsViewModel.setGlassClarity(it) },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.testTag("glass_clarity_slider")
+                        )
+                    }
+
+                    AppleGroupedDivider(insetStart = 58.dp, insetEnd = 16.dp)
+
+                    AppleGroupedRow(
+                        title = stringResource(R.string.settings_reduce_transparency),
+                        subtitle = stringResource(R.string.settings_reduce_transparency_desc),
+                        icon = AppIcons.VisibilityOff,
+                        iconBgColor = Color(0xFF0A84FF),
+                        trailingContent = {
+                            AppleSwitch(
+                                checked = state.reduceTransparency,
+                                onCheckedChange = { settingsViewModel.setReduceTransparency(it) },
+                                modifier = Modifier.testTag("reduce_transparency_switch")
+                            )
+                        }
+                    )
+
+                    AppleGroupedDivider(insetStart = 58.dp, insetEnd = 16.dp)
+
+                    AppleGroupedRow(
+                        title = stringResource(R.string.settings_increase_contrast),
+                        subtitle = stringResource(R.string.settings_increase_contrast_desc),
+                        icon = AppIcons.LightMode,
+                        iconBgColor = Color(0xFFFF9F0A),
+                        trailingContent = {
+                            AppleSwitch(
+                                checked = state.increaseContrast,
+                                onCheckedChange = { settingsViewModel.setIncreaseContrast(it) },
+                                modifier = Modifier.testTag("increase_contrast_switch")
                             )
                         }
                     )

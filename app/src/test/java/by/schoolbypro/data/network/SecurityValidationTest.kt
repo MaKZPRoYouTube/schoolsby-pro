@@ -533,6 +533,62 @@ class SecurityValidationTest {
         override fun getPublicKey(): java.security.PublicKey = throw UnsupportedOperationException()
     }
 
+    @Test
+    fun `host-only subdomain cookie is not sent to sibling subdomains`() {
+        val fakeStorage = FakeSessionStorage(sessionCookie = null, csrfToken = null)
+        val jar = PersistentCookieJar(fakeStorage)
+        val hostCookie = Cookie.Builder()
+            .name("cf_clearance")
+            .value("host-only-value")
+            .hostOnlyDomain("gymn27minsk.schools.by")
+            .path("/")
+            .secure()
+            .build()
+        jar.saveFromResponse("https://gymn27minsk.schools.by/".toHttpUrl(), listOf(hostCookie))
+
+        val sentToOwner = jar.loadForRequest("https://gymn27minsk.schools.by/pupil/1".toHttpUrl())
+        assertTrue(sentToOwner.any { it.name == "cf_clearance" && it.value == "host-only-value" })
+
+        val sentToSibling = jar.loadForRequest("https://minsk.schools.by/pupil/1".toHttpUrl())
+        assertFalse(sentToSibling.any { it.name == "cf_clearance" })
+    }
+
+    @Test
+    fun `same-name cookies on different paths are both kept and scoped by path`() {
+        val fakeStorage = FakeSessionStorage(sessionCookie = null, csrfToken = null)
+        val jar = PersistentCookieJar(fakeStorage)
+        val rootCookie = Cookie.Builder()
+            .name("shared")
+            .value("root-value")
+            .domain("schools.by")
+            .path("/")
+            .secure()
+            .build()
+        val pupilCookie = Cookie.Builder()
+            .name("shared")
+            .value("pupil-value")
+            .domain("schools.by")
+            .path("/pupil/")
+            .secure()
+            .build()
+        jar.saveFromResponse(
+            "https://schools.by/".toHttpUrl(),
+            listOf(rootCookie, pupilCookie)
+        )
+
+        val pupilRequest = jar.loadForRequest("https://schools.by/pupil/123".toHttpUrl())
+        assertEquals(
+            setOf("root-value", "pupil-value"),
+            pupilRequest.filter { it.name == "shared" }.map { it.value }.toSet()
+        )
+
+        val otherRequest = jar.loadForRequest("https://schools.by/news".toHttpUrl())
+        assertEquals(
+            listOf("root-value"),
+            otherRequest.filter { it.name == "shared" }.map { it.value }
+        )
+    }
+
     private class FakeSessionStorage(
         private var sessionCookie: String?,
         private var csrfToken: String?
@@ -593,6 +649,12 @@ class SecurityValidationTest {
         override fun getMarkStyleId(): String = "GLASS_SQUIRCLE"
         override fun setPowerSavingEnabled(enabled: Boolean) = Unit
         override fun isPowerSavingEnabled(): Boolean = false
+        override fun setReduceTransparency(enabled: Boolean) = Unit
+        override fun isReduceTransparencyEnabled(): Boolean = false
+        override fun setIncreaseContrast(enabled: Boolean) = Unit
+        override fun isIncreaseContrastEnabled(): Boolean = false
+        override fun setGlassClarity(value: Float) = Unit
+        override fun getGlassClarity(): Float = 0.5f
         override fun setLanguageCode(code: String) = Unit
         override fun getLanguageCode(): String = "ru"
         override fun getCompletedHomeworkKeys(): Set<String> = _completedHomeworkKeysFlow.value

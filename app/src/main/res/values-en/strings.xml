@@ -153,6 +153,12 @@
     <string name="mark_style_classic">Tile</string>
     <string name="settings_power_saving">Power Saving Mode</string>
     <string name="settings_power_saving_desc">Disables glass blurs, animations and reduces background sync</string>
+    <string name="settings_glass_clarity">Glass transparency</string>
+    <string name="settings_glass_clarity_desc">From ultra-clear to fully tinted</string>
+    <string name="settings_reduce_transparency">Reduce transparency</string>
+    <string name="settings_reduce_transparency_desc">Glass becomes denser and easier to read</string>
+    <string name="settings_increase_contrast">Increase contrast</string>
+    <string name="settings_increase_contrast_desc">Glass elements become nearly opaque</string>
     <string name="settings_language_system">System</string>
     <string name="settings_language">Language</string>
     <string name="settings_sync">Background Sync</string>

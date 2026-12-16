@@ -47,6 +47,9 @@ data class SettingsUiState(
     val accentPalette: AccentPalette = AccentPalette.PANTONE_CLASSIC_BLUE,
     val markStyle: MarkStyle = MarkStyle.GLASS_SQUIRCLE,
     val powerSavingMode: Boolean = false,
+    val reduceTransparency: Boolean = false,
+    val increaseContrast: Boolean = false,
+    val glassClarity: Float = 0.5f,
     val languageCode: String = LANGUAGE_SYSTEM,
     val autoSyncEnabled: Boolean = true,
     val syncIntervalMinutes: Int = 30,
@@ -74,6 +77,9 @@ class SettingsViewModel(
             accentPalette = AccentPalette.fromId(sessionStorage.getAccentId()),
             markStyle = MarkStyle.fromId(sessionStorage.getMarkStyleId()),
             powerSavingMode = sessionStorage.isPowerSavingEnabled(),
+            reduceTransparency = sessionStorage.isReduceTransparencyEnabled(),
+            increaseContrast = sessionStorage.isIncreaseContrastEnabled(),
+            glassClarity = sessionStorage.getGlassClarity(),
             languageCode = sessionStorage.getLanguageCode(),
             autoSyncEnabled = sessionStorage.isAutoSyncEnabled(),
             syncIntervalMinutes = sessionStorage.getSyncIntervalMinutes(),
@@ -120,6 +126,22 @@ class SettingsViewModel(
         if (sessionStorage.isLoggedIn() && sessionStorage.isAutoSyncEnabled()) {
             DiarySyncWorker.schedulePeriodicSync(context, sessionStorage.getSyncIntervalMinutes().toLong())
         }
+    }
+
+    fun setReduceTransparency(enabled: Boolean) {
+        sessionStorage.setReduceTransparency(enabled)
+        _uiState.value = _uiState.value.copy(reduceTransparency = enabled)
+    }
+
+    fun setIncreaseContrast(enabled: Boolean) {
+        sessionStorage.setIncreaseContrast(enabled)
+        _uiState.value = _uiState.value.copy(increaseContrast = enabled)
+    }
+
+    fun setGlassClarity(value: Float) {
+        val normalized = value.coerceIn(0f, 1f)
+        sessionStorage.setGlassClarity(normalized)
+        _uiState.value = _uiState.value.copy(glassClarity = normalized)
     }
 
     fun setLanguageCode(code: String) {

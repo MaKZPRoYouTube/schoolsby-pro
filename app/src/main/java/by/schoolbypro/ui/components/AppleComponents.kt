@@ -423,10 +423,19 @@ fun <T> AppleSegmentedControl(
         Color.White.copy(alpha = 0.46f)
     }
     // Glass thumb: translucent fill over the track with a specular rim (Apple segmented style).
-    val thumbBg = if (appearance.isDark) {
-        Color.White.copy(alpha = 0.18f)
-    } else {
-        Color.White.copy(alpha = 0.85f)
+    // Clarity slider and Reduce Transparency densify it; Increase Contrast makes it solid
+    // (dark thumb in dark theme / white thumb in light theme so selected text stays readable).
+    val thumbBg = when {
+        appearance.increaseContrast && appearance.isDark -> Color(0xFF2C2C2E).copy(alpha = 0.95f)
+        appearance.increaseContrast -> Color.White.copy(alpha = 0.95f)
+        appearance.isDark -> Color.White.copy(
+            alpha = (0.10f + appearance.glassClarity.coerceIn(0f, 1f) * 0.18f +
+                if (appearance.reduceTransparency) 0.25f else 0f).coerceAtMost(0.6f)
+        )
+        else -> Color.White.copy(
+            alpha = (0.75f + appearance.glassClarity.coerceIn(0f, 1f) * 0.15f +
+                if (appearance.reduceTransparency) 0.05f else 0f).coerceAtMost(0.97f)
+        )
     }
 
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)

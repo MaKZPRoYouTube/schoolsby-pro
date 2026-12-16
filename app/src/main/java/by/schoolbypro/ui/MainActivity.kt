@@ -237,6 +237,9 @@ class MainActivity : ComponentActivity() {
                     markStyle = settingsState.markStyle,
                     powerSavingMode = settingsState.powerSavingMode,
                     reduceMotion = systemReduceMotion,
+                    reduceTransparency = settingsState.reduceTransparency,
+                    increaseContrast = settingsState.increaseContrast,
+                    glassClarity = settingsState.glassClarity,
                     languageCode = settingsState.languageCode
                 ) {
                     val appearance = LocalAppearance.current

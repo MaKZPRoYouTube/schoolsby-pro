@@ -69,6 +69,24 @@ internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
     return if (parsed.isHttps && allowedHost) parsed.toString() else null
 }
 
+/**
+ * Decides whether a finished WebView page proves the human solved the captcha.
+ * A pupil page is proof on its own; any other page needs both: no challenge
+ * markers and positive authentication markers (logout/pupil link). Captcha and
+ * login pages never count, and absence of markers alone is not proof.
+ */
+internal fun isCaptchaSolvedPage(
+    verifiedUrl: String?,
+    hasChallengeMarkers: Boolean,
+    hasAuthMarkers: Boolean
+): Boolean {
+    val url = verifiedUrl?.lowercase() ?: return false
+    if (url.contains("/captcha")) return false
+    if (url.contains("/pupil/")) return !hasChallengeMarkers
+    if (url.contains("/login")) return false
+    return !hasChallengeMarkers && hasAuthMarkers
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun CaptchaDialog(
@@ -272,37 +290,49 @@ fun CaptchaDialog(
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
                                         val verifiedUrl = url?.let(::sanitizeSchoolsByHttpsUrl)
-                                        val lowerVerified = verifiedUrl?.lowercase().orEmpty()
-                                        if (!solvedCalled && !sslBlocked && !loadError && verifiedUrl != null && !lowerVerified.contains("/captcha") && !lowerVerified.contains("/login")) {
-                                            if (lowerVerified.contains("/pupil/")) {
-                                                solvedCalled = true
-                                                onSyncCookies(verifiedUrl)
-                                                onSolved(verifiedUrl)
-                                            } else if (view != null) {
-                                                // Solved only on positive proof of an authenticated page:
-                                                // no challenge markers AND a logout/pupil link present.
-                                                // Absence of markers alone (home, login, error pages) is not proof.
-                                                val jsCheck = """
-                                                    (function() {
-                                                        var h = (document.documentElement ? document.documentElement.innerHTML : '').toLowerCase();
-                                                        var hasChallenge = h.indexOf('captcha_response') >= 0 ||
-                                                            h.indexOf('captcha_wrapper') >= 0 ||
-                                                            h.indexOf('id_captcha') >= 0 ||
-                                                            h.indexOf('g-recaptcha') >= 0 ||
-                                                            h.indexOf('smart-captcha') >= 0 ||
-                                                            h.indexOf('cf-challenge') >= 0 ||
-                                                            h.indexOf('challenge-form') >= 0;
-                                                        var hasAuth = document.querySelector('a[href*="/logout"], a[href*="/pupil/"]') !== null;
-                                                        return !hasChallenge && hasAuth;
-                                                    })();
-                                                """.trimIndent()
-                                                view.evaluateJavascript(jsCheck) { raw ->
-                                                    val hasChallenge = raw?.trim()?.equals("true", ignoreCase = true) == true
-                                                    if (!solvedCalled && !sslBlocked && !loadError && !hasChallenge) {
-                                                        solvedCalled = true
-                                                        onSyncCookies(verifiedUrl)
-                                                        onSolved(verifiedUrl)
-                                                    }
+                                        if (solvedCalled || sslBlocked || loadError || verifiedUrl == null) return
+                                        val lowerVerified = verifiedUrl.lowercase()
+                                        if (isCaptchaSolvedPage(verifiedUrl, hasChallengeMarkers = false, hasAuthMarkers = false) &&
+                                            lowerVerified.contains("/pupil/")
+                                        ) {
+                                            solvedCalled = true
+                                            onSyncCookies(verifiedUrl)
+                                            onSolved(verifiedUrl)
+                                            return
+                                        }
+                                        if (lowerVerified.contains("/captcha") || lowerVerified.contains("/login")) {
+                                            return
+                                        }
+                                        if (view != null) {
+                                            // Solved requires positive proof of an authenticated page:
+                                            // no challenge markers AND a logout/pupil link present.
+                                            // Absence of markers alone (home, login, error pages) is not proof.
+                                            // JS returns "<challenge>|<auth>" flags parsed by Kotlin.
+                                            val jsCheck = """
+                                                (function() {
+                                                    var h = (document.documentElement ? document.documentElement.innerHTML : '').toLowerCase();
+                                                    var hasChallenge = h.indexOf('captcha_response') >= 0 ||
+                                                        h.indexOf('captcha_wrapper') >= 0 ||
+                                                        h.indexOf('id_captcha') >= 0 ||
+                                                        h.indexOf('g-recaptcha') >= 0 ||
+                                                        h.indexOf('smart-captcha') >= 0 ||
+                                                        h.indexOf('cf-challenge') >= 0 ||
+                                                        h.indexOf('challenge-form') >= 0;
+                                                    var hasAuth = document.querySelector('a[href*="/logout"], a[href*="/pupil/"]') !== null;
+                                                    return (hasChallenge ? '1' : '0') + '|' + (hasAuth ? '1' : '0');
+                                                })();
+                                            """.trimIndent()
+                                            view.evaluateJavascript(jsCheck) { raw ->
+                                                val cleaned = raw?.trim()?.trim('"').orEmpty()
+                                                val parts = cleaned.split("|")
+                                                val hasChallenge = parts.getOrNull(0) == "1"
+                                                val hasAuth = parts.getOrNull(1) == "1"
+                                                if (!solvedCalled && !sslBlocked && !loadError &&
+                                                    isCaptchaSolvedPage(verifiedUrl, hasChallenge, hasAuth)
+                                                ) {
+                                                    solvedCalled = true
+                                                    onSyncCookies(verifiedUrl)
+                                                    onSolved(verifiedUrl)
                                                 }
                                             }
                                         }
