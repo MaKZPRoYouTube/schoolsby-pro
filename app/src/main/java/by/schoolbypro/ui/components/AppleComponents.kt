@@ -267,6 +267,119 @@ fun LiquidGlassIconButton(
     }
 }
 
+data class GlassAction(
+    val icon: ImageVector,
+    val contentDescription: String,
+    val onClick: () -> Unit,
+    val isLoading: Boolean = false,
+    val testTag: String? = null
+)
+
+/**
+ * Grouped toolbar actions on ONE Liquid Glass surface (Apple toolbar grouping:
+ * same-kind actions share a single glass element, separated by a hairline).
+ */
+@Composable
+fun LiquidGlassActionGroup(
+    actions: List<GlassAction>,
+    modifier: Modifier = Modifier
+) {
+    val appearance = LocalAppearance.current
+    val fill = if (appearance.reduceMotion) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    } else if (appearance.isDark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        Color.White.copy(alpha = 0.60f)
+    }
+    Row(
+        modifier = modifier
+            .shadow(6.dp, RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.20f), spotColor = Color.Black.copy(alpha = 0.28f))
+            .clip(RoundedCornerShape(50))
+            .background(fill)
+            .drawWithCache {
+                val zenith = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (appearance.isDark) 0.28f else 0.80f),
+                        Color.White.copy(alpha = if (appearance.isDark) 0.08f else 0.25f),
+                        Color.Transparent,
+                        Color.Black.copy(alpha = if (appearance.isDark) 0.22f else 0.06f)
+                    ),
+                    startY = 0f,
+                    endY = size.height
+                )
+                onDrawBehind {
+                    if (!appearance.reduceMotion) drawRect(brush = zenith)
+                }
+            }
+            .border(
+                width = 0.75.dp,
+                color = if (appearance.isDark) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.9f),
+                shape = RoundedCornerShape(50)
+            )
+            .padding(horizontal = 3.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        actions.forEachIndexed { index, action ->
+            if (index > 0) {
+                Box(
+                    modifier = Modifier
+                        .width(0.5.dp)
+                        .height(20.dp)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                )
+            }
+            GlassActionSlot(action)
+        }
+    }
+}
+
+@Composable
+private fun GlassActionSlot(action: GlassAction) {
+    val appearance = LocalAppearance.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !appearance.reduceMotion) 0.88f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+        label = "glass_action_slot_scale"
+    )
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = action.onClick
+            )
+            .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier)
+            .semantics { contentDescription = action.contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        if (action.isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(17.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+            )
+        }
+    }
+}
+
 /**
  * Native Apple Reminders-style circular completion toggle inside a 48.dp touch target.
  */

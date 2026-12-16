@@ -71,6 +71,8 @@ import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
 import by.schoolbypro.ui.components.AnimatedGpaValue
 import by.schoolbypro.ui.components.VerificationNeededBanner
+import by.schoolbypro.ui.components.GlassAction
+import by.schoolbypro.ui.components.LiquidGlassActionGroup
 import by.schoolbypro.ui.components.AppleChecklistButton
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
@@ -643,25 +645,23 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    LiquidGlassIconButton(
-                        onClick = onOpenNews,
-                        icon = AppIcons.Newspaper,
-                        contentDescription = stringResource(R.string.home_news_btn),
-                        modifier = Modifier.testTag("home_news_button")
+                LiquidGlassActionGroup(
+                    actions = listOf(
+                        GlassAction(
+                            icon = AppIcons.Newspaper,
+                            contentDescription = stringResource(R.string.home_news_btn),
+                            onClick = onOpenNews,
+                            testTag = "home_news_button"
+                        ),
+                        GlassAction(
+                            icon = AppIcons.Refresh,
+                            contentDescription = stringResource(R.string.common_refresh),
+                            onClick = { viewModel.refresh(force = true) },
+                            isLoading = state.isSyncing,
+                            testTag = "home_refresh_button"
+                        )
                     )
-
-                    LiquidGlassIconButton(
-                        onClick = { viewModel.refresh(force = true) },
-                        icon = AppIcons.Refresh,
-                        contentDescription = stringResource(R.string.common_refresh),
-                        isLoading = state.isSyncing,
-                        modifier = Modifier.testTag("home_refresh_button")
-                    )
-                }
+                )
             }
         }
     }

@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -569,6 +570,16 @@ fun LiquidGlassBottomBar(
         label = "liquid_bar_press"
     )
 
+    // Materialize on first appearance (Apple glass materializes in, modulated
+    // by light bending rather than a plain fade): scale + alpha spring.
+    var barAppeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { barAppeared = true }
+    val materializeProgress by animateFloatAsState(
+        targetValue = if (barAppeared) 1f else 0f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Transition,
+        label = "liquid_bar_materialize"
+    )
+
     // Minimize-on-scroll morph (Apple tabBarMinimizeBehavior): full capsule with labels
     // <-> compact icon-only pill. Disabled under reduced motion / power saving.
     val minimizeTarget = if (appearance.reduceMotion || appearance.powerSavingMode) {
@@ -611,9 +622,12 @@ fun LiquidGlassBottomBar(
                 .fillMaxWidth()
                 .height(barHeight)
                 .graphicsLayer {
-                    val scale = 1f + (0.010f * pressProgress)
-                    scaleX = scale
-                    scaleY = scale
+                    val pressScale = 1f + (0.010f * pressProgress)
+                    val materializeScale = 0.94f + (0.06f * materializeProgress)
+                    scaleX = pressScale * materializeScale
+                    scaleY = pressScale * materializeScale
+                    alpha = materializeProgress
+                    translationY = (1f - materializeProgress) * 24f
                 }
                 .pointerInput(appearance.reduceMotion) {
                     if (appearance.reduceMotion) return@pointerInput

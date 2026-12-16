@@ -78,6 +78,7 @@ import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
+import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.MarkBadge
@@ -442,7 +443,12 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
             sheetState = sheetState,
             dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            modifier = Modifier.liquidGlassRim(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                isDark = appearance.isDark,
+                intensity = 0.8f
+            )
         ) {
             SubjectForecastSheet(
                 subject = subject,
