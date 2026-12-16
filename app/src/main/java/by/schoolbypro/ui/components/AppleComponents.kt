@@ -83,6 +83,7 @@ import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
+import com.kyant.backdrop.drawBackdrop
 import by.schoolbypro.ui.theme.concentricRadius
 import kotlin.math.abs
 import by.schoolbypro.ui.icons.AppIcons
@@ -1226,20 +1227,25 @@ fun LiquidGlassNavigationRail(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    backdrop: com.kyant.backdrop.backdrops.LayerBackdrop? = null
 ) {
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
     val outerRadius = 28.dp
     val innerInset = 6.dp
     val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
     val railShape = remember { RoundedCornerShape(outerRadius) }
     val hazeStyle = rememberGlassHazeStyle(appearance.isDark, primary)
     val blurActive = hazeState != null && !appearance.reduceMotion
+    // Same lensing optics as the phone tab bar (continuity across form factors).
+    val lensActive = backdrop != null && !appearance.reduceMotion && !appearance.powerSavingMode
     val glassFill = when {
-        appearance.reduceMotion -> MaterialTheme.colorScheme.surface
-        blurActive -> MaterialTheme.colorScheme.surface.copy(alpha = 0.04f)
-        else -> MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.80f else 0.88f)
+        lensActive -> Color.Transparent
+        appearance.reduceMotion -> surface
+        blurActive -> surface.copy(alpha = 0.04f)
+        else -> surface.copy(alpha = if (appearance.isDark) 0.80f else 0.88f)
     }
 
     Box(
@@ -1248,12 +1254,31 @@ fun LiquidGlassNavigationRail(
             .liquidGlassShadow(railShape, elevation = 18.dp, isDark = appearance.isDark)
             .clip(railShape)
             .then(
-                if (blurActive) {
-                    Modifier.hazeChild(hazeState!!, hazeStyle) {
+                when {
+                    lensActive -> Modifier.drawBackdrop(
+                        backdrop = backdrop!!,
+                        shape = { railShape },
+                        effects = {
+                            com.kyant.backdrop.effects.vibrancy()
+                            com.kyant.backdrop.effects.blur(6f.dp.toPx())
+                            com.kyant.backdrop.effects.lens(
+                                refractionHeight = 16f.dp.toPx(),
+                                refractionAmount = 32f.dp.toPx(),
+                                depthEffect = true,
+                                chromaticAberration = true
+                            )
+                        },
+                        highlight = { null },
+                        shadow = { null },
+                        onDrawSurface = {
+                            drawRect(surface.copy(alpha = if (appearance.isDark) 0.18f else 0.24f))
+                            drawRect(Color.White.copy(alpha = if (appearance.isDark) 0.10f else 0.06f))
+                        }
+                    )
+                    blurActive -> Modifier.hazeChild(hazeState!!, hazeStyle) {
                         inputScale = HazeInputScale.Fixed(0.5f)
                     }
-                } else {
-                    Modifier
+                    else -> Modifier
                 }
             )
             .background(glassFill)

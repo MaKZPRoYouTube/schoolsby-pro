@@ -338,7 +338,6 @@ fun LiquidGlassTopBar(
         (if (appearance.isDark) 0.86f else 0.88f) * animatedProgress
     }
     val glassReveal = if (appearance.reduceMotion) 0f else animatedProgress
-    val dividerAlpha = 0.26f * animatedProgress
 
     val topBarHazeActive = hazeState != null &&
         !appearance.reduceMotion &&
@@ -390,24 +389,8 @@ fun LiquidGlassTopBar(
                 content = content
             )
         }
-        // Hairline that fades out at both ends instead of a hard full-width divider.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.18f to outlineVariant.copy(alpha = dividerAlpha),
-                                0.82f to outlineVariant.copy(alpha = dividerAlpha),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                    )
-                }
-        )
+        // No hard divider: the scroll-edge blur above is the boundary
+        // (Apple: scroll edge effects replace hard dividers with subtle blur).
         AppleLinearLoadingBar(visible = isLoading)
     }
 }

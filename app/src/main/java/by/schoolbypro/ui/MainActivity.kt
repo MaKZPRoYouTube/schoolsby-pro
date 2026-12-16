@@ -534,7 +534,8 @@ internal fun MainAppContent(
                                 onSelect = { index ->
                                     currentTab = NavigationTab.entries[index]
                                 },
-                                hazeState = chromeHaze
+                                hazeState = chromeHaze,
+                                backdrop = chromeBackdrop
                             )
                         }
                         contentArea(

@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +120,19 @@ fun CaptchaDialog(
 
     if (safeCaptchaUrl == null) return
 
+    // Materialize entrance: glass scales/fades in from the tapped action area.
+    var dialogAppeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { dialogAppeared = true }
+    val dialogProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (dialogAppeared) 1f else 0f,
+        animationSpec = if (by.schoolbypro.ui.theme.LocalAppearance.current.reduceMotion) {
+            androidx.compose.animation.core.tween(0)
+        } else {
+            AppleSprings.Transition
+        },
+        label = "captcha_dialog_materialize"
+    )
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -129,6 +143,12 @@ fun CaptchaDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .height(508.dp)
+                .graphicsLayer {
+                    val s = 0.92f + 0.08f * dialogProgress
+                    scaleX = s
+                    scaleY = s
+                    alpha = dialogProgress
+                }
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Apple Frosted Header
