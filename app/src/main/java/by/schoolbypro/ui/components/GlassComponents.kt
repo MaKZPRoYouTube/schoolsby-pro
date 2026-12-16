@@ -569,6 +569,22 @@ fun LiquidGlassBottomBar(
         label = "liquid_bar_press"
     )
 
+    // Minimize-on-scroll morph (Apple tabBarMinimizeBehavior): full capsule with labels
+    // <-> compact icon-only pill. Disabled under reduced motion / power saving.
+    val minimizeTarget = if (appearance.reduceMotion || appearance.powerSavingMode) {
+        0f
+    } else {
+        LocalTabBarMinimizeState.current?.fraction ?: 0f
+    }
+    val minimizeFraction by animateFloatAsState(
+        targetValue = minimizeTarget,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Capsule,
+        label = "liquid_bar_minimize"
+    )
+    val barHeight = LiquidGlass.BarHeight + (50.dp - LiquidGlass.BarHeight) * minimizeFraction
+    val barMaxWidth = 520.dp + (340.dp - 520.dp) * minimizeFraction
+
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -583,9 +599,9 @@ fun LiquidGlassBottomBar(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 520.dp)
+                .widthIn(max = barMaxWidth)
                 .fillMaxWidth()
-                .height(LiquidGlass.BarHeight)
+                .height(barHeight)
                 .graphicsLayer {
                     val scale = 1f + (0.010f * pressProgress)
                     scaleX = scale
@@ -654,7 +670,7 @@ fun LiquidGlassBottomBar(
                     label = "tg_glass_pill_travel"
                 )
 
-                val itemHeight = LiquidGlass.BarHeight - innerInset * 2
+                val itemHeight = barHeight - innerInset * 2
 
                 // Liquid lens: tinted capsule that stretches while travelling between tabs.
                 Box(
@@ -749,7 +765,7 @@ fun LiquidGlassBottomBar(
                                         scaleY = iconScale
                                     }
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(2.dp * (1f - minimizeFraction)))
                             Text(
                                 text = item.label,
                                 color = contentColor,
@@ -757,7 +773,8 @@ fun LiquidGlassBottomBar(
                                 letterSpacing = (-0.2).sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.graphicsLayer { alpha = 1f - minimizeFraction }
                             )
                         }
                     }

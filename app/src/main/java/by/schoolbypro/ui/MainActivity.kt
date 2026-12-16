@@ -73,6 +73,8 @@ import by.schoolbypro.ui.components.LiquidGlassBottomBar
 import by.schoolbypro.ui.components.LiquidGlassNavigationRail
 import by.schoolbypro.ui.components.LiquidNavItem
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalTabBarMinimizeState
+import by.schoolbypro.ui.components.TabBarMinimizeState
 import by.schoolbypro.ui.components.LocalUseNavigationRail
 import by.schoolbypro.ui.screens.DiaryScreen
 import by.schoolbypro.ui.screens.HomeScreen
@@ -418,13 +420,19 @@ internal fun MainAppContent(
     // SPIKE (beta24): recorded layer sampled by the tab capsule for true lensing.
     // Background colour is drawn into the layer first: the mesh orbs live outside
     // the recorded subtree, so without this the sampled pixels would be transparent.
+    val tabBarMinimizeState = remember { TabBarMinimizeState() }
+    LaunchedEffect(currentTab) { tabBarMinimizeState.reset() }
+
     val chromeBackdropColor = MaterialTheme.colorScheme.background
     val chromeBackdrop = rememberLayerBackdrop {
         drawRect(chromeBackdropColor)
         drawContent()
     }
 
-    CompositionLocalProvider(LocalGlassChromeHaze provides chromeHaze) {
+    CompositionLocalProvider(
+        LocalGlassChromeHaze provides chromeHaze,
+        LocalTabBarMinimizeState provides tabBarMinimizeState
+    ) {
         AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->

@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +100,7 @@ import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
 import by.schoolbypro.ui.icons.AppIcons
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import dev.chrisbanes.haze.haze
 
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/ScholarBy"
@@ -173,6 +175,7 @@ fun ProfileSettingsScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
+val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -180,6 +183,7 @@ fun ProfileSettingsScreen(
             state = listState,
             modifier = Modifier
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),

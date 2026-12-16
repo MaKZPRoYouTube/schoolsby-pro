@@ -2,8 +2,13 @@ package by.schoolbypro.ui.components
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -172,6 +177,44 @@ private fun Outline.toPanelPath(): Path = when (this) {
     is Outline.Rounded -> Path().apply { addRoundRect(roundRect) }
     is Outline.Generic -> Path().apply { addPath(path) }
 }
+
+/**
+ * Shared tab-bar minimize state (Apple's `tabBarMinimizeBehavior(.onScrollDown)`):
+ * screens report scroll deltas through [connection]; the bottom bar morphs from the
+ * full capsule (labels visible) to a compact icon-only pill while scrolling down
+ * through content, and expands again when scrolling back up.
+ */
+class TabBarMinimizeState {
+    var fraction: Float by mutableFloatStateOf(0f)
+        private set
+
+    private fun addScrollDelta(dyPx: Float) {
+        // dy < 0: content scrolling up (reading further) -> minimize.
+        // dy > 0: pulling back toward the top -> expand.
+        fraction = (fraction - dyPx / COLLAPSE_DISTANCE_PX).coerceIn(0f, 1f)
+    }
+
+    val connection = object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource
+        ): Offset {
+            addScrollDelta(consumed.y + available.y)
+            return Offset.Zero
+        }
+    }
+
+    fun reset() {
+        fraction = 0f
+    }
+
+    private companion object {
+        const val COLLAPSE_DISTANCE_PX = 180f
+    }
+}
+
+val LocalTabBarMinimizeState = staticCompositionLocalOf<TabBarMinimizeState?> { null }
 
 /**
  * Single blur source shared by every piece of floating chrome.

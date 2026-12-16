@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -97,6 +98,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,6 +144,7 @@ fun SubjectsForecastScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
+val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val isBusy = state.isSyncingWeeks || state.isPrefetchingWeeks
 
@@ -164,6 +167,7 @@ fun SubjectsForecastScreen(
             state = listState,
             modifier = Modifier
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),

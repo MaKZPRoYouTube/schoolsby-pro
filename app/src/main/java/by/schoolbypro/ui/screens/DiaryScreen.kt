@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +101,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import by.schoolbypro.ui.icons.AppIcons
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import dev.chrisbanes.haze.haze
 
 @Composable
@@ -164,6 +166,7 @@ fun DiaryScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
+val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val pullRefreshState = rememberPullToRefreshState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val weekGlassShader = rememberLiquidGlassShader()
@@ -182,6 +185,7 @@ fun DiaryScreen(
             state = listState,
             modifier = Modifier
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                        .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
@@ -422,8 +426,8 @@ fun DiaryScreen(
                             if (dir != 0) {
                                 (fadeIn(tween(170)) + slideInHorizontally(
                                     animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
-                                ) { width -> dir * (width / 10) }) togetherWith
-                                    (fadeOut(tween(120)) + slideOutHorizontally(tween(150)) { width -> -dir * (width / 12) })
+                                ) { width -> dir * (width / 4) }) togetherWith
+                                    (fadeOut(tween(120)) + slideOutHorizontally(tween(150)) { width -> -dir * (width / 6) })
                             } else {
                                 fadeIn(tween(160)) togetherWith fadeOut(tween(110))
                             }
