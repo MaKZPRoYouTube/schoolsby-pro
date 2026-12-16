@@ -1,7 +1,10 @@
 package by.schoolbypro.data.network
 
 import android.net.http.X509TrustManagerExtensions
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -10,7 +13,7 @@ import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.URL
+import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -21,7 +24,8 @@ import java.security.cert.CertificateFactory
 import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
-import javax.net.ssl.HttpsURLConnection
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLHandshakeException
@@ -352,12 +356,16 @@ object SchoolsByTlsSupport {
             val publicAddress = addresses.firstOrNull(::isPublicRoutableAddress) ?: return null
 
             val outcome = if (parsed.isHttps) {
-                downloadOverHttps(currentUrl)
+                downloadOverHttps(currentUrl, parsed.host, publicAddress)
             } else {
                 val pathAndQuery = parsed.encodedPath + (parsed.encodedQuery?.let { "?$it" } ?: "")
                 val port80 = downloadOverPublicPort80(parsed.host, pathAndQuery, publicAddress)
                 if (port80 is FetchOutcome.Failed) {
-                    downloadOverHttps("https://" + currentUrl.removePrefix("http://"))
+                    downloadOverHttps(
+                        "https://" + currentUrl.removePrefix("http://"),
+                        parsed.host,
+                        publicAddress
+                    )
                 } else {
                     port80
                 }
@@ -375,26 +383,53 @@ object SchoolsByTlsSupport {
         return null
     }
 
-    private fun downloadOverHttps(httpsUrl: String): FetchOutcome {
+    private val baseAiaHttpsClient: OkHttpClient by lazy {
+        val platformTm = createPlatformTrustManager()
+        val sslContext = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(platformTm), null)
+        }
+        OkHttpClient.Builder()
+            .sslSocketFactory(sslContext.socketFactory, platformTm)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(AIA_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(AIA_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .callTimeout(AIA_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    private fun downloadOverHttps(
+        httpsUrl: String,
+        expectedHost: String,
+        pinnedAddress: InetAddress
+    ): FetchOutcome {
         return runCatching {
-            val conn = (URL(httpsUrl).openConnection() as HttpsURLConnection).apply {
-                connectTimeout = AIA_TIMEOUT_MS
-                readTimeout = AIA_TIMEOUT_MS
-                instanceFollowRedirects = false
-                requestMethod = "GET"
-            }
-            try {
-                val code = conn.responseCode
+            val pinnedClient = baseAiaHttpsClient.newBuilder()
+                .dns(object : Dns {
+                    override fun lookup(hostname: String): List<InetAddress> {
+                        if (hostname.equals(expectedHost, ignoreCase = true)) {
+                            return listOf(pinnedAddress)
+                        }
+                        throw UnknownHostException("Unexpected DNS lookup for $hostname")
+                    }
+                })
+                .build()
+            val req = Request.Builder()
+                .url(httpsUrl)
+                .header("User-Agent", "Scholar-AIA")
+                .get()
+                .build()
+            pinnedClient.newCall(req).execute().use { resp ->
+                val code = resp.code
                 if (code in listOf(301, 302, 303, 307, 308)) {
-                    val location = conn.getHeaderField("Location")?.trim()
+                    val location = resp.header("Location")?.trim()
                     if (!location.isNullOrBlank()) FetchOutcome.Redirect(location) else FetchOutcome.Failed
                 } else if (code in 200..299) {
-                    FetchOutcome.Body(readBounded(conn.inputStream, MAX_AIA_RESPONSE_BYTES))
+                    val bodyStream = resp.body?.byteStream() ?: return@use FetchOutcome.Failed
+                    FetchOutcome.Body(readBounded(bodyStream, MAX_AIA_RESPONSE_BYTES))
                 } else {
                     FetchOutcome.Failed
                 }
-            } finally {
-                conn.disconnect()
             }
         }.getOrDefault(FetchOutcome.Failed)
     }
@@ -560,11 +595,16 @@ object SchoolsByTlsSupport {
         return out.toByteArray()
     }
 
+    private fun certSha256Hex(cert: X509Certificate): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     internal fun collectAiaIntermediates(
         initialChain: Array<out X509Certificate>,
         fetcher: (String) -> List<X509Certificate>
     ): List<X509Certificate> {
-        val seenEncoded = initialChain.mapTo(HashSet()) { it.encoded.contentHashCode() }
+        val seenEncoded = initialChain.mapTo(HashSet()) { certSha256Hex(it) }
         val result = mutableListOf<X509Certificate>()
         var frontier = initialChain.toList()
 
@@ -577,8 +617,8 @@ object SchoolsByTlsSupport {
                     val downloaded = fetcher(url)
                     for (candidate in downloaded) {
                         if (result.size >= MAX_FETCHED_INTERMEDIATES) break
-                        val hash = candidate.encoded.contentHashCode()
-                        if (seenEncoded.add(hash)) {
+                        val fingerprint = certSha256Hex(candidate)
+                        if (seenEncoded.add(fingerprint)) {
                             result.add(candidate)
                             nextLevel.add(candidate)
                         }
@@ -605,7 +645,7 @@ object SchoolsByTlsSupport {
         val leaf = initialChain[0]
         val ordered = mutableListOf(leaf)
         val pool = (initialChain.drop(1) + fetchedIntermediates)
-            .distinctBy { it.encoded.contentHashCode() }
+            .distinctBy { certSha256Hex(it) }
             .toMutableList()
 
         var current = leaf
@@ -724,7 +764,14 @@ object SchoolsByTlsSupport {
             authType: String?,
             socket: Socket?
         ) {
-            val host = (socket as? SSLSocket)?.handshakeSession?.peerHost
+            val sslSocket = socket as? SSLSocket
+            val sniHost = runCatching {
+                sslSocket?.sslParameters?.serverNames
+                    ?.filterIsInstance<SNIHostName>()
+                    ?.firstOrNull()
+                    ?.asciiName
+            }.getOrNull()
+            val host = sslSocket?.handshakeSession?.peerHost ?: sniHost
             verifyWithAiaFallback(chain, host = host) { tm, _, candidate ->
                 tm.checkServerTrusted(candidate, authType, socket)
             }

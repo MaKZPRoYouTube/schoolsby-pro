@@ -286,21 +286,30 @@ class MainActivity : ComponentActivity() {
                     }
                     pendingUpdate?.let { update ->
                         val updateContext = this@MainActivity
+                        val dialogShape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+                        val rimIntensity = by.schoolbypro.ui.components.resolveRimIntensity(
+                            increaseContrast = appearance.increaseContrast,
+                            reduceMotion = appearance.reduceMotion
+                        )
                         androidx.compose.material3.AlertDialog(
                             onDismissRequest = {
                                 by.schoolbypro.data.update.UpdateChecker.dismiss(updateContext, update.versionName)
                                 pendingUpdate = null
                             },
                             modifier = Modifier.liquidGlassRim(
-                                androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                                dialogShape,
                                 appearance.isDark,
-                                intensity = 0.7f
+                                intensity = rimIntensity * 0.7f
                             ),
                             containerColor = MaterialTheme.colorScheme.surface.copy(
-                                alpha = if (appearance.isDark) 0.88f else 0.94f
+                                alpha = by.schoolbypro.ui.components.resolveDialogSurfaceAlpha(
+                                    isDark = appearance.isDark,
+                                    reduceTransparency = appearance.reduceTransparency,
+                                    increaseContrast = appearance.increaseContrast
+                                )
                             ),
                             tonalElevation = 0.dp,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                            shape = dialogShape,
                             title = {
                                 androidx.compose.material3.Text(
                                     text = stringResource(R.string.update_available_title),

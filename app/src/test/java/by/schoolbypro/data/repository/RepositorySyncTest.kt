@@ -279,5 +279,7 @@ class RepositorySyncTest {
         override fun removeUnseenNewMarkKey(key: String) {
             _unseen.value = _unseen.value - key
         }
+        override fun hasAskedNotificationPermission(): Boolean = true
+        override fun setNotificationPermissionAsked() = Unit
     }
 }

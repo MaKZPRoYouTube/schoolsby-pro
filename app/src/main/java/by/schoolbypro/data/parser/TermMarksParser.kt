@@ -123,9 +123,24 @@ object TermMarksParser {
             val q2 = extractMark(cells.getOrNull(2))
             val q3 = extractMark(cells.getOrNull(3))
             val q4 = extractMark(cells.getOrNull(4))
-            val year = extractMark(cells.getOrNull(5))
-            val exam = extractMark(cells.getOrNull(6))
-            val finalMark = extractMark(cells.getOrNull(7)) ?: extractMark(cells.lastOrNull())
+            val (year, exam, finalMark) = when {
+                cells.size >= 8 -> Triple(
+                    extractMark(cells.getOrNull(5)),
+                    extractMark(cells.getOrNull(6)),
+                    extractMark(cells.getOrNull(7))
+                )
+                cells.size == 7 -> Triple(
+                    extractMark(cells.getOrNull(5)),
+                    null,
+                    extractMark(cells.getOrNull(6))
+                )
+                cells.size == 6 -> Triple(
+                    extractMark(cells.getOrNull(5)),
+                    null,
+                    null
+                )
+                else -> Triple(null, null, null)
+            }
 
             items.add(
                 TermMarkItem(

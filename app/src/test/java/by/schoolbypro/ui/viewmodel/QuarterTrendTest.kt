@@ -2,8 +2,14 @@ package by.schoolbypro.ui.viewmodel
 
 import by.schoolbypro.data.demo.DemoSchoolData
 import by.schoolbypro.data.model.Lesson
+import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
+import by.schoolbypro.ui.NavigationTab
+import by.schoolbypro.ui.resolveNavigationTabForAction
+import by.schoolbypro.worker.NotificationHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -125,5 +131,45 @@ class QuarterTrendTest {
         assertEquals(1, quarters.count { it.isCurrent })
         assertTrue(DemoSchoolData.getTermMarks().isNotEmpty())
         assertTrue(DemoSchoolData.getNews().isNotEmpty())
+    }
+
+    @Test
+    fun `deduplicateDaysByDate keeps richer lesson snapshot for duplicate dates`() {
+        val sparse = DayWithLessons(
+            dayId = "q2_2026-12-07_a",
+            label = "Понедельник, 07.12",
+            dateIso = "2026-12-07",
+            lessons = listOf(Lesson(1, "Математика", null, emptyList(), false, null, null, false))
+        )
+        val populated = DayWithLessons(
+            dayId = "q2_2026-12-07_b",
+            label = "Понедельник, 07.12",
+            dateIso = "2026-12-07",
+            lessons = listOf(
+                Lesson(1, "Математика", null, emptyList(), false, 10, "10", false),
+                Lesson(2, "Физика", null, emptyList(), false, 9, "9", false)
+            )
+        )
+
+        val deduped = dedupeDaysByDate(listOf(sparse, populated))
+        assertEquals(1, deduped.size)
+        assertEquals("q2_2026-12-07_b", deduped.first().first.dayId)
+    }
+
+    @Test
+    fun `calendar week overlap and notification deep link routing work accurately`() {
+        val refDate = LocalDate.of(2026, 12, 10)
+        assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 11, 9), 2, refDate))
+        assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(LocalDate.of(2026, 11, 2), 2, refDate))
+
+        assertEquals(
+            NavigationTab.DIARY,
+            resolveNavigationTabForAction(NotificationHelper.ACTION_OPEN_DIARY, null)
+        )
+        assertEquals(
+            NavigationTab.DIARY,
+            resolveNavigationTabForAction(null, NotificationHelper.TARGET_TAB_DIARY)
+        )
+        assertNull(resolveNavigationTabForAction("android.intent.action.MAIN", null))
     }
 }

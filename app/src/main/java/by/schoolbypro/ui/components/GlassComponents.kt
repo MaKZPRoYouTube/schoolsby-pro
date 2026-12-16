@@ -328,20 +328,19 @@ fun LiquidGlassTopBar(
         animationSpec = tween(if (appearance.reduceMotion) 0 else 120),
         label = "tg_topbar_progress"
     )
-    val blurActive = hazeState != null && !appearance.reduceMotion
-    val bgAlpha = if (appearance.reduceMotion) {
-        if (animatedProgress > 0.05f) 1f else 0f
-    } else if (blurActive) {
-        // The blur already carries the tint; only a whisper of surface keeps text crisp.
-        0.12f * animatedProgress
-    } else {
-        (if (appearance.isDark) 0.86f else 0.88f) * animatedProgress
-    }
+    val blurActive = hazeState != null && !appearance.reduceMotion && !appearance.increaseContrast
+    val bgAlpha = resolveTopBarSurfaceAlpha(
+        isDark = appearance.isDark,
+        scrollProgress = animatedProgress,
+        blurActive = blurActive,
+        glassClarity = appearance.glassClarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
     val glassReveal = if (appearance.reduceMotion) 0f else animatedProgress
 
-    val topBarHazeActive = hazeState != null &&
-        !appearance.reduceMotion &&
-        animatedProgress > 0.02f
+    val topBarHazeActive = blurActive && animatedProgress > 0.02f
 
     Column(
         modifier = modifier
@@ -450,51 +449,60 @@ fun TelegramPillChip(
 
     Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .heightIn(min = 38.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(50))
-            .background(bg)
-            .drawWithCache {
-                val rim = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (selected) 0.24f else if (appearance.isDark) 0.12f else 0.70f),
-                        Color.Transparent
-                    )
-                )
-                onDrawBehind {
-                    if (!appearance.reduceMotion) {
-                        drawRect(brush = rim)
-                    }
-                }
-            }
-            .then(
-                if (!selected) {
-                    Modifier.border(
-                        0.75.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        RoundedCornerShape(50)
-                    )
-                } else Modifier
-            )
             .clickable(
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
+                indication = androidx.compose.material3.ripple(bounded = true),
                 onClick = onClick
-            )
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(50))
+                .background(bg)
+                .drawWithCache {
+                    val rim = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (selected) 0.24f else if (appearance.isDark) 0.12f else 0.70f),
+                            Color.Transparent
+                        )
+                    )
+                    onDrawBehind {
+                        if (!appearance.reduceMotion) {
+                            drawRect(brush = rim)
+                        }
+                    }
+                }
+                .then(
+                    if (!selected) {
+                        Modifier.border(
+                            0.75.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (appearance.increaseContrast) 0.9f else 0.6f
+                            ),
+                            RoundedCornerShape(50)
+                        )
+                    } else Modifier
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -534,17 +542,26 @@ fun LiquidGlassBottomBar(
     val innerRadius = remember { concentricRadius(LiquidGlass.FloatingBarRadius, innerInset) }
     val pillShape = remember { RoundedCornerShape(innerRadius) }
     val hazeStyle = rememberGlassHazeStyle(isDark, primary)
-    val blurActive = hazeState != null && !appearance.reduceMotion
+    val blurActive = hazeState != null && !appearance.reduceMotion && !appearance.increaseContrast
     // True lensing samples the recorded backdrop layer (API 31+ RenderEffect tier,
     // 33+ lens shader inside the library); below 31 Haze's own fallback takes over.
     val lensActive = backdrop != null && android.os.Build.VERSION.SDK_INT >= 31 &&
-        !appearance.reduceMotion && !appearance.powerSavingMode
+        !appearance.reduceMotion && !appearance.powerSavingMode && !appearance.increaseContrast
 
     val barFill = when {
         lensActive -> Color.Transparent
         appearance.reduceMotion -> surface
+        appearance.increaseContrast -> surface.copy(alpha = if (isDark) 0.92f else 0.96f)
         blurActive -> surface.copy(alpha = 0.04f)
-        else -> surface.copy(alpha = if (isDark) 0.74f else 0.82f)
+        else -> surface.copy(
+            alpha = resolveGlassChromeAlpha(
+                isDark = isDark,
+                glassClarity = appearance.glassClarity,
+                reduceTransparency = appearance.reduceTransparency,
+                increaseContrast = appearance.increaseContrast,
+                reduceMotion = false
+            )
+        )
     }
 
     var isBarPressed by remember { mutableStateOf(false) }
@@ -579,14 +596,16 @@ fun LiquidGlassBottomBar(
     )
     val barHeight = LiquidGlass.BarHeight + (50.dp - LiquidGlass.BarHeight) * minimizeFraction
     val barMaxWidth = 520.dp + (340.dp - 520.dp) * minimizeFraction
-    val lensSurfaceAlpha = when {
-        appearance.increaseContrast -> 0.85f
-        else -> {
-            var alpha = 0.08f + appearance.glassClarity.coerceIn(0f, 1f) * (if (isDark) 0.32f else 0.36f)
-            if (appearance.reduceTransparency) alpha += 0.22f
-            alpha.coerceIn(0f, 0.7f)
-        }
-    }
+    val lensSurfaceAlpha = resolveLensSurfaceAlpha(
+        isDark = isDark,
+        glassClarity = appearance.glassClarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast
+    )
+    val rimIntensity = resolveRimIntensity(
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
 
 
     Box(
@@ -646,7 +665,7 @@ fun LiquidGlassBottomBar(
                                 drawRect(surface.copy(alpha = lensSurfaceAlpha))
                                 // Luminosity lift: sampled dark content would otherwise
                                 // render the capsule near-black (Apple adapts likewise).
-                                drawRect(Color.White.copy(alpha = if (isDark) 0.10f else 0.06f))
+                                drawRect(Color.White.copy(alpha = if (isDark) 0.12f else 0.06f))
                             }
                         )
                         blurActive -> Modifier.hazeChild(hazeState!!, hazeStyle) {
@@ -656,7 +675,7 @@ fun LiquidGlassBottomBar(
                     }
                 )
                 .background(barFill)
-                .liquidGlassRim(capsuleShape, isDark)
+                .liquidGlassRim(capsuleShape, isDark, intensity = rimIntensity)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -695,17 +714,18 @@ fun LiquidGlassBottomBar(
                         }
                         .clip(pillShape)
                         .background(
-                            if (isDark) {
-                                Color.White.copy(alpha = 0.13f)
-                            } else {
-                                Color.White.copy(alpha = 0.78f)
+                            when {
+                                appearance.increaseContrast && isDark -> Color(0xFF2C2C2E)
+                                appearance.increaseContrast -> Color.White
+                                isDark -> Color.White.copy(alpha = 0.15f)
+                                else -> Color.White.copy(alpha = 0.80f)
                             }
                         )
-                        .background(primary.copy(alpha = if (isDark) 0.16f else 0.10f))
+                        .background(primary.copy(alpha = if (isDark) 0.18f else 0.11f))
                         .drawWithCache {
                             val lensSheen = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.20f else 0.60f),
+                                    Color.White.copy(alpha = if (isDark) 0.22f else 0.62f),
                                     Color.Transparent
                                 )
                             )
@@ -716,11 +736,11 @@ fun LiquidGlassBottomBar(
                             }
                         }
                         .border(
-                            width = 0.7.dp,
-                            color = if (isDark) {
-                                Color.White.copy(alpha = 0.18f)
-                            } else {
-                                Color.White.copy(alpha = 0.92f)
+                            width = if (appearance.increaseContrast) 1.dp else 0.7.dp,
+                            color = when {
+                                appearance.increaseContrast -> primary.copy(alpha = 0.65f)
+                                isDark -> Color.White.copy(alpha = 0.22f)
+                                else -> Color.White.copy(alpha = 0.94f)
                             },
                             shape = pillShape
                         )
@@ -732,10 +752,10 @@ fun LiquidGlassBottomBar(
                 ) {
                     items.forEachIndexed { index, item ->
                         val selected = index == selectedIndex
-                        val contentColor = if (selected) {
-                            primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        val contentColor = when {
+                            selected -> primary
+                            appearance.increaseContrast -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
 
                         val iconScale by animateFloatAsState(

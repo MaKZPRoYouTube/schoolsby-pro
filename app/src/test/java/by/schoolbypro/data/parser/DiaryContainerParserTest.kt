@@ -46,4 +46,23 @@ class DiaryContainerParserTest {
         assertFalse(container.quarters.first { it.id == "94" }.isCurrent)
         assertFalse(container.quarters.first { it.id == "95" }.isCurrent)
     }
+
+    @Test
+    fun `reconstructs incomplete quarter menu aligned to active anchor in numeric order`() {
+        val html = """
+            <div id="db_quarters_menu_501">
+                <a href="/pupil/501/dnevnik/quarter/93">2 четверть</a>
+                <a href="/pupil/501/dnevnik/quarter/92">1 четверть</a>
+            </div>
+        """.trimIndent()
+
+        val container = DiaryContainerParser.parse(
+            html = html,
+            responseUrl = "https://schools.by/pupil/501/dnevnik/quarter/93"
+        )
+
+        assertEquals("501", container.pupilId)
+        assertEquals(listOf("92", "93", "94", "95"), container.quarters.map { it.id })
+        assertTrue(container.quarters[1].isCurrent)
+    }
 }

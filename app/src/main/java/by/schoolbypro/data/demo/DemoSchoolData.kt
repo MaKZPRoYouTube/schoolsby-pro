@@ -52,17 +52,11 @@ object DemoSchoolData {
     }
 
     private fun formatDayLabel(date: LocalDate): String {
-        val dow = when (date.dayOfWeek) {
-            DayOfWeek.MONDAY -> "Понедельник"
-            DayOfWeek.TUESDAY -> "Вторник"
-            DayOfWeek.WEDNESDAY -> "Среда"
-            DayOfWeek.THURSDAY -> "Четверг"
-            DayOfWeek.FRIDAY -> "Пятница"
-            DayOfWeek.SATURDAY -> "Суббота"
-            DayOfWeek.SUNDAY -> "Воскресенье"
+        val locale = Locale.getDefault()
+        val raw = date.format(DateTimeFormatter.ofPattern("EEEE, d MMM", locale))
+        return raw.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
         }
-        val dateStr = date.format(DateTimeFormatter.ofPattern("d MMM", Locale("ru")))
-        return "$dow, $dateStr"
     }
 
     /**

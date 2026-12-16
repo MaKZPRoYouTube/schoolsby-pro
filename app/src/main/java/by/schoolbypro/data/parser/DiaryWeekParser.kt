@@ -19,7 +19,7 @@ object DiaryWeekParser {
     //   RU: контрольная / проверочная / самостоятельная
     //   BE: кантрольная / праверачная / самастойная
     private val TEST_KEYWORDS = Regex(
-        "контрольн|провероч|самостоятельн|кантрольн|праверачн|самастойн",
+        "(?<!\\p{L})(контрольн|провероч|самостоятельн|кантрольн|праверачн|самастойн)",
         RegexOption.IGNORE_CASE,
     )
     private val LESSON_NUMBER = Regex("^(\\d+)\\.\\s*(.*)$", RegexOption.DOT_MATCHES_ALL)
@@ -153,7 +153,7 @@ object DiaryWeekParser {
             ?.distinct()
             ?: emptyList()
 
-        val hasAttachment = htEl?.selectFirst(".attachments_dropdown, .icon-tags, a[href*='/attachments/'], a[href*='/file/']") != null
+        val hasAttachment = htEl?.selectFirst(".attachments_dropdown, .icon-tags, a[href*='/attachments/'], a[href*='/file/'], a[download], [data-attachment]") != null
             || links.any { it.contains("attachment", ignoreCase = true) || it.contains("/file/", ignoreCase = true) }
 
         val markBoxes = row.select("td.mark .mark_box")

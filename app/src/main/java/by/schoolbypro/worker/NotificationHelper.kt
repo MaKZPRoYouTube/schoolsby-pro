@@ -81,8 +81,12 @@ object NotificationHelper {
             "${mark.dayLabel ?: todayLabel}: ${mark.subject} — ${mark.markDisplay}"
 
         val text = when {
-            isTest -> context.getString(R.string.notif_test_mark_text)
-            newMarks.size == 1 -> lineFor(firstMark)
+            newMarks.size == 1 -> resolveSingleMarkText(
+                isTest = isTest,
+                testMarkText = context.getString(R.string.notif_test_mark_text),
+                todayLabel = todayLabel,
+                event = firstMark
+            )
             else -> newMarks.take(3).joinToString(", ") { "${it.subject}: ${it.markDisplay}" }
         }
 
@@ -161,5 +165,16 @@ object NotificationHelper {
             )
         )
         return showNewMarksNotification(context, testMarks)
+    }
+
+    internal fun resolveSingleMarkText(
+        isTest: Boolean,
+        testMarkText: String,
+        todayLabel: String,
+        event: NewMarkEvent
+    ): String = if (isTest) {
+        testMarkText
+    } else {
+        "${event.dayLabel ?: todayLabel}: ${event.subject} — ${event.markDisplay}"
     }
 }

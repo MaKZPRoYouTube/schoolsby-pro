@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -159,16 +160,47 @@ fun InAppBrowserDialog(
 
     if (safeUrl == null) return
 
+    val appearance = by.schoolbypro.ui.theme.LocalAppearance.current
+    var dialogAppeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { dialogAppeared = true }
+    val dialogProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (dialogAppeared) 1f else 0f,
+        animationSpec = if (appearance.reduceMotion) {
+            androidx.compose.animation.core.tween(0)
+        } else {
+            AppleSprings.Transition
+        },
+        label = "browser_dialog_materialize"
+    )
+    val dialogShape = remember { RoundedCornerShape(26.dp) }
+    val rimIntensity = resolveRimIntensity(
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         GlassCard(
             cornerRadius = 26.dp,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surface.copy(
+                alpha = resolveDialogSurfaceAlpha(
+                    isDark = appearance.isDark,
+                    reduceTransparency = appearance.reduceTransparency,
+                    increaseContrast = appearance.increaseContrast
+                )
+            ),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .height(560.dp)
+                .graphicsLayer {
+                    val s = 0.92f + 0.08f * dialogProgress
+                    scaleX = s
+                    scaleY = s
+                    alpha = dialogProgress
+                }
+                .liquidGlassRim(dialogShape, appearance.isDark, intensity = rimIntensity * 0.7f)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(

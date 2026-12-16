@@ -4,7 +4,6 @@ import by.schoolbypro.data.model.DiaryContainer
 import by.schoolbypro.data.model.QuarterTab
 import org.jsoup.Jsoup
 import java.time.LocalDate
-import java.time.Month
 
 /**
  * Parses the HTML fragment returned by GET /pupil/{id}/dnevnik
@@ -17,7 +16,7 @@ object DiaryContainerParser {
     private val QUARTER_REGEX = Regex("/quarter/(\\d+)")
     private val PUPIL_REGEX = Regex("/(?:m/)?pupil/(\\d+)")
 
-    fun parse(html: String, responseUrl: String? = null): DiaryContainer {
+    fun parse(html: String, responseUrl: String? = null, today: LocalDate = LocalDate.now()): DiaryContainer {
         val doc = Jsoup.parse(html)
         val menu = doc.select("ul[id^=db_quarters_menu_], ul[id*=quarters], ul.tabs2, .tabs2_wrap ul").firstOrNull()
         val pupilId = menu?.id()?.let { QUARTERS_MENU_ID.find(it)?.groupValues?.get(1) }
@@ -68,16 +67,12 @@ object DiaryContainerParser {
         currentQuarterIdFromUrl?.let { discoveredIds.add(it) }
 
         // 3. Current quarter index by calendar date (Belarus school year rules)
-        val now = LocalDate.now()
-        val currentQuarterIndexByDate = when (now.month) {
-            Month.SEPTEMBER, Month.OCTOBER -> 0 // 1-я четверть
-            Month.NOVEMBER, Month.DECEMBER -> 1 // 2-я четверть
-            Month.JANUARY, Month.FEBRUARY, Month.MARCH -> 2 // 3-я четверть
-            Month.APRIL, Month.MAY, Month.JUNE, Month.JULY, Month.AUGUST -> 3 // 4-я четверть
-            else -> 0
-        }
+        val calStatus = by.schoolbypro.domain.BelarusSchoolCalendar.getStatus(today = today)
+        val currentQuarterIndexByDate = ((calStatus.quarterNumber ?: calStatus.nextQuarterNumber ?: 1) - 1)
+            .coerceIn(0, 3)
 
         val numericIds = discoveredIds.mapNotNull { it.toIntOrNull() }.sorted()
+        val activeAnchorId = (currentQuarterIdFromUrl ?: currentQuarterIdFromHtml)?.toIntOrNull()
 
         // Reconstruct the 4 sequential quarter IDs
         val finalQuarterIds: List<String> = if (numericIds.isNotEmpty()) {
@@ -88,12 +83,16 @@ object DiaryContainerParser {
                 (minId..maxId).map { it.toString() }
             } else if (numericIds.size >= 4) {
                 numericIds.take(4).map { it.toString() }
+            } else if (activeAnchorId != null) {
+                // Anchor around the known active quarter ID so prior/future quarters stay aligned
+                var base = activeAnchorId - currentQuarterIndexByDate
+                if (minId < base) base = minId
+                if (maxId > base + 3) base = maxId - 3
+                (0..3).map { (base + it).toString() }
             } else if (maxId - minId in 1..3) {
-                // Incomplete set between minId and maxId (e.g. 92, 94, 95 missing 93): fill full 4-year sequence
-                val base = minId
+                val base = maxOf(1, maxId - 3)
                 (0..3).map { (base + it).toString() }
             } else {
-                // Anchor to the discovered ID using the calendar quarter index
                 val anchor = numericIds.first()
                 val base = anchor - currentQuarterIndexByDate
                 (0..3).map { (base + it).toString() }

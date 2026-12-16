@@ -27,3 +27,9 @@
 # Room entities and DAOs
 -keep class by.schoolbypro.data.db.** { *; }
 -keep class by.schoolbypro.domain.model.** { *; }
+
+# Keep reflection-invoked X509TrustManagerExtensions signature for OkHttp & Android TLS validation
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keepclassmembers class by.schoolbypro.data.network.SchoolsByTlsSupport$SchoolsByTrustManager {
+    public java.util.List checkServerTrusted(java.security.cert.X509Certificate[], java.lang.String, java.lang.String);
+}

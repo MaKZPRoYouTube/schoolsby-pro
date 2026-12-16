@@ -57,7 +57,7 @@ class DiarySyncWorker(
                 SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
             }
 
-            val syncResult = repository.syncDiary()
+            val syncResult = repository.syncDiary(force = true)
             if (syncResult.isSuccess) {
                 sessionStorage.clearVerificationPause()
                 val newMarks = syncResult.getOrNull().orEmpty()

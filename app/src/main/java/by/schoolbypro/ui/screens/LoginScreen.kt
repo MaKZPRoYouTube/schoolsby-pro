@@ -91,7 +91,9 @@ import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.InAppBrowserDialog
 import by.schoolbypro.ui.components.LiquidGlassIconButton
+import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.openExternalUrl
+import by.schoolbypro.ui.components.resolveRimIntensity
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.InterFontFamily
@@ -152,12 +154,22 @@ fun LoginScreen(
 
     if (showForgotSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
+        val rimIntensity = resolveRimIntensity(
+            increaseContrast = appearance.increaseContrast,
+            reduceMotion = appearance.reduceMotion
+        )
         ModalBottomSheet(
             onDismissRequest = { showForgotSheet = false },
             sheetState = sheetState,
             dragHandle = null,
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = sheetShape,
+            modifier = Modifier.liquidGlassRim(
+                shape = sheetShape,
+                isDark = appearance.isDark,
+                intensity = rimIntensity * 0.8f
+            )
         ) {
             Column(
                 modifier = Modifier

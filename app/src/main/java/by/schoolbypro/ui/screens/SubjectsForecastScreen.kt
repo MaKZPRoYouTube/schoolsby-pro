@@ -86,6 +86,7 @@ import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
+import by.schoolbypro.ui.components.resolveRimIntensity
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
@@ -145,7 +146,7 @@ fun SubjectsForecastScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
-val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
+    val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val isBusy = state.isSyncingWeeks || state.isPrefetchingWeeks
 
@@ -438,16 +439,21 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     }
 
     state.simulationSubject?.let { subject ->
+        val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
+        val rimIntensity = resolveRimIntensity(
+            increaseContrast = appearance.increaseContrast,
+            reduceMotion = appearance.reduceMotion
+        ) * 0.8f
         ModalBottomSheet(
             onDismissRequest = { viewModel.closeSimulation() },
             sheetState = sheetState,
             dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = sheetShape,
             modifier = Modifier.liquidGlassRim(
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                shape = sheetShape,
                 isDark = appearance.isDark,
-                intensity = 0.8f
+                intensity = rimIntensity
             )
         ) {
             SubjectForecastSheet(

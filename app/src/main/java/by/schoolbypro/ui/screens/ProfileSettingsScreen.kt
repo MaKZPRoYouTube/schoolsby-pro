@@ -89,6 +89,8 @@ import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
+import by.schoolbypro.ui.components.resolveDialogSurfaceAlpha
+import by.schoolbypro.ui.components.resolveRimIntensity
 import by.schoolbypro.ui.theme.AccentPalette
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
@@ -142,11 +144,19 @@ fun ProfileSettingsScreen(
 
     if (showLogoutDialog) {
         val dialogShape = RoundedCornerShape(26.dp)
+        val rimIntensity = resolveRimIntensity(
+            increaseContrast = appearance.increaseContrast,
+            reduceMotion = appearance.reduceMotion
+        ) * 0.7f
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
-            modifier = Modifier.liquidGlassRim(dialogShape, appearance.isDark, intensity = 0.7f),
+            modifier = Modifier.liquidGlassRim(dialogShape, appearance.isDark, intensity = rimIntensity),
             containerColor = MaterialTheme.colorScheme.surface.copy(
-                alpha = if (appearance.isDark) 0.88f else 0.94f
+                alpha = resolveDialogSurfaceAlpha(
+                    isDark = appearance.isDark,
+                    reduceTransparency = appearance.reduceTransparency,
+                    increaseContrast = appearance.increaseContrast
+                )
             ),
             tonalElevation = 0.dp,
             shape = dialogShape,
@@ -178,7 +188,7 @@ fun ProfileSettingsScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
-val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
+    val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 
     Box(modifier = Modifier.fillMaxSize()) {

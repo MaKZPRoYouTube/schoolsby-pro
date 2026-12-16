@@ -41,6 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -51,7 +54,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
 import by.schoolbypro.data.security.SessionStorage
-import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
@@ -69,7 +71,7 @@ import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.icons.AppIcons
-import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,10 +103,33 @@ fun NewsScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val pullRefreshState = rememberPullToRefreshState()
-    val topBarHaze = LocalGlassChromeHaze.current
+    val topBarHaze = remember { HazeState() }
     val collapseFraction = rememberHeaderCollapseFraction(listState)
+    val bgColor = MaterialTheme.colorScheme.background
+    val accentTint = MaterialTheme.colorScheme.primary
 
-    AmbientBackdrop {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to accentTint.copy(alpha = if (appearance.isDark) 0.14f else 0.08f),
+                            0.32f to Color.Transparent
+                        )
+                    )
+                )
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() }
+                    }
+                }
+            }
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (news.isEmpty()) {
                 Box(

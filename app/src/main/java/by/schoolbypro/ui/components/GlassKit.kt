@@ -47,6 +47,89 @@ object LiquidGlass {
 }
 
 /**
+ * Pure iOS 27 Liquid Glass surface-alpha and rim resolvers calibrated to [AppearanceConfig].
+ * Keeping these pure lets phone/tablet chrome, pull indicators, buttons, and unit tests
+ * share one continuous clarity + accessibility curve.
+ */
+internal fun resolveLensSurfaceAlpha(
+    isDark: Boolean,
+    glassClarity: Float,
+    reduceTransparency: Boolean,
+    increaseContrast: Boolean
+): Float {
+    val clarity = glassClarity.coerceIn(0f, 1f)
+    if (increaseContrast) return if (isDark) 0.86f else 0.90f
+    // iOS 27 dark-mode glass lifts base luminance slightly for crisp separation over dark content.
+    var alpha = if (isDark) {
+        0.12f + clarity * 0.30f
+    } else {
+        0.08f + clarity * 0.36f
+    }
+    if (reduceTransparency) alpha += 0.22f
+    return alpha.coerceIn(0.06f, 0.78f)
+}
+
+internal fun resolveGlassChromeAlpha(
+    isDark: Boolean,
+    glassClarity: Float,
+    reduceTransparency: Boolean,
+    increaseContrast: Boolean,
+    reduceMotion: Boolean
+): Float {
+    val clarity = glassClarity.coerceIn(0f, 1f)
+    if (increaseContrast) return if (isDark) 0.88f else 0.94f
+    if (reduceMotion) return if (isDark) 0.78f else 0.86f
+    return if (isDark) {
+        (0.14f + clarity * 0.18f + if (reduceTransparency) 0.26f else 0f).coerceIn(0.10f, 0.78f)
+    } else {
+        (0.54f + clarity * 0.24f + if (reduceTransparency) 0.18f else 0f).coerceIn(0.46f, 0.92f)
+    }
+}
+
+internal fun resolveTopBarSurfaceAlpha(
+    isDark: Boolean,
+    scrollProgress: Float,
+    blurActive: Boolean,
+    glassClarity: Float,
+    reduceTransparency: Boolean,
+    increaseContrast: Boolean,
+    reduceMotion: Boolean
+): Float {
+    val progress = scrollProgress.coerceIn(0f, 1f)
+    if (progress <= 0.01f) return 0f
+    if (reduceMotion) return if (progress > 0.05f) 1f else 0f
+    if (increaseContrast) return (if (isDark) 0.90f else 0.94f) * progress
+    val clarity = glassClarity.coerceIn(0f, 1f)
+    val baseAlpha = if (blurActive) {
+        ((if (isDark) 0.14f else 0.12f) + clarity * 0.18f + if (reduceTransparency) 0.26f else 0f)
+            .coerceIn(0.08f, 0.78f)
+    } else {
+        ((if (isDark) 0.80f else 0.84f) + clarity * 0.10f + if (reduceTransparency) 0.10f else 0f)
+            .coerceIn(0.76f, 0.96f)
+    }
+    return baseAlpha * progress
+}
+
+internal fun resolveDialogSurfaceAlpha(
+    isDark: Boolean,
+    reduceTransparency: Boolean,
+    increaseContrast: Boolean
+): Float = when {
+    increaseContrast -> if (isDark) 0.97f else 0.99f
+    reduceTransparency -> if (isDark) 0.94f else 0.97f
+    else -> if (isDark) 0.88f else 0.94f
+}
+
+internal fun resolveRimIntensity(
+    increaseContrast: Boolean,
+    reduceMotion: Boolean
+): Float = when {
+    increaseContrast -> 1.25f
+    reduceMotion -> 0.45f
+    else -> 1f
+}
+
+/**
  * Translucent fill for glass surfaces.
  *
  * Cards are intentionally see-through: the colour behind them (the animated mesh backdrop or a
@@ -59,8 +142,16 @@ fun glassSurfaceColor(
     opacity: Float? = null
 ): Color {
     val surface = MaterialTheme.colorScheme.surface
+    val appearance = by.schoolbypro.ui.theme.LocalAppearance.current
     if (reduceMotion) return surface
-    return surface.copy(alpha = opacity ?: if (isDark) 0.52f else 0.62f)
+    val resolved = opacity ?: resolveGlassChromeAlpha(
+        isDark = isDark,
+        glassClarity = appearance.glassClarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = false
+    )
+    return surface.copy(alpha = resolved)
 }
 
 /**
@@ -85,7 +176,8 @@ fun Modifier.liquidGlassShadow(
  *
  *  - a diagonal specular rim (bright top-left, faint middle, bright bottom-right),
  *  - a zenith sheen that fades out by the middle of the panel,
- *  - a faint inner shade along the bottom edge for depth.
+ *  - a faint inner shade along the bottom edge for depth,
+ *  - an outer contrast hairline so edges remain crisp on bright or dark backgrounds (iOS 27).
  *
  * Everything is drawn in the draw phase, so there is no recomposition cost.
  */
@@ -104,30 +196,30 @@ fun Modifier.liquidGlassRim(
 
     val rim = Brush.linearGradient(
         colorStops = arrayOf(
-            0.00f to tint.copy(alpha = (if (isDark) 0.40f else 0.98f) * intensity),
-            0.28f to tint.copy(alpha = (if (isDark) 0.12f else 0.32f) * intensity),
-            0.55f to tint.copy(alpha = (if (isDark) 0.04f else 0.10f) * intensity),
-            1.00f to tint.copy(alpha = (if (isDark) 0.28f else 0.62f) * intensity)
+            0.00f to tint.copy(alpha = ((if (isDark) 0.46f else 0.98f) * intensity).coerceIn(0f, 1f)),
+            0.28f to tint.copy(alpha = ((if (isDark) 0.15f else 0.34f) * intensity).coerceIn(0f, 1f)),
+            0.55f to tint.copy(alpha = ((if (isDark) 0.05f else 0.12f) * intensity).coerceIn(0f, 1f)),
+            1.00f to tint.copy(alpha = ((if (isDark) 0.32f else 0.64f) * intensity).coerceIn(0f, 1f))
         ),
         start = Offset(0f, 0f),
         end = Offset(size.width, size.height)
     )
     val sheen = Brush.verticalGradient(
         colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = (if (isDark) 0.10f else 0.26f) * intensity),
-            0.18f to Color.White.copy(alpha = (if (isDark) 0.03f else 0.10f) * intensity),
+            0.00f to Color.White.copy(alpha = ((if (isDark) 0.12f else 0.26f) * intensity).coerceIn(0f, 1f)),
+            0.18f to Color.White.copy(alpha = ((if (isDark) 0.04f else 0.10f) * intensity).coerceIn(0f, 1f)),
             0.42f to Color.Transparent
         )
     )
     val innerShade = Brush.verticalGradient(
         colorStops = arrayOf(
             0.58f to Color.Transparent,
-            1.00f to Color.Black.copy(alpha = (if (isDark) 0.20f else 0.05f) * intensity)
+            1.00f to Color.Black.copy(alpha = ((if (isDark) 0.20f else 0.05f) * intensity).coerceIn(0f, 1f))
         )
     )
     // A hair of dark on the outer boundary gives the panel a physical edge even when the fill
-    // and the rim highlight are both near-white.
-    val edge = Color.Black.copy(alpha = (if (isDark) 0.28f else 0.07f) * intensity)
+    // and the rim highlight are both near-white (iOS 27 contrast definition).
+    val edge = Color.Black.copy(alpha = ((if (isDark) 0.34f else 0.09f) * intensity).coerceIn(0f, 1f))
     val edgeWidth = 1.6.dp.toPx()
 
     onDrawWithContent {
@@ -171,8 +263,8 @@ fun rememberGlassHazeStyle(
             backgroundColor = surface,
             tints = listOf(
                 HazeTint(surface.copy(alpha = surfaceAlpha)),
-                HazeTint(tint.copy(alpha = if (isDark) 0.12f else 0.07f)),
-                HazeTint(Color.White.copy(alpha = if (isDark) 0.04f else 0.10f))
+                HazeTint(tint.copy(alpha = if (isDark) 0.13f else 0.08f)),
+                HazeTint(Color.White.copy(alpha = if (isDark) 0.06f else 0.11f))
             ),
             // Apple's regular glass is mostly lensing with light diffusion (kit frost ~6),
             // not heavy blur; 18dp keeps legibility over busy lists without the milky wash.

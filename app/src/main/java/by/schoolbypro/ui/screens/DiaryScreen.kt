@@ -91,6 +91,8 @@ import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberLiquidGlassShader
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
+import by.schoolbypro.ui.components.resolveGlassChromeAlpha
+import by.schoolbypro.ui.components.resolveRimIntensity
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.InterFontFamily
@@ -168,7 +170,7 @@ fun DiaryScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
-val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
+    val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val pullRefreshState = rememberPullToRefreshState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val weekGlassShader = rememberLiquidGlassShader()
@@ -187,7 +189,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
             state = listState,
             modifier = Modifier
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
-                        .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
+                .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
@@ -223,11 +225,18 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                     val switcherOuterRadius = 24.dp
                     val switcherInset = 4.dp
                     val switcherInnerRadius = remember { concentricRadius(switcherOuterRadius, switcherInset) }
-                    val switcherGlassFill = if (appearance.reduceMotion) {
-                        MaterialTheme.colorScheme.surface
-                    } else {
-                        MaterialTheme.colorScheme.surface.copy(alpha = if (appearance.isDark) 0.72f else 0.82f)
-                    }
+                    val switcherFillAlpha = resolveGlassChromeAlpha(
+                        isDark = appearance.isDark,
+                        glassClarity = appearance.glassClarity,
+                        reduceTransparency = appearance.reduceTransparency,
+                        increaseContrast = appearance.increaseContrast,
+                        reduceMotion = appearance.reduceMotion
+                    )
+                    val switcherRimIntensity = resolveRimIntensity(
+                        increaseContrast = appearance.increaseContrast,
+                        reduceMotion = appearance.reduceMotion
+                    ) * 0.75f
+                    val switcherGlassFill = MaterialTheme.colorScheme.surface.copy(alpha = switcherFillAlpha)
 
                     // Touch-reactive specular: highlight follows the fingertip and the
                     // capsule illuminates from within while pressed (Apple behaviour).
@@ -272,7 +281,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                 pressProgressProvider = { switcherPressProgress },
                                 outlineColor = MaterialTheme.colorScheme.outlineVariant
                             )
-                            .liquidGlassRim(switcherShape, appearance.isDark, intensity = 0.7f)
+                            .liquidGlassRim(switcherShape, appearance.isDark, intensity = switcherRimIntensity)
                     ) {
                         Row(
                             modifier = Modifier
@@ -287,7 +296,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
 
                             Row(
                                 modifier = Modifier
-                                    .heightIn(min = 44.dp)
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(switcherInnerRadius))
                                     .clickable(enabled = canPrev) { viewModel.loadPrevWeek() }
                                     .alpha(if (canPrev) 1f else 0.35f)
@@ -315,7 +324,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 44.dp)
+                                    .heightIn(min = 48.dp)
                                     .padding(horizontal = 4.dp)
                                     .clip(RoundedCornerShape(switcherInnerRadius))
                                     // Centre is a real button ONLY when it jumps back to the
@@ -379,7 +388,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
 
                             Row(
                                 modifier = Modifier
-                                    .heightIn(min = 44.dp)
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(switcherInnerRadius))
                                     .clickable(enabled = canNext) { viewModel.loadNextWeek() }
                                     .alpha(if (canNext) 1f else 0.35f)

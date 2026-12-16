@@ -1,5 +1,6 @@
 package by.schoolbypro.ui
 
+import by.schoolbypro.domain.model.NewMarkEvent
 import by.schoolbypro.worker.NotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -44,6 +45,44 @@ class NotificationNavigationTest {
             resolveNavigationTabForAction(
                 action = null,
                 targetTabExtra = "unknown"
+            )
+        )
+    }
+
+    @Test
+    fun `real grade 9 without dayLabel is not mislabeled as test notification`() {
+        val realMark = NewMarkEvent(
+            subject = "Физика",
+            grade = 9,
+            dayLabel = null,
+            markDisplay = "9"
+        )
+        assertEquals(
+            "Сегодня: Физика — 9",
+            NotificationHelper.resolveSingleMarkText(
+                isTest = false,
+                testMarkText = "Оценка 9 за работу на уроке",
+                todayLabel = "Сегодня",
+                event = realMark
+            )
+        )
+    }
+
+    @Test
+    fun `test notification uses dedicated test mark description`() {
+        val testMark = NewMarkEvent(
+            subject = "Математика",
+            grade = 9,
+            dayLabel = null,
+            markDisplay = "9"
+        )
+        assertEquals(
+            "Оценка 9 за работу на уроке",
+            NotificationHelper.resolveSingleMarkText(
+                isTest = true,
+                testMarkText = "Оценка 9 за работу на уроке",
+                todayLabel = "Сегодня",
+                event = testMark
             )
         )
     }

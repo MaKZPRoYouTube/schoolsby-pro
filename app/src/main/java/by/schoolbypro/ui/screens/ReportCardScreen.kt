@@ -132,7 +132,7 @@ fun ReportCardScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
-val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
+    val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val isBusy = state.isSyncingTermMarks || state.isPrefetchingWeeks
 

@@ -131,8 +131,9 @@ fun HomeScreen(
         )
     }
 
-    val greetingRes = remember {
-        when (LocalTime.now().hour) {
+    val currentHour = LocalTime.now().hour
+    val greetingRes = remember(currentHour) {
+        when (currentHour) {
             in 5..11 -> R.string.home_greeting_morning
             in 12..17 -> R.string.home_greeting_day
             else -> R.string.home_greeting_evening
@@ -167,7 +168,7 @@ fun HomeScreen(
     var topBarHeight by remember { mutableStateOf(fallbackTopClearance) }
     val listState = rememberLazyListState()
     val topBarHaze = LocalGlassChromeHaze.current
-val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
+    val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val pullRefreshState = rememberPullToRefreshState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
 

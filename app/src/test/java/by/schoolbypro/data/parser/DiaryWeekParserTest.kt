@@ -98,4 +98,35 @@ class DiaryWeekParserTest {
         assertEquals("9/10", math.mark)
         assertEquals(listOf(9, 10), math.numericGrades)
     }
+
+    @Test
+    fun `detects Russian test homework and ignores negated prefix false positives`() {
+        val html = """
+            <div class="db_week" id="db_week_2026-12-07_2">
+              <div class="db_days">
+                <div class="db_day">
+                  <table class="db_table" id="db_table_07.12.26">
+                    <thead><tr><th class="lesson">Понедельник, 07.12</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <td class="lesson"><span>1. Физика</span></td>
+                        <td class="ht"><span class="ht-text">Подготовиться к контрольной работе по § 5</span></td>
+                        <td class="mark"></td>
+                      </tr>
+                      <tr>
+                        <td class="lesson"><span>2. Химия</span></td>
+                        <td class="ht"><span class="ht-text">Обычная неконтрольная работа, § 3</span><a href="task.pdf" download>PDF</a></td>
+                        <td class="mark"></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+        """.trimIndent()
+        val lessons = DiaryWeekParser.parse(html).days.single().lessons
+        assertTrue(lessons[0].looksLikeUpcomingTest)
+        assertFalse(lessons[1].looksLikeUpcomingTest)
+        assertTrue(lessons[1].hasAttachment)
+    }
 }

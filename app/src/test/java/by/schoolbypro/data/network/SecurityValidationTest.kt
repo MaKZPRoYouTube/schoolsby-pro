@@ -94,6 +94,14 @@ class SecurityValidationTest {
             "https://schools.by:8443/news",
             sanitizeHttpUrl("schools.by:8443/news", requireHttps = true)
         )
+        assertEquals(
+            "https://schools.by/news",
+            sanitizeHttpUrl("schools.by/news", requireHttps = true)
+        )
+        assertEquals(
+            "https://schools.by/news",
+            sanitizeHttpUrl("schools.by/news", requireHttps = false)
+        )
     }
 
     @Test
@@ -212,12 +220,17 @@ class SecurityValidationTest {
         val ocspDesc = derTlv(0x30, ocspOid + derTlv(0x86, ocspUri))
 
         val caIssuersOid = byteArrayOf(0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02)
-        val caUri = "http://crt.sectigo.com/SectigoRSA.crt".toByteArray(Charsets.US_ASCII)
-        val caDesc = derTlv(0x30, caIssuersOid + derTlv(0x86, caUri))
+        val caUri1 = "http://crt.sectigo.com/SectigoRSA.crt".toByteArray(Charsets.US_ASCII)
+        val caUri2 = "https://crt.sectigo.com/SectigoECC.crt".toByteArray(Charsets.US_ASCII)
+        val caDesc1 = derTlv(0x30, caIssuersOid + derTlv(0x86, caUri1))
+        val caDesc2 = derTlv(0x30, caIssuersOid + derTlv(0x86, caUri2))
 
-        val aiaExtDer = derTlv(0x04, derTlv(0x30, ocspDesc + caDesc))
+        val aiaExtDer = derTlv(0x04, derTlv(0x30, ocspDesc + caDesc1 + caDesc2))
         assertEquals(
-            listOf("http://crt.sectigo.com/SectigoRSA.crt"),
+            listOf(
+                "http://crt.sectigo.com/SectigoRSA.crt",
+                "https://crt.sectigo.com/SectigoECC.crt"
+            ),
             SchoolsByTlsSupport.parseAiaExtensionBytes(aiaExtDer)
         )
         assertTrue(SchoolsByTlsSupport.parseAiaExtensionBytes(byteArrayOf(0x04, 0x7F, 0x01)).isEmpty())
@@ -319,8 +332,8 @@ class SecurityValidationTest {
         )
 
         val ordered = SchoolsByTlsSupport.orderCertificateChain(
-            initialChain = arrayOf(leaf),
-            fetchedIntermediates = listOf(int2, int1)
+            initialChain = arrayOf(leaf, int1),
+            fetchedIntermediates = listOf(int2, int1, FakeX509Certificate(byteArrayOf(2), null, subjectDn = "CN=Intermediate1", issuerDn = "CN=Intermediate2"))
         )
         assertEquals(3, ordered.size)
         assertEquals("CN=schools.by", ordered[0].subjectX500Principal.name)
@@ -663,5 +676,7 @@ class SecurityValidationTest {
         override fun addUnseenNewMarkKeys(keys: Collection<String>) = Unit
         override fun clearUnseenNewMarkKeys() = Unit
         override fun removeUnseenNewMarkKey(key: String) = Unit
+        override fun hasAskedNotificationPermission(): Boolean = false
+        override fun setNotificationPermissionAsked() = Unit
     }
 }

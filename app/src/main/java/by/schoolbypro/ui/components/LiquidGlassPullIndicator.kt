@@ -1,8 +1,6 @@
 package by.schoolbypro.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -17,9 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import by.schoolbypro.ui.theme.LocalAppearance
@@ -28,8 +23,8 @@ import by.schoolbypro.ui.theme.LocalAppearance
  * Liquid Glass pull-to-refresh indicator.
  *
  * A translucent glass disc seated below the status-bar inset (iOS-style) whose
- * scale/alpha follow the pull distance, with a thin accent arc inside. Replaces
- * the stock Material disc, which looked like a stray semicircle under the header.
+ * scale/alpha follow the pull distance, with a thin accent arc inside. Calibrated
+ * to the iOS 27 clarity slider and Reduce Transparency / Increase Contrast toggles.
  *
  * Must be passed as `PullToRefreshBox(indicator = { ... })` together with the same
  * `PullToRefreshState` that is given to the box itself.
@@ -45,13 +40,18 @@ fun BoxScope.LiquidGlassPullIndicator(
     val fraction = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1f)
     if (fraction <= 0.001f && !isRefreshing) return
 
-    val fill = if (appearance.reduceMotion) {
-        MaterialTheme.colorScheme.surface
-    } else if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.White.copy(alpha = 0.72f)
-    }
+    val fillAlpha = resolveGlassChromeAlpha(
+        isDark = isDark,
+        glassClarity = appearance.glassClarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
+    val rimIntensity = resolveRimIntensity(
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
+    val fill = MaterialTheme.colorScheme.surface.copy(alpha = fillAlpha)
 
     Box(
         modifier = Modifier
@@ -64,14 +64,11 @@ fun BoxScope.LiquidGlassPullIndicator(
                 scaleX = s
                 scaleY = s
             }
-            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.30f))
+            .liquidGlassShadow(CircleShape, elevation = 10.dp, isDark = isDark)
             .size(46.dp)
             .clip(CircleShape)
             .background(fill)
-            .border(
-                BorderStroke(0.75.dp, Color.White.copy(alpha = if (isDark) 0.30f else 0.85f)),
-                CircleShape
-            ),
+            .liquidGlassRim(CircleShape, isDark = isDark, intensity = rimIntensity),
         contentAlignment = Alignment.Center
     ) {
         CircularProgressIndicator(

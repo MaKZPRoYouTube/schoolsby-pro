@@ -6,6 +6,43 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta27] — 2026-12-16
+
+Доработка Liquid Glass по документации Apple iOS 26 (WWDC25 219/356) и iOS 27 (WWDC26):
+единая оптика для телефона и планшета, адаптация всех стеклянных элементов под слайдер
+прозрачности и настройки доступности, устранение дублирующих слоёв и доводка тач-целей.
+
+### Changed
+
+- **Единая оптика iOS 27 (`GlassKit`)**: вынесены общие резолверы прозрачности и кромки
+  (`resolveLensSurfaceAlpha`, `resolveGlassChromeAlpha`, `resolveTopBarSurfaceAlpha`,
+  `resolveDialogSurfaceAlpha`, `resolveRimIntensity`). Планшетный рейл навигации
+  (`LiquidGlassNavigationRail`), кнопки `LiquidGlassIconButton`, группы действий
+  `LiquidGlassActionGroup`, индикатор pull-to-refresh и переключатель недель Дневника теперь
+  динамически следуют слайдеру прозрачности стекла, `Reduce Transparency`,
+  `Increase Contrast` и приподнятой контрастности тёмного стекла (Dark Mode lightening),
+  как и нижний таб-бар.
+- **Стеклянная кромка iOS 27**: у `liquidGlassRim` усилено разграничение светлых и тёмных
+  кромок в тёмной теме и при `Increase Contrast` с защитой диапазона альфа-каналов.
+- **Топ-бар и `AppleGlassSlider`**: шапка учитывает `glassClarity` / `Reduce Transparency` /
+  `Increase Contrast` при размытии; слайдер получил высоту 48.dp, поддержку TalkBack
+  `SetProgress` и полупрозрачную стеклянную трансформацию бегунка при перетаскивании.
+- **Единый стиль диалогов и шторок**: `CaptchaDialog`, `InAppBrowserDialog` (добавлена
+  materialize-пружина) и шторка восстановления пароля на экране входа получили общую
+  кромку `liquidGlassRim` и калиброванную прозрачность.
+- **Экран новостей (`NewsScreen`)**: убран дублирующий фоновый слой `AmbientBackdrop` и
+  устранена коллизия `HazeState` с фоновыми вкладками, добавлено поглощение пустых
+  касаний на уровне оверлея.
+
+### Fixed
+
+- Доступные области касания ≥ 48.dp в `GlassActionSlot` (группа действий в шапке),
+  `TelegramPillChip`, `AppleGlassSlider` и кнопках переключения недель в `DiaryScreen`.
+- Восстановлена сборка и unit-тесты после рефакторинга `beta26`: удалён устаревший
+  `PrivacyPolicySheet.kt`, обновлён вызов `syncDiary(force = true)` в `DiarySyncWorker`,
+  добавлены `resolveSingleMarkText` в `NotificationHelper`, `FakeSessionStorage` и вызов
+  `dedupeDaysByDate` в тестах.
+
 ## [1.0.0-beta26] — 2026-12-16
 
 Сверка с WWDC25 «Get to know the new design system» (сессия 356) и её

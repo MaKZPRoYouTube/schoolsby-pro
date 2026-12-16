@@ -85,4 +85,40 @@ class TermMarksParserTest {
         assertEquals("Физика", items[1].subject)
         assertEquals("10", items[1].quarter1)
     }
+
+    @Test
+    fun `parses desktop table 6 7 and 8 column layouts without column spillover`() {
+        val html = """
+            <table class="db_last_table">
+                <tr><th>Предмет</th><th>I</th><th>II</th><th>III</th><th>IV</th><th>Год</th><th>Экз</th><th>Итог</th></tr>
+                <tr>
+                    <td>Информатика</td>
+                    <td>9</td><td>9</td><td>10</td><td>10</td><td>10</td>
+                </tr>
+                <tr>
+                    <td>История Беларуси</td>
+                    <td>8</td><td>9</td><td>9</td><td>9</td><td>9</td><td>9</td>
+                </tr>
+                <tr>
+                    <td>Беларуская мова</td>
+                    <td>8</td><td>8</td><td>9</td><td>9</td><td>9</td><td>10</td><td>9</td>
+                </tr>
+            </table>
+        """.trimIndent()
+
+        val items = TermMarksParser.parse(html)
+        assertEquals(3, items.size)
+
+        assertEquals("10", items[0].yearMark)
+        assertNull(items[0].examMark)
+        assertNull(items[0].finalMark)
+
+        assertEquals("9", items[1].yearMark)
+        assertNull(items[1].examMark)
+        assertEquals("9", items[1].finalMark)
+
+        assertEquals("9", items[2].yearMark)
+        assertEquals("10", items[2].examMark)
+        assertEquals("9", items[2].finalMark)
+    }
 }

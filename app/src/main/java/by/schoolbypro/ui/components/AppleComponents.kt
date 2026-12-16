@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -193,13 +194,18 @@ fun LiquidGlassIconButton(
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "glass_icon_btn_scale"
     )
-    val circleFill = if (appearance.reduceMotion) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-    } else if (appearance.isDark) {
-        Color.White.copy(alpha = 0.12f)
-    } else {
-        Color.White.copy(alpha = 0.60f)
-    }
+    val fillAlpha = resolveGlassChromeAlpha(
+        isDark = appearance.isDark,
+        glassClarity = appearance.glassClarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
+    val rimIntensity = resolveRimIntensity(
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
+    val circleFill = MaterialTheme.colorScheme.surface.copy(alpha = fillAlpha)
 
     Box(
         modifier = modifier
@@ -222,35 +228,10 @@ fun LiquidGlassIconButton(
                     scaleX = scale
                     scaleY = scale
                 }
-                .shadow(5.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.20f), spotColor = Color.Black.copy(alpha = 0.28f))
+                .liquidGlassShadow(CircleShape, elevation = 6.dp, isDark = appearance.isDark)
                 .clip(CircleShape)
                 .background(circleFill)
-                .drawWithCache {
-                    val zenithRim = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (appearance.isDark) 0.28f else 0.80f),
-                            Color.White.copy(alpha = if (appearance.isDark) 0.08f else 0.25f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = if (appearance.isDark) 0.22f else 0.06f)
-                        ),
-                        startY = 0f,
-                        endY = size.height
-                    )
-                    onDrawBehind {
-                        if (!appearance.reduceMotion) {
-                            drawRect(brush = zenithRim)
-                        }
-                    }
-                }
-                .border(
-                    width = 0.75.dp,
-                    color = if (appearance.isDark) {
-                        Color.White.copy(alpha = 0.32f)
-                    } else {
-                        Color.White.copy(alpha = 0.9f)
-                    },
-                    shape = CircleShape
-                ),
+                .liquidGlassRim(CircleShape, isDark = appearance.isDark, intensity = rimIntensity),
             contentAlignment = Alignment.Center
         ) {
             if (isLoading) {
@@ -289,39 +270,26 @@ fun LiquidGlassActionGroup(
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalAppearance.current
-    val fill = if (appearance.reduceMotion) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-    } else if (appearance.isDark) {
-        Color.White.copy(alpha = 0.12f)
-    } else {
-        Color.White.copy(alpha = 0.60f)
-    }
+    val fillAlpha = resolveGlassChromeAlpha(
+        isDark = appearance.isDark,
+        glassClarity = appearance.glassClarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
+    val rimIntensity = resolveRimIntensity(
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
+    val pillShape = remember { RoundedCornerShape(50) }
+    val fill = MaterialTheme.colorScheme.surface.copy(alpha = fillAlpha)
     Row(
         modifier = modifier
-            .shadow(6.dp, RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.20f), spotColor = Color.Black.copy(alpha = 0.28f))
-            .clip(RoundedCornerShape(50))
+            .liquidGlassShadow(pillShape, elevation = 6.dp, isDark = appearance.isDark)
+            .clip(pillShape)
             .background(fill)
-            .drawWithCache {
-                val zenith = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (appearance.isDark) 0.28f else 0.80f),
-                        Color.White.copy(alpha = if (appearance.isDark) 0.08f else 0.25f),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = if (appearance.isDark) 0.22f else 0.06f)
-                    ),
-                    startY = 0f,
-                    endY = size.height
-                )
-                onDrawBehind {
-                    if (!appearance.reduceMotion) drawRect(brush = zenith)
-                }
-            }
-            .border(
-                width = 0.75.dp,
-                color = if (appearance.isDark) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.9f),
-                shape = RoundedCornerShape(50)
-            )
-            .padding(horizontal = 3.dp, vertical = 3.dp),
+            .liquidGlassRim(pillShape, isDark = appearance.isDark, intensity = rimIntensity)
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         actions.forEachIndexed { index, action ->
@@ -329,7 +297,7 @@ fun LiquidGlassActionGroup(
                 Box(
                     modifier = Modifier
                         .width(0.5.dp)
-                        .height(20.dp)
+                        .height(22.dp)
                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
                 )
             }
@@ -348,13 +316,22 @@ private fun GlassActionSlot(action: GlassAction) {
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "glass_action_slot_scale"
     )
+    val pressGlowAlpha by animateFloatAsState(
+        targetValue = if (isPressed) {
+            if (appearance.isDark) 0.16f else 0.12f
+        } else 0f,
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 100),
+        label = "glass_action_slot_glow"
+    )
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = pressGlowAlpha))
             .clickable(
+                enabled = !action.isLoading,
                 interactionSource = interactionSource,
-                indication = null,
+                indication = androidx.compose.material3.ripple(bounded = false, radius = 22.dp),
                 role = Role.Button,
                 onClick = action.onClick
             )
@@ -939,6 +916,13 @@ fun AppleGlassSlider(
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "glass_slider_thumb_scale"
     )
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (dragging && !appearance.reduceMotion && !appearance.increaseContrast) 0.62f else {
+            if (appearance.isDark) 0.92f else 1f
+        },
+        animationSpec = if (appearance.reduceMotion) tween(0) else tween(120),
+        label = "glass_slider_thumb_alpha"
+    )
     val min = valueRange.start
     val max = valueRange.endInclusive
     val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
@@ -950,9 +934,20 @@ fun AppleGlassSlider(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .semantics(mergeDescendants = false) {
                 progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange)
+                if (enabled) {
+                    setProgress { target ->
+                        val clamped = target.coerceIn(min, max)
+                        if (clamped != value) {
+                            onValueChange(clamped)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
             }
             .then(
                 if (enabled) {
@@ -1010,7 +1005,8 @@ fun AppleGlassSlider(
                 .clip(RoundedCornerShape(50))
                 .background(MaterialTheme.colorScheme.primary)
         )
-        // Glass thumb: wide capsule that stretches further while dragging (Apple).
+        // Glass thumb: wide capsule that stretches and reveals glass optics while dragging (Apple WWDC25/26).
+        val thumbShape = RoundedCornerShape(50)
         Box(
             modifier = Modifier
                 .offset { IntOffset(((trackWidth - thumbWidth) * fraction).toPx().toInt(), 0) }
@@ -1020,31 +1016,13 @@ fun AppleGlassSlider(
                     scaleX = thumbScale
                     scaleY = 1f + (thumbScale - 1f) * 0.4f
                 }
-                .shadow(6.dp, RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.35f))
-                .clip(RoundedCornerShape(50))
-                .background(
-                    if (appearance.isDark) Color.White.copy(alpha = 0.92f) else Color.White
-                )
-                .drawWithCache {
-                    val sheen = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (appearance.isDark) 0.55f else 0.65f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = if (appearance.isDark) 0.18f else 0.08f)
-                        ),
-                        startY = 0f,
-                        endY = size.height
-                    )
-                    onDrawBehind { drawRect(brush = sheen) }
-                }
-                .border(
-                    width = 0.75.dp,
-                    color = if (appearance.isDark) {
-                        Color.White.copy(alpha = 0.45f)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    },
-                    shape = RoundedCornerShape(50)
+                .liquidGlassShadow(thumbShape, elevation = 6.dp, isDark = appearance.isDark)
+                .clip(thumbShape)
+                .background(Color.White.copy(alpha = thumbAlpha))
+                .liquidGlassRim(
+                    shape = thumbShape,
+                    isDark = appearance.isDark,
+                    intensity = if (dragging) 1.2f else 0.8f
                 )
         )
     }
@@ -1247,17 +1225,36 @@ fun LiquidGlassNavigationRail(
     val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
     val railShape = remember { RoundedCornerShape(outerRadius) }
     val hazeStyle = rememberGlassHazeStyle(appearance.isDark, primary)
-    val blurActive = hazeState != null && !appearance.reduceMotion
+    val blurActive = hazeState != null && !appearance.reduceMotion && !appearance.increaseContrast
     // Same lensing optics as the phone tab bar (continuity across form factors);
     // below API 31 the library/Haze fallbacks take over.
     val lensActive = backdrop != null && android.os.Build.VERSION.SDK_INT >= 31 &&
-        !appearance.reduceMotion && !appearance.powerSavingMode
+        !appearance.reduceMotion && !appearance.powerSavingMode && !appearance.increaseContrast
     val glassFill = when {
         lensActive -> Color.Transparent
         appearance.reduceMotion -> surface
+        appearance.increaseContrast -> surface.copy(alpha = if (appearance.isDark) 0.92f else 0.96f)
         blurActive -> surface.copy(alpha = 0.04f)
-        else -> surface.copy(alpha = if (appearance.isDark) 0.80f else 0.88f)
+        else -> surface.copy(
+            alpha = resolveGlassChromeAlpha(
+                isDark = appearance.isDark,
+                glassClarity = appearance.glassClarity,
+                reduceTransparency = appearance.reduceTransparency,
+                increaseContrast = appearance.increaseContrast,
+                reduceMotion = false
+            )
+        )
     }
+    val lensSurfaceAlpha = resolveLensSurfaceAlpha(
+        isDark = appearance.isDark,
+        glassClarity = appearance.glassClarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast
+    )
+    val rimIntensity = resolveRimIntensity(
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    )
 
     Box(
         modifier = modifier
@@ -1282,8 +1279,8 @@ fun LiquidGlassNavigationRail(
                         highlight = { null },
                         shadow = { null },
                         onDrawSurface = {
-                            drawRect(surface.copy(alpha = if (appearance.isDark) 0.18f else 0.24f))
-                            drawRect(Color.White.copy(alpha = if (appearance.isDark) 0.10f else 0.06f))
+                            drawRect(surface.copy(alpha = lensSurfaceAlpha))
+                            drawRect(Color.White.copy(alpha = if (appearance.isDark) 0.12f else 0.06f))
                         }
                     )
                     blurActive -> Modifier.hazeChild(hazeState!!, hazeStyle) {
@@ -1293,7 +1290,7 @@ fun LiquidGlassNavigationRail(
                 }
             )
             .background(glassFill)
-            .liquidGlassRim(railShape, appearance.isDark)
+            .liquidGlassRim(railShape, appearance.isDark, intensity = rimIntensity)
             .padding(horizontal = innerInset, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1304,19 +1301,25 @@ fun LiquidGlassNavigationRail(
         ) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
-                val contentColor = if (selected) {
-                    primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                val contentColor = when {
+                    selected -> primary
+                    appearance.increaseContrast -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 val bgColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        primary.copy(alpha = if (appearance.isDark) 0.24f else 0.13f)
-                    } else {
-                        Color.Transparent
+                    targetValue = when {
+                        selected && appearance.increaseContrast && appearance.isDark -> Color(0xFF2C2C2E)
+                        selected && appearance.increaseContrast -> Color.White
+                        selected -> primary.copy(alpha = if (appearance.isDark) 0.24f else 0.13f)
+                        else -> Color.Transparent
                     },
                     animationSpec = tween(if (appearance.reduceMotion) 0 else 150),
                     label = "rail_pill_bg_$index"
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected && !appearance.reduceMotion) 1.08f else 1f,
+                    animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Capsule,
+                    label = "rail_icon_scale_$index"
                 )
                 Column(
                     modifier = Modifier
@@ -1327,8 +1330,12 @@ fun LiquidGlassNavigationRail(
                         .then(
                             if (selected && !appearance.reduceMotion) {
                                 Modifier.border(
-                                    width = 0.6.dp,
-                                    color = Color.White.copy(alpha = if (appearance.isDark) 0.16f else 0.72f),
+                                    width = if (appearance.increaseContrast) 1.dp else 0.6.dp,
+                                    color = when {
+                                        appearance.increaseContrast -> primary.copy(alpha = 0.65f)
+                                        appearance.isDark -> Color.White.copy(alpha = 0.20f)
+                                        else -> Color.White.copy(alpha = 0.85f)
+                                    },
                                     shape = RoundedCornerShape(innerRadius)
                                 )
                             } else Modifier
@@ -1347,7 +1354,12 @@ fun LiquidGlassNavigationRail(
                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                         contentDescription = item.label,
                         tint = contentColor,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(

@@ -103,6 +103,9 @@ interface SessionStorage {
     fun addUnseenNewMarkKeys(keys: Collection<String>)
     fun clearUnseenNewMarkKeys()
     fun removeUnseenNewMarkKey(key: String)
+
+    fun hasAskedNotificationPermission(): Boolean
+    fun setNotificationPermissionAsked()
 }
 
 class EncryptedSessionStorage(context: Context) : SessionStorage {
@@ -451,6 +454,13 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         }
     }
 
+    override fun hasAskedNotificationPermission(): Boolean =
+        prefs.getBoolean(KEY_NOTIF_PERMISSION_ASKED, false)
+
+    override fun setNotificationPermissionAsked() {
+        prefs.edit().putBoolean(KEY_NOTIF_PERMISSION_ASKED, true).apply()
+    }
+
     companion object {
         const val THEME_SYSTEM = 0
         const val THEME_LIGHT = 1
@@ -486,5 +496,6 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         private const val KEY_LANGUAGE_CODE = "language_code"
         private const val KEY_COMPLETED_HOMEWORK = "completed_homework_keys"
         private const val KEY_UNSEEN_NEW_MARKS = "unseen_new_mark_keys"
+        private const val KEY_NOTIF_PERMISSION_ASKED = "notif_permission_asked"
     }
 }
