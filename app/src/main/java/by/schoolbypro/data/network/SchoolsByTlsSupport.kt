@@ -674,6 +674,8 @@ object SchoolsByTlsSupport {
             domainFallbackDelegate?.let(::createExtensions)
 
         private fun createExtensions(tm: X509ExtendedTrustManager): X509TrustManagerExtensions? {
+            // X509TrustManagerExtensions exists only on API 28+; never touch the class below.
+            if (android.os.Build.VERSION.SDK_INT < 28) return null
             return runCatching {
                 val method = tm.javaClass.getMethod(
                     "checkServerTrusted",

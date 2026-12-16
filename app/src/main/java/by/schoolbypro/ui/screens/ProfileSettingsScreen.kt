@@ -681,7 +681,9 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                 context.packageManager.getPackageInfo(context.packageName, 0)
                             }.getOrNull()
                             val verName = pkgInfo?.versionName ?: "1.0"
-                            val verCode = pkgInfo?.longVersionCode ?: 1L
+                            val verCode = pkgInfo?.let {
+                                if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong()
+                            } ?: 1L
                             val diagInfo = buildString {
                                 append("Scholar (schools.by)\n")
                                 append("Version: $verName ($verCode)\n")

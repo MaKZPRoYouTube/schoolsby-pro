@@ -1248,8 +1248,10 @@ fun LiquidGlassNavigationRail(
     val railShape = remember { RoundedCornerShape(outerRadius) }
     val hazeStyle = rememberGlassHazeStyle(appearance.isDark, primary)
     val blurActive = hazeState != null && !appearance.reduceMotion
-    // Same lensing optics as the phone tab bar (continuity across form factors).
-    val lensActive = backdrop != null && !appearance.reduceMotion && !appearance.powerSavingMode
+    // Same lensing optics as the phone tab bar (continuity across form factors);
+    // below API 31 the library/Haze fallbacks take over.
+    val lensActive = backdrop != null && android.os.Build.VERSION.SDK_INT >= 31 &&
+        !appearance.reduceMotion && !appearance.powerSavingMode
     val glassFill = when {
         lensActive -> Color.Transparent
         appearance.reduceMotion -> surface

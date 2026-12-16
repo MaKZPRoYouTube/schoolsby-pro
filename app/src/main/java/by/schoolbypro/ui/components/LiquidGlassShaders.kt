@@ -137,15 +137,18 @@ private const val AMBIENT_SILK_AGSL = """
 @Composable
 fun rememberLiquidGlassShader(): RuntimeShader? {
     return remember {
-        // minSdk 33 guarantees AGSL support; unsupported drivers fail gracefully.
-        runCatching { RuntimeShader(LIQUID_GLASS_CAPSULE_AGSL) }.getOrNull()
+        // AGSL RuntimeShader needs API 33+; below that the surface falls back to a
+        // flat fill with rim (see liquidGlassSurface). Never touch the class under 33.
+        if (android.os.Build.VERSION.SDK_INT < 33) null
+        else runCatching { RuntimeShader(LIQUID_GLASS_CAPSULE_AGSL) }.getOrNull()
     }
 }
 
 @Composable
 fun rememberAmbientSilkShader(): RuntimeShader? {
     return remember {
-        runCatching { RuntimeShader(AMBIENT_SILK_AGSL) }.getOrNull()
+        if (android.os.Build.VERSION.SDK_INT < 33) null
+        else runCatching { RuntimeShader(AMBIENT_SILK_AGSL) }.getOrNull()
     }
 }
 
@@ -178,7 +181,7 @@ fun Modifier.liquidGlassSurface(
     }
 
     onDrawBehind {
-        if (!powerSavingMode && shader != null && shaderBrush != null && size.width > 1f && size.height > 1f) {
+        if (!powerSavingMode && android.os.Build.VERSION.SDK_INT >= 33 && shader != null && shaderBrush != null && size.width > 1f && size.height > 1f) {
             val origin = lightOriginProvider()
             val press = pressProgressProvider().coerceIn(0f, 1f)
             shader.setFloatUniform("uSize", size.width, size.height)

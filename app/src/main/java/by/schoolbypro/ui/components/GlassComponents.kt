@@ -535,8 +535,10 @@ fun LiquidGlassBottomBar(
     val pillShape = remember { RoundedCornerShape(innerRadius) }
     val hazeStyle = rememberGlassHazeStyle(isDark, primary)
     val blurActive = hazeState != null && !appearance.reduceMotion
-    // SPIKE: true lensing samples the recorded backdrop layer; Haze remains the fallback.
-    val lensActive = backdrop != null && !appearance.reduceMotion && !appearance.powerSavingMode
+    // True lensing samples the recorded backdrop layer (API 31+ RenderEffect tier,
+    // 33+ lens shader inside the library); below 31 Haze's own fallback takes over.
+    val lensActive = backdrop != null && android.os.Build.VERSION.SDK_INT >= 31 &&
+        !appearance.reduceMotion && !appearance.powerSavingMode
 
     val barFill = when {
         lensActive -> Color.Transparent

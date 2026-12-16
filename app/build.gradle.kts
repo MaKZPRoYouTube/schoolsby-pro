@@ -53,7 +53,10 @@ android {
 
     defaultConfig {
         applicationId = "by.schoolbypro"
-        minSdk = 33 // Android 13
+        // API 26 (Android 8.0): java.time floor. Covers legacy Huawei/MediaPad EMUI
+        // tablets (API 26-32) that previously failed install with minSdk 33; glass
+        // features degrade gracefully (33+ lens, 31+ blur, else translucent veil).
+        minSdk = 26
         targetSdk = 35
         versionCode = 27
         versionName = "1.0.0-beta26"

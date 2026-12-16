@@ -174,7 +174,9 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
-        window.isNavigationBarContrastEnforced = false
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         val app = application as SchoolByApplication
         val repository = app.repository
@@ -254,7 +256,9 @@ class MainActivity : ComponentActivity() {
                             statusBarStyle = barStyle,
                             navigationBarStyle = barStyle
                         )
-                        this@MainActivity.window.isNavigationBarContrastEnforced = false
+                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            this@MainActivity.window.isNavigationBarContrastEnforced = false
+                        }
                     }
 
                     val authViewModel: AuthViewModel = viewModel {
