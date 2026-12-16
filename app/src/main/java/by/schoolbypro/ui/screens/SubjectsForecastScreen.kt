@@ -308,10 +308,16 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
-                            QuarterProgressChart(
-                                points = state.gpaTrend,
-                                compactHeight = 88.dp
-                            )
+                            Crossfade(
+                                targetState = state.gpaTrend,
+                                animationSpec = if (appearance.reduceMotion) androidx.compose.animation.core.tween(0) else androidx.compose.animation.core.tween(260),
+                                label = "subjects_gpa_chart_crossfade"
+                            ) { trend ->
+                                QuarterProgressChart(
+                                    points = trend,
+                                    compactHeight = 88.dp
+                                )
+                            }
                         }
                     }
                 }
@@ -435,7 +441,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
             onDismissRequest = { viewModel.closeSimulation() },
             sheetState = sheetState,
             dragHandle = null,
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             SubjectForecastSheet(

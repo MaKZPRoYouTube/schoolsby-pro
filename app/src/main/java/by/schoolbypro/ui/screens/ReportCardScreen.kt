@@ -199,7 +199,13 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                 style = MaterialTheme.typography.bodySmall.withTabularNumerals(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            AnimatedVisibility(visible = isBusy) {
+                            AnimatedVisibility(
+                                visible = isBusy,
+                                enter = if (appearance.reduceMotion) androidx.compose.animation.EnterTransition.None
+                                    else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
+                                exit = if (appearance.reduceMotion) androidx.compose.animation.ExitTransition.None
+                                    else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+                            ) {
                                 Column {
                                     Spacer(modifier = Modifier.height(6.dp))
                                     AppleStatusPill(

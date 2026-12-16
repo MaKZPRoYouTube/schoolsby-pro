@@ -1,6 +1,7 @@
 package by.schoolbypro.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -263,7 +264,11 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                 )
                                 AnimatedVisibility(
                                     visible = state.isPrefetchingWeeks ||
-                                        (state.isSyncing && state.overallAverage == 0.0)
+                                        (state.isSyncing && state.overallAverage == 0.0),
+                                    enter = if (appearance.reduceMotion) androidx.compose.animation.EnterTransition.None
+                                        else androidx.compose.animation.fadeIn(tween(150)),
+                                    exit = if (appearance.reduceMotion) androidx.compose.animation.ExitTransition.None
+                                        else androidx.compose.animation.fadeOut(tween(150))
                                 ) {
                                     Column {
                                         Spacer(modifier = Modifier.height(6.dp))
@@ -317,10 +322,16 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
-                            QuarterProgressChart(
-                                points = state.gpaTrend,
-                                compactHeight = 94.dp
-                            )
+                            Crossfade(
+                                targetState = state.gpaTrend,
+                                animationSpec = if (appearance.reduceMotion) androidx.compose.animation.core.tween(0) else androidx.compose.animation.core.tween(260),
+                                label = "home_gpa_chart_crossfade"
+                            ) { trend ->
+                                QuarterProgressChart(
+                                    points = trend,
+                                    compactHeight = 94.dp
+                                )
+                            }
                         }
                     }
                 }
@@ -464,17 +475,28 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                     }
 
                     if (state.unseenNewMarksCount > 0) {
-                        TextButton(
-                            onClick = { viewModel.markAllMarksSeen() },
-                            modifier = Modifier.testTag("home_mark_all_read_button")
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(50))
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { viewModel.markAllMarksSeen() }
+                                .padding(horizontal = 10.dp)
+                                .testTag("home_mark_all_read_button"),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = AppIcons.DoneAll,
                                 contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.home_mark_read_all), fontSize = 12.sp)
+                            Text(
+                                text = stringResource(R.string.home_mark_read_all),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }

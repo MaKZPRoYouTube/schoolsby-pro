@@ -69,6 +69,7 @@ import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.model.DayWithLessons
+import by.schoolbypro.ui.components.AppleSprings
 import by.schoolbypro.ui.components.AppleChecklistButton
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
@@ -233,7 +234,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                     var switcherPressed by remember { mutableStateOf(false) }
                     val switcherPressProgress by animateFloatAsState(
                         targetValue = if (switcherPressed && !appearance.reduceMotion) 1f else 0f,
-                        animationSpec = if (appearance.reduceMotion) tween(0) else spring(stiffness = 560f, dampingRatio = 0.72f),
+                        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
                         label = "week_switcher_press"
                     )
 
@@ -425,7 +426,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                             val dir = state.weekTransitionDirection
                             if (dir != 0) {
                                 (fadeIn(tween(170)) + slideInHorizontally(
-                                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
+                                    animationSpec = AppleSprings.OffsetTransition
                                 ) { width -> dir * (width / 4) }) togetherWith
                                     (fadeOut(tween(120)) + slideOutHorizontally(tween(150)) { width -> -dir * (width / 6) })
                             } else {

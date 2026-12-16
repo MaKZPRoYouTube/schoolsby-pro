@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,12 +54,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -115,6 +120,7 @@ fun LoginScreen(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    val togglePasswordDesc = stringResource(R.string.login_password_label)
     var showForgotSheet by remember { mutableStateOf(false) }
     var showResetWebDialog by remember { mutableStateOf(false) }
 
@@ -233,14 +239,13 @@ fun LoginScreen(
                         .testTag("open_reset_password_in_app")
                 )
 
-                TextButton(
+                AppleTintedCapsuleButton(
+                    text = stringResource(R.string.common_close),
                     onClick = { showForgotSheet = false },
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Text(stringResource(R.string.common_close))
-                }
+                        .wrapContentWidth()
+                )
 
                 Spacer(modifier = Modifier.height(6.dp))
             }
@@ -436,7 +441,11 @@ fun LoginScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                AnimatedVisibility(visible = state.isLoading) {
+                                AnimatedVisibility(
+                                    visible = state.isLoading,
+                                    enter = if (appearance.reduceMotion) EnterTransition.None else fadeIn(tween(150)),
+                                    exit = if (appearance.reduceMotion) ExitTransition.None else fadeOut(tween(150))
+                                ) {
                                     AppleStatusPill(
                                         text = stringResource(R.string.login_connecting),
                                         isLoading = true
@@ -557,13 +566,21 @@ fun LoginScreen(
                                                 .testTag("password_input")
                                         )
                                     }
-                                    IconButton(
-                                        onClick = { passwordVisible = !passwordVisible },
-                                        modifier = Modifier.testTag("toggle_password_visibility")
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                                passwordVisible = !passwordVisible
+                                            }
+                                            .semantics {
+                                                contentDescription = togglePasswordDesc
+                                            }
+                                            .testTag("toggle_password_visibility"),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = if (passwordVisible) AppIcons.VisibilityOff else AppIcons.Visibility,
-                                            contentDescription = stringResource(R.string.login_password_label),
+                                            contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -577,19 +594,19 @@ fun LoginScreen(
                                     .padding(top = 2.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
-                                TextButton(
-                                    onClick = { showForgotSheet = true },
+                                Text(
+                                    text = stringResource(R.string.login_forgot_password),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
+                                        .wrapContentHeight()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showForgotSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                         .testTag("forgot_password_button")
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.login_forgot_password),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                )
                             }
 
                             val authError = state.errorRes?.let { stringResource(it) } ?: state.errorMessage

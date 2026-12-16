@@ -438,15 +438,11 @@ fun VerificationNeededBanner(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            TextButton(
+            AppleTintedCapsuleButton(
+                text = stringResource(R.string.verification_needed_action),
                 onClick = onVerify,
                 modifier = Modifier.testTag("verification_needed_action")
-            ) {
-                Text(
-                    text = stringResource(R.string.verification_needed_action),
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            )
         }
     }
 }

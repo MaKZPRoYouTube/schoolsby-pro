@@ -39,6 +39,11 @@ object AppleSprings {
         dampingRatio = 0.78f,
         stiffness = 440f
     )
+    /** IntOffset twin of [Transition] for slideIn/Out animations. */
+    val OffsetTransition: SpringSpec<androidx.compose.ui.unit.IntOffset> = spring(
+        dampingRatio = 0.86f,
+        stiffness = 380f
+    )
 }
 
 private const val LIQUID_GLASS_CAPSULE_AGSL = """

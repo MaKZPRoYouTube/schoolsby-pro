@@ -568,10 +568,7 @@ internal fun MainAppContent(
                         EnterTransition.None
                     } else {
                         fadeIn(tween(180)) + slideInVertically(
-                            animationSpec = androidx.compose.animation.core.spring(
-                                dampingRatio = 0.86f,
-                                stiffness = 380f
-                            )
+                            animationSpec = by.schoolbypro.ui.components.AppleSprings.OffsetTransition
                         ) { it / 12 }
                     },
                     exit = if (appearance.reduceMotion) {

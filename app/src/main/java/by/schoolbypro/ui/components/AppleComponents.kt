@@ -58,8 +58,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -210,14 +218,19 @@ fun LiquidGlassIconButton(
                     scaleX = scale
                     scaleY = scale
                 }
+                .shadow(5.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.20f), spotColor = Color.Black.copy(alpha = 0.28f))
                 .clip(CircleShape)
                 .background(circleFill)
                 .drawWithCache {
                     val zenithRim = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.70f),
-                            Color.Transparent
-                        )
+                            Color.White.copy(alpha = if (appearance.isDark) 0.28f else 0.80f),
+                            Color.White.copy(alpha = if (appearance.isDark) 0.08f else 0.25f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = if (appearance.isDark) 0.22f else 0.06f)
+                        ),
+                        startY = 0f,
+                        endY = size.height
                     )
                     onDrawBehind {
                         if (!appearance.reduceMotion) {
@@ -228,9 +241,9 @@ fun LiquidGlassIconButton(
                 .border(
                     width = 0.75.dp,
                     color = if (appearance.isDark) {
-                        Color.White.copy(alpha = 0.18f)
+                        Color.White.copy(alpha = 0.32f)
                     } else {
-                        Color.White.copy(alpha = 0.85f)
+                        Color.White.copy(alpha = 0.9f)
                     },
                     shape = CircleShape
                 ),
@@ -420,7 +433,8 @@ fun <T> AppleSegmentedControl(
     val trackBg = if (appearance.isDark) {
         Color.White.copy(alpha = 0.09f)
     } else {
-        Color.White.copy(alpha = 0.46f)
+        // Themed muted track so the white glass thumb separates from it on white cards.
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
     }
     // Glass thumb: translucent fill over the track with a specular rim (Apple segmented style).
     // Clarity slider and Reduce Transparency densify it; Increase Contrast makes it solid
@@ -488,9 +502,13 @@ fun <T> AppleSegmentedControl(
                 .drawWithCache {
                     val topRim = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.75f),
-                            Color.Transparent
-                        )
+                            Color.White.copy(alpha = if (appearance.isDark) 0.30f else 0.85f),
+                            Color.White.copy(alpha = if (appearance.isDark) 0.10f else 0.30f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = if (appearance.isDark) 0.20f else 0.05f)
+                        ),
+                        startY = 0f,
+                        endY = size.height
                     )
                     onDrawBehind {
                         if (!appearance.reduceMotion) {
@@ -698,10 +716,13 @@ fun AppleLinearLoadingBar(
     visible: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val appearance = LocalAppearance.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(150)) + expandVertically(tween(150)),
-        exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
+        enter = if (appearance.reduceMotion) androidx.compose.animation.EnterTransition.None
+            else fadeIn(tween(150)) + expandVertically(tween(150)),
+        exit = if (appearance.reduceMotion) androidx.compose.animation.ExitTransition.None
+            else fadeOut(tween(150)) + shrinkVertically(tween(150)),
         modifier = modifier
     ) {
         LinearProgressIndicator(
@@ -778,6 +799,135 @@ fun AppleSheetGrabber(modifier: Modifier = Modifier) {
 }
 
 /**
+ * iOS-style glass slider: thin track, round translucent thumb with specular rim and
+ * shadow that swells while dragging. Tap-to-position and drag both supported.
+ */
+@Composable
+fun AppleGlassSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    enabled: Boolean = true
+) {
+    val appearance = LocalAppearance.current
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var dragging by remember { mutableStateOf(false) }
+    val thumbScale by animateFloatAsState(
+        targetValue = if (dragging && !appearance.reduceMotion) 1.18f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+        label = "glass_slider_thumb_scale"
+    )
+    val min = valueRange.start
+    val max = valueRange.endInclusive
+    val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
+    val thumbSize = 28.dp
+    val trackHeight = 4.dp
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .semantics(mergeDescendants = false) {
+                progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange)
+            }
+            .then(
+                if (enabled) {
+                    Modifier.pointerInput(valueRange) {
+                        fun valueAt(x: Float): Float {
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val thumbPx = with(density) { thumbSize.toPx() }
+                            val usable = (w - thumbPx).coerceAtLeast(1f)
+                            val f = ((x - thumbPx / 2f) / usable).coerceIn(0f, 1f)
+                            return min + f * (max - min)
+                        }
+                        detectTapGestures { offset ->
+                            onValueChange(valueAt(offset.x))
+                        }
+                    }.pointerInput(valueRange) {
+                        fun valueAt(x: Float): Float {
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val thumbPx = with(density) { thumbSize.toPx() }
+                            val usable = (w - thumbPx).coerceAtLeast(1f)
+                            val f = ((x - thumbPx / 2f) / usable).coerceIn(0f, 1f)
+                            return min + f * (max - min)
+                        }
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                dragging = true
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onValueChange(valueAt(offset.x))
+                            },
+                            onDragEnd = { dragging = false },
+                            onDragCancel = { dragging = false }
+                        ) { change, _ ->
+                            change.consume()
+                            onValueChange(valueAt(change.position.x))
+                        }
+                    }
+                } else Modifier
+            )
+            .alpha(if (enabled) 1f else 0.5f),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val trackWidth = maxWidth
+        // Inactive track
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        // Active track (extends to the thumb centre, like iOS)
+        Box(
+            modifier = Modifier
+                .width((trackWidth - thumbSize) * fraction + thumbSize / 2)
+                .height(trackHeight)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        // Glass thumb
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(((trackWidth - thumbSize) * fraction).toPx().toInt(), 0) }
+                .size(thumbSize)
+                .graphicsLayer {
+                    scaleX = thumbScale
+                    scaleY = thumbScale
+                }
+                .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.35f))
+                .clip(CircleShape)
+                .background(
+                    if (appearance.isDark) Color.White.copy(alpha = 0.92f) else Color.White
+                )
+                .drawWithCache {
+                    val sheen = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (appearance.isDark) 0.55f else 0.65f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = if (appearance.isDark) 0.18f else 0.08f)
+                        ),
+                        startY = 0f,
+                        endY = size.height
+                    )
+                    onDrawBehind { drawRect(brush = sheen) }
+                }
+                .border(
+                    width = 0.75.dp,
+                    color = if (appearance.isDark) {
+                        Color.White.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    },
+                    shape = CircleShape
+                )
+        )
+    }
+}
+
+/**
  * Primary filled Apple capsule CTA with press spring physics and inline loading state.
  */
 @Composable
@@ -820,6 +970,27 @@ fun ApplePrimaryCapsuleButton(
         color = containerColor,
         contentColor = contentColor
     ) {
+      Box {
+        // Tinted-glass sheen: zenith light over the tint + faint bottom shade,
+        // so the prominent button reads as coloured glass, not flat paint.
+        if (!appearance.reduceMotion) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithCache {
+                        val sheen = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (appearance.isDark) 0.20f else 0.28f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.10f)
+                            ),
+                            startY = 0f,
+                            endY = size.height
+                        )
+                        onDrawBehind { drawRect(brush = sheen) }
+                    }
+            )
+        }
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -851,6 +1022,7 @@ fun ApplePrimaryCapsuleButton(
                 overflow = TextOverflow.Ellipsis
             )
         }
+      }
     }
 }
 

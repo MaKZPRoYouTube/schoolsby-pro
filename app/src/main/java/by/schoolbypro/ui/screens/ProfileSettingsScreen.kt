@@ -44,7 +44,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,6 +74,8 @@ import by.schoolbypro.ui.components.AppleGroupedRow
 import by.schoolbypro.ui.components.AppleInsetSection
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.ApplePrimaryCapsuleButton
+import by.schoolbypro.ui.components.AppleTintedCapsuleButton
+import by.schoolbypro.ui.components.AppleGlassSlider
 import by.schoolbypro.ui.components.AppleSegmentedControl
 import by.schoolbypro.ui.components.AppleSprings
 import by.schoolbypro.ui.components.AppleStatusPill
@@ -164,9 +165,10 @@ fun ProfileSettingsScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+                AppleTintedCapsuleButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { showLogoutDialog = false }
+                )
             }
         )
     }
@@ -512,7 +514,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        Slider(
+                        AppleGlassSlider(
                             value = state.glassClarity,
                             onValueChange = { settingsViewModel.setGlassClarity(it) },
                             valueRange = 0f..1f,
