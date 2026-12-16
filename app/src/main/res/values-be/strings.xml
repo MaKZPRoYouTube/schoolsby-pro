@@ -209,6 +209,10 @@
     <!-- Notifications -->
     <string name="notif_group_name">Школьныя апавяшчэнні</string>
     <string name="notif_channel_name">Новыя адзнакі</string>
+    <string name="update_available_title">Даступная новая версія</string>
+    <string name="update_available_body">Выйшла версія %1$s. Абнавіце прыкладанне, каб атрымаць новыя функцыі і выпраўленні.</string>
+    <string name="update_open">Абнавіць</string>
+    <string name="update_later">Пазней</string>
     <string name="notif_channel_desc">Апавяшчэнні пра новыя адзнакі з электроннага дзённіка</string>
     <string name="notif_single_mark_title">Новая адзнака: %1$s (%2$s)</string>
     <string name="notif_multi_mark_title">Новыя адзнакі (%1$d)</string>

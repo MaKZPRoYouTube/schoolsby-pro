@@ -201,6 +201,10 @@
     <!-- Notifications -->
     <string name="notif_group_name">School Notifications</string>
     <string name="notif_channel_name">New Marks</string>
+    <string name="update_available_title">New version available</string>
+    <string name="update_available_body">Version %1$s is out. Update the app to get new features and fixes.</string>
+    <string name="update_open">Update</string>
+    <string name="update_later">Later</string>
     <string name="notif_channel_desc">Alerts for new grades from your electronic diary</string>
     <string name="notif_single_mark_title">New mark: %1$s (%2$s)</string>
     <string name="notif_multi_mark_title">New marks (%1$d)</string>

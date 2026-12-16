@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -505,10 +506,14 @@ class HomeViewModel(
         if (_uiState.value.isSyncing) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncing = true, syncError = null, syncErrorRes = null)
-            if (repository.getClassName().isNullOrBlank()) {
-                repository.refreshProfile()
-            }
-            val result = repository.syncDiary(force = force)
+            try {
+                if (repository.getClassName().isNullOrBlank()) {
+                    repository.refreshProfile()
+                }
+                // Safety net: a stuck sync must never leave isSyncing (and the
+                // pull-to-refresh/loading pills) spinning forever.
+                val result = withTimeoutOrNull(90_000L) { repository.syncDiary(force = force) }
+                    ?: Result.failure(java.io.IOException("Sync timed out"))
             val ex = result.exceptionOrNull()
             val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
             val needsVerification = ex is CaptchaRequiredException && captchaUrl != null
@@ -528,6 +533,11 @@ class HomeViewModel(
                 calendarStatus = BelarusSchoolCalendar.getStatus(className = repository.getClassName()),
                 lastSyncTimestamp = repository.getLastSyncTimestamp()
             )
+            } finally {
+                if (_uiState.value.isSyncing) {
+                    _uiState.value = _uiState.value.copy(isSyncing = false)
+                }
+            }
         }
     }
 

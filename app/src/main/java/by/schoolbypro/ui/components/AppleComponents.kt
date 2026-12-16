@@ -604,8 +604,11 @@ fun <T> AppleSegmentedControl(
                 .height(itemHeight)
                 .graphicsLayer {
                     if (!appearance.reduceMotion) {
+                        // Apple morph: the glass pill stretches toward the target
+                        // segment (up to ~1.45x) and settles back to slot width.
                         val travel = abs(animatedIndex - selectedIndex.toFloat()).coerceIn(0f, 1f)
-                        scaleX = 1f + travel * 0.08f
+                        scaleX = 1f + travel * 0.45f
+                        scaleY = 1f - travel * 0.06f
                     }
                 }
                 .shadow(
@@ -932,14 +935,16 @@ fun AppleGlassSlider(
     val density = LocalDensity.current
     var dragging by remember { mutableStateOf(false) }
     val thumbScale by animateFloatAsState(
-        targetValue = if (dragging && !appearance.reduceMotion) 1.18f else 1f,
+        targetValue = if (dragging && !appearance.reduceMotion) 1.22f else 1f,
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "glass_slider_thumb_scale"
     )
     val min = valueRange.start
     val max = valueRange.endInclusive
     val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
-    val thumbSize = 28.dp
+    // Apple slider thumb is a wide capsule, not a circle.
+    val thumbWidth = 40.dp
+    val thumbHeight = 26.dp
     val trackHeight = 4.dp
 
     BoxWithConstraints(
@@ -954,7 +959,7 @@ fun AppleGlassSlider(
                     Modifier.pointerInput(valueRange) {
                         fun valueAt(x: Float): Float {
                             val w = size.width.toFloat().coerceAtLeast(1f)
-                            val thumbPx = with(density) { thumbSize.toPx() }
+                            val thumbPx = with(density) { thumbWidth.toPx() }
                             val usable = (w - thumbPx).coerceAtLeast(1f)
                             val f = ((x - thumbPx / 2f) / usable).coerceIn(0f, 1f)
                             return min + f * (max - min)
@@ -965,7 +970,7 @@ fun AppleGlassSlider(
                     }.pointerInput(valueRange) {
                         fun valueAt(x: Float): Float {
                             val w = size.width.toFloat().coerceAtLeast(1f)
-                            val thumbPx = with(density) { thumbSize.toPx() }
+                            val thumbPx = with(density) { thumbWidth.toPx() }
                             val usable = (w - thumbPx).coerceAtLeast(1f)
                             val f = ((x - thumbPx / 2f) / usable).coerceIn(0f, 1f)
                             return min + f * (max - min)
@@ -1000,22 +1005,23 @@ fun AppleGlassSlider(
         // Active track (extends to the thumb centre, like iOS)
         Box(
             modifier = Modifier
-                .width((trackWidth - thumbSize) * fraction + thumbSize / 2)
+                .width((trackWidth - thumbWidth) * fraction + thumbWidth / 2)
                 .height(trackHeight)
                 .clip(RoundedCornerShape(50))
                 .background(MaterialTheme.colorScheme.primary)
         )
-        // Glass thumb
+        // Glass thumb: wide capsule that stretches further while dragging (Apple).
         Box(
             modifier = Modifier
-                .offset { IntOffset(((trackWidth - thumbSize) * fraction).toPx().toInt(), 0) }
-                .size(thumbSize)
+                .offset { IntOffset(((trackWidth - thumbWidth) * fraction).toPx().toInt(), 0) }
+                .width(thumbWidth)
+                .height(thumbHeight)
                 .graphicsLayer {
                     scaleX = thumbScale
-                    scaleY = thumbScale
+                    scaleY = 1f + (thumbScale - 1f) * 0.4f
                 }
-                .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.35f))
-                .clip(CircleShape)
+                .shadow(6.dp, RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.35f))
+                .clip(RoundedCornerShape(50))
                 .background(
                     if (appearance.isDark) Color.White.copy(alpha = 0.92f) else Color.White
                 )
@@ -1038,7 +1044,7 @@ fun AppleGlassSlider(
                     } else {
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     },
-                    shape = CircleShape
+                    shape = RoundedCornerShape(50)
                 )
         )
     }

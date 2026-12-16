@@ -282,7 +282,7 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                                     R.string.home_loading_marks
                                                 }
                                             ),
-                                            isLoading = true
+                                            isLoading = false
                                         )
                                     }
                                 }
@@ -657,7 +657,6 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                             icon = AppIcons.Refresh,
                             contentDescription = stringResource(R.string.common_refresh),
                             onClick = { viewModel.refresh(force = true) },
-                            isLoading = state.isSyncing,
                             testTag = "home_refresh_button"
                         )
                     )
@@ -1156,20 +1155,14 @@ private fun InlineEmptyPillCard(
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                // No spinner here: the single sync indicator on Home is the thin
+                // loading bar under the top bar. This tile only changes its label.
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = if (isLoading) 0.55f else 1f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(

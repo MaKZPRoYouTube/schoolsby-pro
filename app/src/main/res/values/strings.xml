@@ -209,6 +209,10 @@
     <!-- Notifications -->
     <string name="notif_group_name">Школьные уведомления</string>
     <string name="notif_channel_name">Новые отметки</string>
+    <string name="update_available_title">Доступна новая версия</string>
+    <string name="update_available_body">Вышла версия %1$s. Обновите приложение, чтобы получить новые функции и исправления.</string>
+    <string name="update_open">Обновить</string>
+    <string name="update_later">Позже</string>
     <string name="notif_channel_desc">Уведомления о новых оценках из электронного дневника</string>
     <string name="notif_single_mark_title">Новая отметка: %1$s (%2$s)</string>
     <string name="notif_multi_mark_title">Новые отметки (%1$d)</string>

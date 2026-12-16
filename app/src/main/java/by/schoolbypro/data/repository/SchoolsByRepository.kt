@@ -656,7 +656,7 @@ class SchoolsByRepositoryImpl(
                     }
                     val nextDate = week.nextWeekDate
                     if (!hasFutureDayInCurrentWeek && nextDate != null) {
-                        delay(900)
+                        delay(300)
                         if (!sessionStorage.isLoggedIn()) return@launch
                         val nextResult = remoteDataSource.getDiaryWeek(subdomain, pupilId, effectiveQuarterId, nextDate)
                         if (nextResult.isSuccess) {
@@ -973,7 +973,7 @@ class SchoolsByRepositoryImpl(
         while (prevDate != null && safetyCounter < 12) {
             safetyCounter++
             val requestedDate = prevDate
-            delay(1200)
+            delay(400)
             if (!sessionStorage.isLoggedIn()) {
                 return@withLock Result.failure(NotAuthenticatedException("Session ended during sync"))
             }
@@ -1024,7 +1024,7 @@ class SchoolsByRepositoryImpl(
             safetyCounter++
             val weekDateStr = prevDate.toString()
             if (!loadedWeekIds.contains(weekDateStr)) {
-                delay(1200)
+                delay(400)
                 if (!sessionStorage.isLoggedIn()) return
                 val result = remoteDataSource.getDiaryWeek(subdomain, pupilId, quarterId, prevDate)
                 if (result.isSuccess) {

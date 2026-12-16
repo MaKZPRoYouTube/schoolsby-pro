@@ -953,7 +953,7 @@ fun AnimatedGpaValue(
         label = "animated_gpa_value"
     )
     Text(
-        text = if (value > 0.0) String.format(Locale.US, "%.2f", animated.toDouble()) else "—",
+        text = if (value > 0.0 && animated > 0.001f) String.format(Locale.US, "%.2f", animated.toDouble()) else "—",
         style = style.withTabularNumerals(),
         color = color,
         modifier = modifier

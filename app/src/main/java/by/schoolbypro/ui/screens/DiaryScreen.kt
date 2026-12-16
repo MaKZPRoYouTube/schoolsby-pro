@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -317,16 +318,29 @@ val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
                                     .heightIn(min = 44.dp)
                                     .padding(horizontal = 4.dp)
                                     .clip(RoundedCornerShape(switcherInnerRadius))
-                                    .background(
+                                    // Centre is a real button ONLY when it jumps back to the
+                                    // current week (tinted glass pill). When it merely shows
+                                    // the date range it stays plain text — no fake button chrome.
+                                    .then(
                                         if (showBackToCurrent) {
-                                            MaterialTheme.colorScheme.primaryContainer
+                                            Modifier
+                                                .background(
+                                                    MaterialTheme.colorScheme.primary.copy(
+                                                        alpha = if (appearance.isDark) 0.22f else 0.14f
+                                                    )
+                                                )
+                                                .border(
+                                                    width = 0.75.dp,
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                                    shape = RoundedCornerShape(switcherInnerRadius)
+                                                )
+                                                .clickable(enabled = !state.isSyncing) {
+                                                    viewModel.loadCurrentWeek()
+                                                }
                                         } else {
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f)
+                                            Modifier
                                         }
                                     )
-                                    .clickable(enabled = showBackToCurrent && !state.isSyncing) {
-                                        viewModel.loadCurrentWeek()
-                                    }
                                     .padding(horizontal = if (density.isCompact) 6.dp else 10.dp, vertical = 6.dp)
                                     .testTag("diary_current_week_button"),
                                 contentAlignment = Alignment.Center

@@ -69,6 +69,7 @@ import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.ui.components.AmbientBackdrop
+import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
 import by.schoolbypro.ui.components.LiquidGlassNavigationRail
 import by.schoolbypro.ui.components.LiquidNavItem
@@ -270,6 +271,63 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(authState.isLoggedIn) {
                         settingsViewModel.reloadProfile()
+                    }
+
+                    // Once-a-day anonymous check for a newer GitHub release.
+                    var pendingUpdate by remember {
+                        mutableStateOf<by.schoolbypro.data.update.UpdateChecker.UpdateInfo?>(null)
+                    }
+                    LaunchedEffect(Unit) {
+                        pendingUpdate = by.schoolbypro.data.update.UpdateChecker.check(this@MainActivity)
+                    }
+                    pendingUpdate?.let { update ->
+                        val updateContext = this@MainActivity
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = {
+                                by.schoolbypro.data.update.UpdateChecker.dismiss(updateContext, update.versionName)
+                                pendingUpdate = null
+                            },
+                            modifier = Modifier.liquidGlassRim(
+                                androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                                appearance.isDark,
+                                intensity = 0.7f
+                            ),
+                            containerColor = MaterialTheme.colorScheme.surface.copy(
+                                alpha = if (appearance.isDark) 0.88f else 0.94f
+                            ),
+                            tonalElevation = 0.dp,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                            title = {
+                                androidx.compose.material3.Text(
+                                    text = stringResource(R.string.update_available_title),
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                            },
+                            text = {
+                                androidx.compose.material3.Text(
+                                    text = stringResource(R.string.update_available_body, update.versionName)
+                                )
+                            },
+                            confirmButton = {
+                                by.schoolbypro.ui.components.ApplePrimaryCapsuleButton(
+                                    text = stringResource(R.string.update_open),
+                                    onClick = {
+                                        by.schoolbypro.data.update.UpdateChecker.dismiss(updateContext, update.versionName)
+                                        pendingUpdate = null
+                                        by.schoolbypro.ui.components.openExternalUrl(updateContext, update.releaseUrl)
+                                    }
+                                )
+                            },
+                            dismissButton = {
+                                by.schoolbypro.ui.components.AppleTintedCapsuleButton(
+                                    text = stringResource(R.string.update_later),
+                                    onClick = {
+                                        by.schoolbypro.data.update.UpdateChecker.dismiss(updateContext, update.versionName)
+                                        pendingUpdate = null
+                                    }
+                                )
+                            }
+                        )
                     }
 
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
