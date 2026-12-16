@@ -84,6 +84,9 @@ import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import by.schoolbypro.ui.theme.concentricRadius
 import kotlin.math.abs
 import by.schoolbypro.ui.icons.AppIcons
@@ -1259,9 +1262,9 @@ fun LiquidGlassNavigationRail(
                         backdrop = backdrop!!,
                         shape = { railShape },
                         effects = {
-                            com.kyant.backdrop.effects.vibrancy()
-                            com.kyant.backdrop.effects.blur(6f.dp.toPx())
-                            com.kyant.backdrop.effects.lens(
+                            vibrancy()
+                            blur(6f.dp.toPx())
+                            lens(
                                 refractionHeight = 16f.dp.toPx(),
                                 refractionAmount = 32f.dp.toPx(),
                                 depthEffect = true,

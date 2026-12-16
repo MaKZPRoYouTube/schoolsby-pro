@@ -6,11 +6,11 @@
 # so builds resume without a multi-GB reinstall after every restart.
 #
 # Usage:
-#   scripts/bootstrap-android-sdk.sh            # installs into $HOME/android-sdk
+#   scripts/bootstrap-android-sdk.sh            # installs into $HOME/.android-sdk
 #   ANDROID_SDK_ROOT=/some/path scripts/bootstrap-android-sdk.sh
 set -euo pipefail
 
-SDK_ROOT="${ANDROID_SDK_ROOT:-$HOME/android-sdk}"
+SDK_ROOT="${ANDROID_SDK_ROOT:-$HOME/.android-sdk}"
 CMDLINE_DIR="$SDK_ROOT/cmdline-tools/latest"
 
 if [ -x "$CMDLINE_DIR/bin/sdkmanager" ] && [ -d "$SDK_ROOT/platforms/android-37.0" ]; then
