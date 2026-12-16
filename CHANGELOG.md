@@ -14,25 +14,34 @@
 
 ### Changed
 
-- **Единая оптика iOS 27 (`GlassKit`)**: вынесены общие резолверы прозрачности и кромки
-  (`resolveLensSurfaceAlpha`, `resolveGlassChromeAlpha`, `resolveTopBarSurfaceAlpha`,
-  `resolveDialogSurfaceAlpha`, `resolveRimIntensity`). Планшетный рейл навигации
-  (`LiquidGlassNavigationRail`), кнопки `LiquidGlassIconButton`, группы действий
-  `LiquidGlassActionGroup`, индикатор pull-to-refresh и переключатель недель Дневника теперь
-  динамически следуют слайдеру прозрачности стекла, `Reduce Transparency`,
-  `Increase Contrast` и приподнятой контрастности тёмного стекла (Dark Mode lightening),
-  как и нижний таб-бар.
-- **Стеклянная кромка iOS 27**: у `liquidGlassRim` усилено разграничение светлых и тёмных
-  кромок в тёмной теме и при `Increase Contrast` с защитой диапазона альфа-каналов.
-- **Топ-бар и `AppleGlassSlider`**: шапка учитывает `glassClarity` / `Reduce Transparency` /
-  `Increase Contrast` при размытии; слайдер получил высоту 48.dp, поддержку TalkBack
-  `SetProgress` и полупрозрачную стеклянную трансформацию бегунка при перетаскивании.
-- **Единый стиль диалогов и шторок**: `CaptchaDialog`, `InAppBrowserDialog` (добавлена
-  materialize-пружина) и шторка восстановления пароля на экране входа получили общую
-  кромку `liquidGlassRim` и калиброванную прозрачность.
-- **Экран новостей (`NewsScreen`)**: убран дублирующий фоновый слой `AmbientBackdrop` и
-  устранена коллизия `HazeState` с фоновыми вкладками, добавлено поглощение пустых
-  касаний на уровне оверлея.
+- **Единая оптика iOS 27 (`GlassKit` + `io.github.kyant0:backdrop`)**: общий модификатор
+  `Modifier.liquidGlassBackdrop(...)` (3-уровневый пайплайн `drawBackdrop` (`vibrancy()` +
+  `blur()` + `lens()` на API 31+) → `Haze` → калиброванная подложка) применён ко всем
+  элементам Liquid Glass: нижнему таб-бару, планшетному рейлу навигации
+  (`LiquidGlassNavigationRail`), плавающему топ-бару с мягким Scroll Edge Scrim
+  (`LiquidGlassTopBar`) и парящей капсуле заголовка (`LiquidGlassTopTitlePill`), кнопкам
+  `LiquidGlassIconButton`, группам действий `LiquidGlassActionGroup`, индикатору
+  pull-to-refresh (`LiquidGlassPullIndicator`), переключателю недель Дневника, бегунку
+  `AppleSegmentedControl`, перетаскиваемому бегунку `AppleGlassSlider` и невыбранным
+  чипам `TelegramPillChip`.
+- **Слой-захват фонов (`LayerBackdrop`)**: `AmbientBackdrop` экспортирует
+  `LocalAmbientBackdrop`, каждый экран комбинирует его со скроллируемым списком через
+  `rememberCombinedScreenBackdrop`, а диалоги (`CaptchaDialog`, `InAppBrowserDialog`) и
+  оверлей новостей (`NewsScreen`) изолированы со своими локальными `LayerBackdrop`.
+- **Стеклянная кромка и чистая линза iOS 27**: откалиброваны нелинейные кривые
+  `resolveLensSurfaceAlpha`, `resolveLensBlurRadius` и `resolveLensRefractionScale` —
+  при минимальной прозрачности (`glassClarity = 0`) отключается размытие и снимается
+  молочная дымка, оставляя чистую преломляющую оптическую линзу. У `liquidGlassRim` усилено
+  разграничение кромок и сужен внутренний блик к самому краю.
+- **Переключатели и кнопки в стиле iOS 27**: `AppleSwitch` превращается в преломляющую
+  каплю Liquid Glass над треком при нажатии и переключении; все сегментные контролы
+  (тема, стиль отметок, язык, интервал синхронизации, четверти, сортировка) получили
+  полностью капсульную форму, удержание и ведение пальцем с увеличительной линзой и
+  выбором при отпускании; `LiquidGlassBottomBar` и `LiquidGlassNavigationRail`
+  поддерживают удержание и перетаскивание по вкладкам с переключением вкладки строго
+  после отпускания пальца; `LiquidGlassIconButton`, `LiquidGlassActionGroup`,
+  `ApplePrimaryCapsuleButton`, `AppleTintedCapsuleButton`, `TelegramPillChip` и
+  `AppleChecklistButton` получили интерактивное набухание, радиальный блик и пружины.
 
 ### Fixed
 

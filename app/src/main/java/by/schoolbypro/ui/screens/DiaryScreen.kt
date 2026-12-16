@@ -81,17 +81,17 @@ import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LiquidGlassTopTitlePill
 import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.MarkBadge
+import by.schoolbypro.ui.components.liquidGlassBackdrop
 import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.liquidGlassShadow
-import by.schoolbypro.ui.components.liquidGlassSurface
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
+import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
-import by.schoolbypro.ui.components.rememberLiquidGlassShader
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
-import by.schoolbypro.ui.components.resolveGlassChromeAlpha
 import by.schoolbypro.ui.components.resolveRimIntensity
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
@@ -104,8 +104,16 @@ import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import by.schoolbypro.ui.icons.AppIcons
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import by.schoolbypro.ui.components.LocalAmbientBackdrop
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import by.schoolbypro.ui.components.LocalTabBarMinimizeState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.haze
 
 @Composable
@@ -173,7 +181,9 @@ fun DiaryScreen(
     val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val pullRefreshState = rememberPullToRefreshState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
-    val weekGlassShader = rememberLiquidGlassShader()
+    val listLayerBackdrop = rememberLayerBackdrop()
+    val screenBackdrop = rememberCombinedScreenBackdrop(listLayerBackdrop)
+    val ambientBackdrop = LocalAmbientBackdrop.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -182,12 +192,17 @@ fun DiaryScreen(
             modifier = Modifier.fillMaxSize(),
             state = pullRefreshState,
             indicator = {
-                LiquidGlassPullIndicator(state = pullRefreshState, isRefreshing = state.isSyncing)
+                LiquidGlassPullIndicator(
+                    state = pullRefreshState,
+                    isRefreshing = state.isSyncing,
+                    backdrop = screenBackdrop
+                )
             }
         ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
@@ -225,18 +240,11 @@ fun DiaryScreen(
                     val switcherOuterRadius = 24.dp
                     val switcherInset = 4.dp
                     val switcherInnerRadius = remember { concentricRadius(switcherOuterRadius, switcherInset) }
-                    val switcherFillAlpha = resolveGlassChromeAlpha(
-                        isDark = appearance.isDark,
-                        glassClarity = appearance.glassClarity,
-                        reduceTransparency = appearance.reduceTransparency,
-                        increaseContrast = appearance.increaseContrast,
-                        reduceMotion = appearance.reduceMotion
-                    )
                     val switcherRimIntensity = resolveRimIntensity(
                         increaseContrast = appearance.increaseContrast,
                         reduceMotion = appearance.reduceMotion
                     ) * 0.75f
-                    val switcherGlassFill = MaterialTheme.colorScheme.surface.copy(alpha = switcherFillAlpha)
+                    val switcherTint = MaterialTheme.colorScheme.primary
 
                     // Touch-reactive specular: highlight follows the fingertip and the
                     // capsule illuminates from within while pressed (Apple behaviour).
@@ -269,18 +277,37 @@ fun DiaryScreen(
                                 }
                             }
                             .liquidGlassShadow(switcherShape, elevation = 14.dp, isDark = appearance.isDark)
-                            .clip(switcherShape)
-                            .liquidGlassSurface(
-                                cornerRadius = switcherOuterRadius,
-                                glassFill = switcherGlassFill,
-                                tintColor = MaterialTheme.colorScheme.primary,
-                                isDark = appearance.isDark,
-                                powerSavingMode = appearance.reduceMotion,
-                                shader = weekGlassShader,
-                                lightOriginProvider = { switcherLightOrigin },
-                                pressProgressProvider = { switcherPressProgress },
-                                outlineColor = MaterialTheme.colorScheme.outlineVariant
+                            .liquidGlassBackdrop(
+                                shape = switcherShape,
+                                backdrop = ambientBackdrop,
+                                hazeState = null,
+                                blurRadius = 6.dp,
+                                refractionHeight = 14.dp,
+                                refractionAmount = 26.dp,
+                                depthEffect = true,
+                                chromaticAberration = true
                             )
+                            .drawBehind {
+                                val pressAlpha = switcherPressProgress
+                                if (pressAlpha > 0.01f && size.width > 0f && size.height > 0f) {
+                                    val center = Offset(
+                                        x = switcherLightOrigin.x * size.width,
+                                        y = switcherLightOrigin.y * size.height
+                                    )
+                                    val radius = maxOf(size.width, size.height) * 0.68f
+                                    drawRect(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = (if (appearance.isDark) 0.18f else 0.30f) * pressAlpha),
+                                                switcherTint.copy(alpha = (if (appearance.isDark) 0.10f else 0.08f) * pressAlpha),
+                                                Color.Transparent
+                                            ),
+                                            center = center,
+                                            radius = radius.coerceAtLeast(1f)
+                                        )
+                                    )
+                                }
+                            }
                             .liquidGlassRim(switcherShape, appearance.isDark, intensity = switcherRimIntensity)
                     ) {
                         Row(
@@ -605,52 +632,43 @@ fun DiaryScreen(
         }
 
         // Apple iOS 27 Liquid Glass compact collapsible top navigation bar
-        LiquidGlassTopBar(
-            hazeState = topBarHaze,
-            scrollProgress = collapseFraction,
-            isLoading = state.isSyncing,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+        CompositionLocalProvider(LocalGlassContentBackdrop provides screenBackdrop) {
+            LiquidGlassTopBar(
+                hazeState = topBarHaze,
+                backdrop = screenBackdrop,
+                scrollProgress = collapseFraction,
+                isLoading = state.isSyncing,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f)
             ) {
-                Column(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = collapseFraction }
+                        .fillMaxWidth()
+                        .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.diary_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (weekRangeLabel != null) {
-                        Text(
-                            text = weekRangeLabel,
-                            style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        LiquidGlassTopTitlePill(
+                            title = stringResource(R.string.diary_title),
+                            subtitle = weekRangeLabel,
+                            collapseFraction = collapseFraction
                         )
                     }
-                }
 
-                LiquidGlassIconButton(
-                    onClick = { viewModel.sync(force = true) },
-                    icon = AppIcons.Refresh,
-                    contentDescription = stringResource(R.string.common_refresh),
-                    isLoading = state.isSyncing,
-                    modifier = Modifier.testTag("diary_refresh_button")
-                )
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.sync(force = true) },
+                        icon = AppIcons.Refresh,
+                        contentDescription = stringResource(R.string.common_refresh),
+                        isLoading = state.isSyncing,
+                        modifier = Modifier.testTag("diary_refresh_button")
+                    )
+                }
             }
         }
     }

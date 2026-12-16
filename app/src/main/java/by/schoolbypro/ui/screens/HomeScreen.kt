@@ -82,6 +82,7 @@ import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LiquidGlassTopTitlePill
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.openExternalUrl
@@ -101,8 +102,13 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
+import androidx.compose.runtime.CompositionLocalProvider
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import by.schoolbypro.ui.components.LocalTabBarMinimizeState
+import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -171,6 +177,8 @@ fun HomeScreen(
     val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val pullRefreshState = rememberPullToRefreshState()
     val collapseFraction = rememberHeaderCollapseFraction(listState)
+    val listLayerBackdrop = rememberLayerBackdrop()
+    val screenBackdrop = rememberCombinedScreenBackdrop(listLayerBackdrop)
 
     Box(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -179,12 +187,17 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             state = pullRefreshState,
             indicator = {
-                LiquidGlassPullIndicator(state = pullRefreshState, isRefreshing = state.isSyncing)
+                LiquidGlassPullIndicator(
+                    state = pullRefreshState,
+                    isRefreshing = state.isSyncing,
+                    backdrop = screenBackdrop
+                )
             }
         ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
@@ -609,59 +622,52 @@ fun HomeScreen(
         }
 
         // Apple iOS 27 Liquid Glass collapsible top navigation bar
-        LiquidGlassTopBar(
-            hazeState = topBarHaze,
-            scrollProgress = collapseFraction,
-            isLoading = state.isSyncing || state.isPrefetchingWeeks,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+        CompositionLocalProvider(LocalGlassContentBackdrop provides screenBackdrop) {
+            LiquidGlassTopBar(
+                hazeState = topBarHaze,
+                backdrop = screenBackdrop,
+                scrollProgress = collapseFraction,
+                isLoading = state.isSyncing || state.isPrefetchingWeeks,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f)
             ) {
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = collapseFraction },
+                        .fillMaxWidth()
+                        .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = greetingTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (state.isDemoMode) {
-                        AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        LiquidGlassTopTitlePill(
+                            title = greetingTitle,
+                            badgeText = if (state.isDemoMode) stringResource(R.string.demo_mode_badge) else null,
+                            collapseFraction = collapseFraction
+                        )
                     }
-                }
 
-                LiquidGlassActionGroup(
-                    actions = listOf(
-                        GlassAction(
-                            icon = AppIcons.Newspaper,
-                            contentDescription = stringResource(R.string.home_news_btn),
-                            onClick = onOpenNews,
-                            testTag = "home_news_button"
-                        ),
-                        GlassAction(
-                            icon = AppIcons.Refresh,
-                            contentDescription = stringResource(R.string.common_refresh),
-                            onClick = { viewModel.refresh(force = true) },
-                            testTag = "home_refresh_button"
+                    LiquidGlassActionGroup(
+                        actions = listOf(
+                            GlassAction(
+                                icon = AppIcons.Newspaper,
+                                contentDescription = stringResource(R.string.home_news_btn),
+                                onClick = onOpenNews,
+                                testTag = "home_news_button"
+                            ),
+                            GlassAction(
+                                icon = AppIcons.Refresh,
+                                contentDescription = stringResource(R.string.common_refresh),
+                                onClick = { viewModel.refresh(force = true) },
+                                testTag = "home_refresh_button"
+                            )
                         )
                     )
-                )
+                }
             }
         }
     }

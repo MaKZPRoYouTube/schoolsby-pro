@@ -55,6 +55,9 @@ import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.security.SessionStorage
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import by.schoolbypro.ui.icons.AppIcons
+import androidx.compose.runtime.CompositionLocalProvider
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
     val candidate = rawUrl.trim().let {
@@ -143,6 +146,11 @@ fun CaptchaDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        CompositionLocalProvider(
+            LocalGlassContentBackdrop provides null,
+            LocalAmbientBackdrop provides null,
+            LocalGlassChromeHaze provides null
+        ) {
         GlassCard(
             cornerRadius = 26.dp,
             containerColor = MaterialTheme.colorScheme.surface.copy(
@@ -164,44 +172,59 @@ fun CaptchaDialog(
                 .liquidGlassRim(dialogShape, appearance.isDark, intensity = rimIntensity * 0.7f)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Apple Frosted Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        AppIcons.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                // Apple Frosted Header with dialog-window-local Backdrop for buttons
+                val headerSurface = MaterialTheme.colorScheme.surface
+                val headerFill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                val headerBackdrop = rememberLayerBackdrop {
+                    drawRect(headerSurface)
+                    drawContent()
+                }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .layerBackdrop(headerBackdrop)
+                            .background(headerFill)
                     )
-                    Spacer(modifier = Modifier.padding(4.dp))
-                    Text(
-                        text = stringResource(R.string.captcha_title),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    LiquidGlassIconButton(
-                        onClick = {
-                            sslBlocked = false
-                            loadError = false
-                            webViewRef?.reload()
-                        },
-                        icon = AppIcons.Refresh,
-                        contentDescription = stringResource(R.string.common_refresh),
-                        modifier = Modifier.testTag("captcha_refresh_button")
-                    )
-                    LiquidGlassIconButton(
-                        onClick = onDismiss,
-                        icon = AppIcons.Close,
-                        contentDescription = stringResource(R.string.common_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("captcha_close_button")
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            AppIcons.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.padding(4.dp))
+                        Text(
+                            text = stringResource(R.string.captcha_title),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassIconButton(
+                            onClick = {
+                                sslBlocked = false
+                                loadError = false
+                                webViewRef?.reload()
+                            },
+                            icon = AppIcons.Refresh,
+                            contentDescription = stringResource(R.string.common_refresh),
+                            backdrop = headerBackdrop,
+                            modifier = Modifier.testTag("captcha_refresh_button")
+                        )
+                        LiquidGlassIconButton(
+                            onClick = onDismiss,
+                            icon = AppIcons.Close,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            backdrop = headerBackdrop,
+                            modifier = Modifier.testTag("captcha_close_button")
+                        )
+                    }
                 }
 
                 AppleGroupedDivider(insetStart = 0.dp, insetEnd = 0.dp)
@@ -415,6 +438,7 @@ fun CaptchaDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
             }
+        }
         }
     }
 }

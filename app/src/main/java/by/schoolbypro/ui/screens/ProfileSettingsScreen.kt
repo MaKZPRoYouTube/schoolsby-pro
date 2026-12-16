@@ -84,6 +84,7 @@ import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LiquidGlassTopTitlePill
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
@@ -103,8 +104,13 @@ import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.NotificationHelper
 import by.schoolbypro.ui.icons.AppIcons
+import androidx.compose.runtime.CompositionLocalProvider
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import by.schoolbypro.ui.components.LocalTabBarMinimizeState
+import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.haze
 
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/ScholarBy"
@@ -190,11 +196,14 @@ fun ProfileSettingsScreen(
     val topBarHaze = LocalGlassChromeHaze.current
     val tabBarMinimizeConnection = LocalTabBarMinimizeState.current?.connection
     val collapseFraction = rememberHeaderCollapseFraction(listState)
+    val listLayerBackdrop = rememberLayerBackdrop()
+    val screenBackdrop = rememberCombinedScreenBackdrop(listLayerBackdrop)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
@@ -789,35 +798,29 @@ fun ProfileSettingsScreen(
         }
 
         // Apple iOS 27 Liquid Glass collapsible top navigation bar
-        LiquidGlassTopBar(
-            hazeState = topBarHaze,
-            scrollProgress = collapseFraction,
-            isLoading = state.isRefreshingProfile,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+        CompositionLocalProvider(LocalGlassContentBackdrop provides screenBackdrop) {
+            LiquidGlassTopBar(
+                hazeState = topBarHaze,
+                backdrop = screenBackdrop,
+                scrollProgress = collapseFraction,
+                isLoading = state.isRefreshingProfile,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp)
-                    .graphicsLayer { alpha = collapseFraction },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f)
             ) {
-                Text(
-                    text = stringResource(R.string.profile_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (state.isDemoMode) {
-                    AppleStatusPill(text = stringResource(R.string.demo_mode_badge))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassTopTitlePill(
+                        title = stringResource(R.string.profile_title),
+                        badgeText = if (state.isDemoMode) stringResource(R.string.demo_mode_badge) else null,
+                        collapseFraction = collapseFraction
+                    )
                 }
             }
         }

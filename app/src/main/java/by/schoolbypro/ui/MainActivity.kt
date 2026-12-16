@@ -77,6 +77,7 @@ import by.schoolbypro.ui.components.LocalGlassChromeHaze
 import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import by.schoolbypro.ui.components.TabBarMinimizeState
 import by.schoolbypro.ui.components.LocalUseNavigationRail
+import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
 import by.schoolbypro.ui.screens.DiaryScreen
 import by.schoolbypro.ui.screens.HomeScreen
 import by.schoolbypro.ui.screens.LoginScreen
@@ -497,20 +498,16 @@ internal fun MainAppContent(
     val tabBarMinimizeState = remember { TabBarMinimizeState() }
     LaunchedEffect(currentTab) { tabBarMinimizeState.reset() }
 
-    val chromeBackdropColor = MaterialTheme.colorScheme.background
-    val chromeBackdrop = rememberLayerBackdrop {
-        drawRect(chromeBackdropColor)
-        drawContent()
-    }
-
     CompositionLocalProvider(
         LocalGlassChromeHaze provides chromeHaze,
         LocalTabBarMinimizeState provides tabBarMinimizeState
     ) {
         AmbientBackdrop(modifier = Modifier.fillMaxSize()) {
+            val contentLayerBackdrop = rememberLayerBackdrop()
+            val chromeBackdrop = rememberCombinedScreenBackdrop(contentLayerBackdrop)
             Box(modifier = Modifier.fillMaxSize()) {
                 val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->
-                    Box(modifier = areaModifier.layerBackdrop(chromeBackdrop)) {
+                    Box(modifier = areaModifier.layerBackdrop(contentLayerBackdrop)) {
                         visitedTabs.forEach { tab ->
                             val isSelected = tab == currentTab
                             // True crossfade: incoming springs in (alpha+scale), outgoing

@@ -80,6 +80,7 @@ import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LiquidGlassTopTitlePill
 import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
@@ -99,8 +100,13 @@ import by.schoolbypro.ui.viewmodel.SubjectSortMode
 import java.util.Locale
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
+import androidx.compose.runtime.CompositionLocalProvider
 import by.schoolbypro.ui.components.LocalGlassChromeHaze
+import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import by.schoolbypro.ui.components.LocalTabBarMinimizeState
+import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -163,11 +169,14 @@ fun SubjectsForecastScreen(
     val quarterLabels = quartersToDisplay.mapIndexed { idx, quarter ->
         quarter.id to localizedQuarterTabLabel(quarter, idx)
     }.toMap()
+    val listLayerBackdrop = rememberLayerBackdrop()
+    val screenBackdrop = rememberCombinedScreenBackdrop(listLayerBackdrop)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
@@ -399,41 +408,42 @@ fun SubjectsForecastScreen(
         }
 
         // Apple iOS 27 Liquid Glass compact collapsible top navigation bar
-        LiquidGlassTopBar(
-            hazeState = topBarHaze,
-            scrollProgress = collapseFraction,
-            isLoading = isBusy,
-            onHeightMeasured = { measured -> topBarHeight = measured },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2f)
-        ) {
-            Row(
+        CompositionLocalProvider(LocalGlassContentBackdrop provides screenBackdrop) {
+            LiquidGlassTopBar(
+                hazeState = topBarHaze,
+                backdrop = screenBackdrop,
+                scrollProgress = collapseFraction,
+                isLoading = isBusy,
+                onHeightMeasured = { measured -> topBarHeight = measured },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f)
             ) {
-                Text(
-                    text = stringResource(R.string.subjects_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = collapseFraction }
-                )
+                        .fillMaxWidth()
+                        .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        LiquidGlassTopTitlePill(
+                            title = stringResource(R.string.subjects_title),
+                            collapseFraction = collapseFraction
+                        )
+                    }
 
-                LiquidGlassIconButton(
-                    onClick = { viewModel.syncAllWeeks(silent = false) },
-                    icon = AppIcons.Refresh,
-                    contentDescription = stringResource(R.string.subjects_sync_all),
-                    isLoading = isBusy,
-                    modifier = Modifier.testTag("subjects_top_refresh_button")
-                )
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.syncAllWeeks(silent = false) },
+                        icon = AppIcons.Refresh,
+                        contentDescription = stringResource(R.string.subjects_sync_all),
+                        isLoading = isBusy,
+                        modifier = Modifier.testTag("subjects_top_refresh_button")
+                    )
+                }
             }
         }
     }

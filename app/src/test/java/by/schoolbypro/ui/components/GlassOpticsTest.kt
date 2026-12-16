@@ -1,5 +1,6 @@
 package by.schoolbypro.ui.components
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,7 +8,7 @@ import org.junit.Test
 class GlassOpticsTest {
 
     @Test
-    fun `lens surface alpha increases with clarity and lifts in dark mode`() {
+    fun `lens surface alpha stays crystal clear at minimum clarity and lifts cleanly`() {
         val lightClear = resolveLensSurfaceAlpha(
             isDark = false,
             glassClarity = 0f,
@@ -29,7 +30,42 @@ class GlassOpticsTest {
 
         assertTrue(lightTinted > lightClear)
         assertTrue(darkClear > lightClear)
-        assertTrue(lightClear in 0.06f..0.78f)
+        assertTrue(lightClear in 0.01f..0.04f)
+    }
+
+    @Test
+    fun `lens blur stays near zero at minimum clarity and increases refraction sharpness`() {
+        val clearBlur = resolveLensBlurRadius(
+            baseBlur = 6.dp,
+            glassClarity = 0f,
+            reduceTransparency = false,
+            increaseContrast = false
+        )
+        val midBlur = resolveLensBlurRadius(
+            baseBlur = 6.dp,
+            glassClarity = 0.5f,
+            reduceTransparency = false,
+            increaseContrast = false
+        )
+        val frostedBlur = resolveLensBlurRadius(
+            baseBlur = 6.dp,
+            glassClarity = 1f,
+            reduceTransparency = false,
+            increaseContrast = false
+        )
+        val clearRefraction = resolveLensRefractionScale(
+            glassClarity = 0f,
+            reduceTransparency = false
+        )
+        val frostedRefraction = resolveLensRefractionScale(
+            glassClarity = 1f,
+            reduceTransparency = false
+        )
+
+        assertTrue(clearBlur < 0.45.dp)
+        assertTrue(midBlur > clearBlur)
+        assertTrue(frostedBlur > midBlur)
+        assertTrue(clearRefraction > frostedRefraction)
     }
 
     @Test

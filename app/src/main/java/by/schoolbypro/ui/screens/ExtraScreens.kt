@@ -61,6 +61,7 @@ import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
+import by.schoolbypro.ui.components.LiquidGlassTopTitlePill
 import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
@@ -71,6 +72,11 @@ import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.icons.AppIcons
+import androidx.compose.runtime.CompositionLocalProvider
+import by.schoolbypro.ui.components.LocalAmbientBackdrop
+import by.schoolbypro.ui.components.LocalGlassContentBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 
@@ -107,6 +113,10 @@ fun NewsScreen(
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val bgColor = MaterialTheme.colorScheme.background
     val accentTint = MaterialTheme.colorScheme.primary
+    val newsLayerBackdrop = rememberLayerBackdrop {
+        drawRect(bgColor)
+        drawContent()
+    }
 
     Box(
         modifier = Modifier
@@ -134,6 +144,7 @@ fun NewsScreen(
             if (news.isEmpty()) {
                 Box(
                     modifier = Modifier
+                        .layerBackdrop(newsLayerBackdrop)
                         .fillMaxSize()
                         .widthIn(max = 640.dp)
                         .align(Alignment.TopCenter)
@@ -182,12 +193,18 @@ fun NewsScreen(
                     modifier = Modifier.fillMaxSize(),
                     state = pullRefreshState,
                     indicator = {
-                        LiquidGlassPullIndicator(state = pullRefreshState, isRefreshing = uiState.isRefreshing)
+                        LiquidGlassPullIndicator(
+                            state = pullRefreshState,
+                            isRefreshing = uiState.isRefreshing,
+                            backdrop = newsLayerBackdrop,
+                            hazeState = topBarHaze
+                        )
                     }
                 ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
+                        .layerBackdrop(newsLayerBackdrop)
                         .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                         .fillMaxSize()
                         .widthIn(max = 640.dp)
@@ -294,54 +311,58 @@ fun NewsScreen(
             }
 
             // Apple iOS 27 Liquid Glass collapsible top navigation bar
-            LiquidGlassTopBar(
-                hazeState = topBarHaze,
-                scrollProgress = if (news.isEmpty()) 1f else collapseFraction,
-                isLoading = uiState.isRefreshing,
-                onHeightMeasured = { measured -> topBarHeight = measured },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .zIndex(2f)
+            CompositionLocalProvider(
+                LocalGlassContentBackdrop provides newsLayerBackdrop,
+                LocalAmbientBackdrop provides null
             ) {
-                Row(
+                LiquidGlassTopBar(
+                    hazeState = topBarHaze,
+                    backdrop = newsLayerBackdrop,
+                    scrollProgress = if (news.isEmpty()) 1f else collapseFraction,
+                    isLoading = uiState.isRefreshing,
+                    onHeightMeasured = { measured -> topBarHeight = measured },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .align(Alignment.TopCenter)
+                        .zIndex(2f)
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = density.horizontalPadding, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         LiquidGlassIconButton(
                             onClick = onBack,
                             icon = AppIcons.ArrowBack,
                             contentDescription = stringResource(R.string.common_close),
                             tint = MaterialTheme.colorScheme.onBackground,
+                            hazeState = topBarHaze,
                             modifier = Modifier.testTag("news_back_button")
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.home_news_btn),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = if (news.isEmpty()) 1f else collapseFraction
-                            }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LiquidGlassTopTitlePill(
+                                title = stringResource(R.string.home_news_btn),
+                                collapseFraction = if (news.isEmpty()) 1f else collapseFraction,
+                                hazeState = topBarHaze
+                            )
+                        }
+
+                        LiquidGlassIconButton(
+                            onClick = { viewModel.refresh() },
+                            icon = AppIcons.Refresh,
+                            contentDescription = stringResource(R.string.common_refresh),
+                            isLoading = uiState.isRefreshing,
+                            hazeState = topBarHaze
                         )
                     }
-
-                    LiquidGlassIconButton(
-                        onClick = { viewModel.refresh() },
-                        icon = AppIcons.Refresh,
-                        contentDescription = stringResource(R.string.common_refresh),
-                        isLoading = uiState.isRefreshing
-                    )
                 }
             }
 

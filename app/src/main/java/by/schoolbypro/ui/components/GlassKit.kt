@@ -1,5 +1,7 @@
 package by.schoolbypro.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -21,9 +24,19 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 
 /**
  * Shared geometry and optics for the Liquid Glass language.
@@ -47,8 +60,8 @@ object LiquidGlass {
 }
 
 /**
- * Pure iOS 27 Liquid Glass surface-alpha and rim resolvers calibrated to [AppearanceConfig].
- * Keeping these pure lets phone/tablet chrome, pull indicators, buttons, and unit tests
+ * Pure iOS 27 Liquid Glass surface-alpha, blur, refraction, and rim resolvers calibrated to [AppearanceConfig].
+ * Keeping these pure lets phone/tablet chrome, pull indicators, buttons, switches, and unit tests
  * share one continuous clarity + accessibility curve.
  */
 internal fun resolveLensSurfaceAlpha(
@@ -59,14 +72,41 @@ internal fun resolveLensSurfaceAlpha(
 ): Float {
     val clarity = glassClarity.coerceIn(0f, 1f)
     if (increaseContrast) return if (isDark) 0.86f else 0.90f
-    // iOS 27 dark-mode glass lifts base luminance slightly for crisp separation over dark content.
+    // Non-linear curve: clarity = 0 stays optically pure (near-zero milky veil),
+    // while mid/high clarity smoothly builds frosted iOS tint.
+    val tintCurve = clarity * (0.45f + 0.55f * clarity)
     var alpha = if (isDark) {
-        0.12f + clarity * 0.30f
+        0.025f + tintCurve * 0.39f
     } else {
-        0.08f + clarity * 0.36f
+        0.015f + tintCurve * 0.44f
     }
-    if (reduceTransparency) alpha += 0.22f
-    return alpha.coerceIn(0.06f, 0.78f)
+    if (reduceTransparency) alpha += 0.24f
+    return alpha.coerceIn(0.01f, 0.78f)
+}
+
+internal fun resolveLensBlurRadius(
+    baseBlur: Dp,
+    glassClarity: Float,
+    reduceTransparency: Boolean,
+    increaseContrast: Boolean
+): Dp {
+    val clarity = glassClarity.coerceIn(0f, 1f)
+    if (increaseContrast) return baseBlur
+    // At clarity = 0 (ultra-clear), blur drops near zero so background details refract sharply
+    // through a true optical lens; increasing clarity smoothly introduces frosted diffusion.
+    val frostCurve = clarity * clarity
+    var blurFactor = 0.04f + frostCurve * 1.36f
+    if (reduceTransparency) blurFactor += 0.65f
+    return (baseBlur.value * blurFactor).coerceAtLeast(0f).dp
+}
+
+internal fun resolveLensRefractionScale(
+    glassClarity: Float,
+    reduceTransparency: Boolean
+): Float {
+    val clarity = glassClarity.coerceIn(0f, 1f)
+    val base = 1.24f - clarity * 0.34f
+    return (if (reduceTransparency) base * 0.78f else base).coerceIn(0.65f, 1.35f)
 }
 
 internal fun resolveGlassChromeAlpha(
@@ -80,9 +120,9 @@ internal fun resolveGlassChromeAlpha(
     if (increaseContrast) return if (isDark) 0.88f else 0.94f
     if (reduceMotion) return if (isDark) 0.78f else 0.86f
     return if (isDark) {
-        (0.14f + clarity * 0.18f + if (reduceTransparency) 0.26f else 0f).coerceIn(0.10f, 0.78f)
+        (0.06f + clarity * 0.28f + if (reduceTransparency) 0.28f else 0f).coerceIn(0.05f, 0.80f)
     } else {
-        (0.54f + clarity * 0.24f + if (reduceTransparency) 0.18f else 0f).coerceIn(0.46f, 0.92f)
+        (0.28f + clarity * 0.48f + if (reduceTransparency) 0.18f else 0f).coerceIn(0.24f, 0.92f)
     }
 }
 
@@ -101,11 +141,11 @@ internal fun resolveTopBarSurfaceAlpha(
     if (increaseContrast) return (if (isDark) 0.90f else 0.94f) * progress
     val clarity = glassClarity.coerceIn(0f, 1f)
     val baseAlpha = if (blurActive) {
-        ((if (isDark) 0.14f else 0.12f) + clarity * 0.18f + if (reduceTransparency) 0.26f else 0f)
-            .coerceIn(0.08f, 0.78f)
+        ((if (isDark) 0.04f else 0.03f) + clarity * 0.26f + if (reduceTransparency) 0.28f else 0f)
+            .coerceIn(0.02f, 0.78f)
     } else {
-        ((if (isDark) 0.80f else 0.84f) + clarity * 0.10f + if (reduceTransparency) 0.10f else 0f)
-            .coerceIn(0.76f, 0.96f)
+        ((if (isDark) 0.74f else 0.78f) + clarity * 0.16f + if (reduceTransparency) 0.10f else 0f)
+            .coerceIn(0.70f, 0.96f)
     }
     return baseAlpha * progress
 }
@@ -206,15 +246,15 @@ fun Modifier.liquidGlassRim(
     )
     val sheen = Brush.verticalGradient(
         colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = ((if (isDark) 0.12f else 0.26f) * intensity).coerceIn(0f, 1f)),
-            0.18f to Color.White.copy(alpha = ((if (isDark) 0.04f else 0.10f) * intensity).coerceIn(0f, 1f)),
-            0.42f to Color.Transparent
+            0.00f to Color.White.copy(alpha = ((if (isDark) 0.08f else 0.16f) * intensity).coerceIn(0f, 1f)),
+            0.08f to Color.White.copy(alpha = ((if (isDark) 0.02f else 0.05f) * intensity).coerceIn(0f, 1f)),
+            0.18f to Color.Transparent
         )
     )
     val innerShade = Brush.verticalGradient(
         colorStops = arrayOf(
-            0.58f to Color.Transparent,
-            1.00f to Color.Black.copy(alpha = ((if (isDark) 0.20f else 0.05f) * intensity).coerceIn(0f, 1f))
+            0.78f to Color.Transparent,
+            1.00f to Color.Black.copy(alpha = ((if (isDark) 0.14f else 0.03f) * intensity).coerceIn(0f, 1f))
         )
     )
     // A hair of dark on the outer boundary gives the panel a physical edge even when the fill
@@ -253,24 +293,155 @@ fun rememberGlassHazeStyle(
     val reduceTransparency = appearance.reduceTransparency
     val increaseContrast = appearance.increaseContrast
     return remember(isDark, tint, surface, strong, clarity, reduceTransparency, increaseContrast) {
-        var surfaceAlpha = (if (isDark) 0.30f else 0.36f) * (0.55f + clarity * 0.8f)
-        if (reduceTransparency) surfaceAlpha *= 1.6f
+        var surfaceAlpha = (if (isDark) 0.32f else 0.38f) * (0.14f + clarity * 1.15f)
+        if (reduceTransparency) surfaceAlpha = (surfaceAlpha + 0.24f) * 1.35f
         if (increaseContrast) surfaceAlpha = maxOf(surfaceAlpha, 0.78f)
-        surfaceAlpha = surfaceAlpha.coerceIn(0f, 0.85f)
-        var blurDp = (if (strong) 24f else 18f) * (0.7f + clarity * 0.55f)
+        surfaceAlpha = surfaceAlpha.coerceIn(0.02f, 0.85f)
+        var blurDp = (if (strong) 24f else 18f) * (0.20f + clarity * 1.05f)
         if (reduceTransparency) blurDp *= 1.4f
         HazeStyle(
             backgroundColor = surface,
             tints = listOf(
                 HazeTint(surface.copy(alpha = surfaceAlpha)),
-                HazeTint(tint.copy(alpha = if (isDark) 0.13f else 0.08f)),
-                HazeTint(Color.White.copy(alpha = if (isDark) 0.06f else 0.11f))
+                HazeTint(tint.copy(alpha = (if (isDark) 0.13f else 0.08f) * (0.3f + clarity * 0.7f))),
+                HazeTint(Color.White.copy(alpha = (if (isDark) 0.06f else 0.11f) * (0.2f + clarity * 0.8f)))
             ),
-            // Apple's regular glass is mostly lensing with light diffusion (kit frost ~6),
-            // not heavy blur; 18dp keeps legibility over busy lists without the milky wash.
             blurRadius = blurDp.dp,
-            noiseFactor = 0.03f
+            noiseFactor = if (clarity > 0.25f) 0.025f else 0.008f
         )
+    }
+}
+
+/**
+ * Shared Liquid Glass surface modifier using the same 3-tier optical pipeline as [LiquidGlassBottomBar]:
+ *
+ * 1. API 31+ (`io.github.kyant0:backdrop`): live `drawBackdrop` with `vibrancy()`, clarity-calibrated
+ *    `blur()`, and `lens()` refraction (AGSL shader on API 33+, RenderEffect blur/vibrancy on API 31–32).
+ * 2. Fallback (`dev.chrisbanes.haze`): live `hazeChild` blur when [hazeState] is provided.
+ * 3. Reduced motion / contrast / legacy fallback: calibrated translucent or solid surface fill.
+ */
+@OptIn(ExperimentalHazeApi::class)
+@Composable
+fun Modifier.liquidGlassBackdrop(
+    shape: Shape,
+    backdrop: Backdrop? = LocalGlassContentBackdrop.current ?: LocalAmbientBackdrop.current,
+    hazeState: HazeState? = LocalGlassChromeHaze.current,
+    blurRadius: Dp = 6.dp,
+    refractionHeight: Dp = 14.dp,
+    refractionAmount: Dp = 28.dp,
+    depthEffect: Boolean = true,
+    chromaticAberration: Boolean = true,
+    hazeStrong: Boolean = false,
+    surfaceAlphaOverride: Float? = null,
+    blurOverride: Dp? = null,
+    luminosityLift: Boolean = true
+): Modifier {
+    val appearance = by.schoolbypro.ui.theme.LocalAppearance.current
+    val isDark = appearance.isDark
+    val clarity = appearance.glassClarity.coerceIn(0f, 1f)
+    val surface = MaterialTheme.colorScheme.surface
+    val primary = MaterialTheme.colorScheme.primary
+    val hazeStyle = rememberGlassHazeStyle(isDark = isDark, tint = primary, strong = hazeStrong)
+
+    val lensActive = backdrop != null &&
+        android.os.Build.VERSION.SDK_INT >= 31 &&
+        !appearance.reduceMotion &&
+        !appearance.powerSavingMode &&
+        !appearance.increaseContrast
+    val blurActive = !lensActive &&
+        hazeState != null &&
+        !appearance.reduceMotion &&
+        !appearance.increaseContrast
+
+    val lensSurfaceAlpha = surfaceAlphaOverride ?: resolveLensSurfaceAlpha(
+        isDark = isDark,
+        glassClarity = clarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast
+    )
+    val resolvedBlurRadius = blurOverride ?: resolveLensBlurRadius(
+        baseBlur = blurRadius,
+        glassClarity = clarity,
+        reduceTransparency = appearance.reduceTransparency,
+        increaseContrast = appearance.increaseContrast
+    )
+    val refractionScale = resolveLensRefractionScale(
+        glassClarity = clarity,
+        reduceTransparency = appearance.reduceTransparency
+    )
+    val liftAlpha = if (isDark) 0.015f + clarity * 0.105f else 0.005f + clarity * 0.055f
+
+    val fallbackFill = when {
+        lensActive -> Color.Transparent
+        appearance.reduceMotion -> surface
+        appearance.increaseContrast -> surface.copy(alpha = if (isDark) 0.92f else 0.96f)
+        blurActive -> surface.copy(alpha = 0.02f)
+        else -> surface.copy(
+            alpha = surfaceAlphaOverride ?: resolveGlassChromeAlpha(
+                isDark = isDark,
+                glassClarity = clarity,
+                reduceTransparency = appearance.reduceTransparency,
+                increaseContrast = appearance.increaseContrast,
+                reduceMotion = false
+            )
+        )
+    }
+
+    return this
+        .clip(shape)
+        .then(
+            when {
+                lensActive -> Modifier.drawBackdrop(
+                    backdrop = backdrop!!,
+                    shape = { shape },
+                    effects = {
+                        vibrancy()
+                        if (resolvedBlurRadius >= 0.45.dp) {
+                            blur(resolvedBlurRadius.toPx())
+                        }
+                        if (shape is CornerBasedShape &&
+                            refractionHeight > 0.dp &&
+                            refractionAmount > 0.dp
+                        ) {
+                            lens(
+                                refractionHeight = (refractionHeight * refractionScale).toPx(),
+                                refractionAmount = (refractionAmount * refractionScale).toPx(),
+                                depthEffect = depthEffect,
+                                chromaticAberration = chromaticAberration
+                            )
+                        }
+                    },
+                    highlight = { null },
+                    shadow = { null },
+                    onDrawSurface = {
+                        if (lensSurfaceAlpha > 0.002f) {
+                            drawRect(surface.copy(alpha = lensSurfaceAlpha))
+                        }
+                        if (luminosityLift && liftAlpha > 0.002f) {
+                            drawRect(Color.White.copy(alpha = liftAlpha))
+                        }
+                    }
+                )
+                blurActive -> Modifier.hazeChild(hazeState!!, hazeStyle) {
+                    inputScale = HazeInputScale.Fixed(0.5f)
+                }
+                else -> Modifier
+            }
+        )
+        .background(fallbackFill)
+}
+
+/**
+ * Combines the ambient mesh-orb backdrop with a screen's scrolling list backdrop so floating
+ * top bars, action buttons, and pull indicators refract both colour orbs and list cards.
+ */
+@Composable
+fun rememberCombinedScreenBackdrop(listBackdrop: LayerBackdrop): Backdrop {
+    val ambient = LocalAmbientBackdrop.current
+    return if (ambient != null) {
+        rememberCombinedBackdrop(ambient, listBackdrop)
+    } else {
+        listBackdrop
     }
 }
 
@@ -326,3 +497,15 @@ val LocalTabBarMinimizeState = staticCompositionLocalOf<TabBarMinimizeState?> { 
  * layers, which roughly halves the GPU cost of the blur and keeps low-end devices smooth.
  */
 val LocalGlassChromeHaze = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * Lowest-layer backdrop recording the drifting [AmbientBackdrop] mesh orbs.
+ * Safe for any nested component (including items inside a LazyColumn) to sample via [drawBackdrop].
+ */
+val LocalAmbientBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * Screen-level scrollable content backdrop (ambient orbs + scrolling LazyColumn) sampled by
+ * floating chrome above the list ([LiquidGlassTopBar], [LiquidGlassPullIndicator], top buttons).
+ */
+val LocalGlassContentBackdrop = staticCompositionLocalOf<Backdrop?> { null }

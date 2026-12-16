@@ -57,6 +57,9 @@ import by.schoolbypro.R
 import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import by.schoolbypro.ui.icons.AppIcons
+import androidx.compose.runtime.CompositionLocalProvider
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -182,6 +185,11 @@ fun InAppBrowserDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        CompositionLocalProvider(
+            LocalGlassContentBackdrop provides null,
+            LocalAmbientBackdrop provides null,
+            LocalGlassChromeHaze provides null
+        ) {
         GlassCard(
             cornerRadius = 26.dp,
             containerColor = MaterialTheme.colorScheme.surface.copy(
@@ -203,41 +211,56 @@ fun InAppBrowserDialog(
                 .liquidGlassRim(dialogShape, appearance.isDark, intensity = rimIntensity * 0.7f)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Language,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                val headerSurface = MaterialTheme.colorScheme.surface
+                val headerFill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                val headerBackdrop = rememberLayerBackdrop {
+                    drawRect(headerSurface)
+                    drawContent()
+                }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .layerBackdrop(headerBackdrop)
+                            .background(headerFill)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    LiquidGlassIconButton(
-                        onClick = { openExternalUrl(context, safeUrl) },
-                        icon = AppIcons.OpenInNew,
-                        contentDescription = safeUrl,
-                        modifier = Modifier.testTag("browser_open_external_button")
-                    )
-                    LiquidGlassIconButton(
-                        onClick = onDismiss,
-                        icon = AppIcons.Close,
-                        contentDescription = stringResource(R.string.common_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("browser_close_button")
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassIconButton(
+                            onClick = { openExternalUrl(context, safeUrl) },
+                            icon = AppIcons.OpenInNew,
+                            contentDescription = safeUrl,
+                            backdrop = headerBackdrop,
+                            modifier = Modifier.testTag("browser_open_external_button")
+                        )
+                        LiquidGlassIconButton(
+                            onClick = onDismiss,
+                            icon = AppIcons.Close,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            backdrop = headerBackdrop,
+                            modifier = Modifier.testTag("browser_close_button")
+                        )
+                    }
                 }
 
                 AppleGroupedDivider(insetStart = 0.dp, insetEnd = 0.dp)
@@ -369,6 +392,7 @@ fun InAppBrowserDialog(
                     }
                 }
             }
+        }
         }
     }
 }
