@@ -50,6 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -79,6 +82,7 @@ import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.liquidGlassRim
+import by.schoolbypro.ui.components.liquidGlassShadow
 import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.LiquidGlassTopTitlePill
 import by.schoolbypro.ui.components.VerificationNeededBanner
@@ -86,8 +90,11 @@ import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
+import by.schoolbypro.ui.components.rememberLiquidPressProgress
+import by.schoolbypro.ui.components.rememberLiquidPressState
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.components.resolveRimIntensity
+import by.schoolbypro.ui.components.trackLiquidPress
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
@@ -792,24 +799,40 @@ private fun SubjectForecastSheet(
         ) {
             subject.grades.forEachIndexed { index, grade ->
                 val isDisabled = disabledIndices.contains(index)
+                val badgePress = rememberLiquidPressState()
+                val badgeProgress = rememberLiquidPressProgress(badgePress, label = "sim_orig_$index")
+                val badgeScale = 1f + 0.12f * badgeProgress
                 MarkBadge(
                     markText = "$grade",
                     isCrossedOut = isDisabled,
                     sizeDp = 44.dp,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
+                        .graphicsLayer {
+                            scaleX = badgeScale
+                            scaleY = badgeScale
+                        }
+                        .trackLiquidPress(badgePress, insideScrollable = true)
                         .clickable { onToggleOriginal(index) }
                         .testTag("sim_orig_mark_$index")
                 )
             }
 
             addedGrades.forEachIndexed { addedIdx, grade ->
+                val addedPress = rememberLiquidPressState()
+                val addedProgress = rememberLiquidPressProgress(addedPress, label = "sim_add_chip_$addedIdx")
+                val addedScale = 1f + 0.12f * addedProgress
                 MarkBadge(
                     markText = "+$grade",
                     isAddedHighlight = true,
                     sizeDp = 44.dp,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
+                        .graphicsLayer {
+                            scaleX = addedScale
+                            scaleY = addedScale
+                        }
+                        .trackLiquidPress(addedPress, insideScrollable = true)
                         .clickable { onRemoveAdded(addedIdx) }
                         .testTag("sim_added_mark_$addedIdx")
                 )
@@ -942,9 +965,16 @@ private fun SimMarkAddButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val appearance = LocalAppearance.current
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
+        label = "sim_mark_btn_$mark"
+    )
+    val pressScale = 1f + 0.10f * pressProgress
     val gradeColor = getGradeColor(mark)
     val bgColor = when (style) {
-        MarkStyle.GLASS_SQUIRCLE -> gradeColor.copy(alpha = if (isDark) 0.24f else 0.15f)
+        MarkStyle.GLASS_SQUIRCLE -> gradeColor.copy(alpha = (if (isDark) 0.24f else 0.15f) + 0.10f * pressProgress)
         MarkStyle.VIVID_PILL -> gradeColor
         MarkStyle.MINIMAL_RING -> MaterialTheme.colorScheme.surface
         MarkStyle.CLASSIC_TILE -> gradeColor.copy(alpha = 0.92f)
@@ -958,10 +988,23 @@ private fun SimMarkAddButton(
         MarkStyle.GLASS_SQUIRCLE -> 1.dp
         else -> 0.dp
     }
+    val rimIntensity = resolveRimIntensity(
+        increaseContrast = appearance.increaseContrast,
+        reduceMotion = appearance.reduceMotion
+    ) * (0.45f + 0.90f * pressProgress)
 
     Box(
         modifier = modifier
             .height(48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .liquidGlassShadow(
+                shape = shape,
+                elevation = if (pressProgress > 0.18f) 10.dp else 2.dp,
+                isDark = isDark
+            )
             .clip(shape)
             .background(bgColor)
             .then(
@@ -973,6 +1016,29 @@ private fun SimMarkAddButton(
                     )
                 } else Modifier
             )
+            .trackLiquidPress(
+                state = pressState,
+                insideScrollable = true
+            )
+            .drawBehind {
+                if (pressProgress > 0.01f) {
+                    val glowCenter = Offset(
+                        x = size.width * pressState.touchNorm.x,
+                        y = size.height * pressState.touchNorm.y
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = (if (isDark) 0.30f else 0.45f) * pressProgress),
+                                Color.Transparent
+                            ),
+                            center = glowCenter,
+                            radius = size.maxDimension * 0.72f
+                        )
+                    )
+                }
+            }
+            .liquidGlassRim(shape = shape, isDark = isDark, intensity = rimIntensity)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

@@ -91,8 +91,11 @@ import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
+import by.schoolbypro.ui.components.rememberLiquidPressProgress
+import by.schoolbypro.ui.components.rememberLiquidPressState
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.components.resolveRimIntensity
+import by.schoolbypro.ui.components.trackLiquidPress
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.InterFontFamily
@@ -320,11 +323,45 @@ fun DiaryScreen(
                             val canPrev = state.canPrevWeek && !state.isSyncing
                             val canNext = state.canNextWeek && !state.isSyncing
                             val showBackToCurrent = !state.isOnCurrentQuarterAndWeek
+                            val switcherItemShape = remember(switcherInnerRadius) { RoundedCornerShape(switcherInnerRadius) }
+                            val prevPress = rememberLiquidPressState()
+                            val prevProgress = rememberLiquidPressProgress(
+                                pressState = prevPress,
+                                enabled = canPrev,
+                                label = "diary_prev_press"
+                            )
+                            val currentPress = rememberLiquidPressState()
+                            val currentProgress = rememberLiquidPressProgress(
+                                pressState = currentPress,
+                                enabled = showBackToCurrent && !state.isSyncing,
+                                label = "diary_current_press"
+                            )
+                            val nextPress = rememberLiquidPressState()
+                            val nextProgress = rememberLiquidPressProgress(
+                                pressState = nextPress,
+                                enabled = canNext,
+                                label = "diary_next_press"
+                            )
 
                             Row(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(switcherInnerRadius))
+                                    .graphicsLayer {
+                                        val s = 1f + 0.06f * prevProgress
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                    .clip(switcherItemShape)
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(
+                                            alpha = (if (appearance.isDark) 0.20f else 0.12f) * prevProgress
+                                        )
+                                    )
+                                    .trackLiquidPress(
+                                        state = prevPress,
+                                        enabled = canPrev,
+                                        insideScrollable = true
+                                    )
                                     .clickable(enabled = canPrev) { viewModel.loadPrevWeek() }
                                     .alpha(if (canPrev) 1f else 0.35f)
                                     .padding(horizontal = if (density.isCompact) 8.dp else 12.dp, vertical = 6.dp)
@@ -335,7 +372,11 @@ fun DiaryScreen(
                                     imageVector = AppIcons.KeyboardArrowLeft,
                                     contentDescription = stringResource(R.string.diary_prev_week),
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer {
+                                            translationX = -3.dp.toPx() * prevProgress
+                                        }
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
@@ -353,7 +394,12 @@ fun DiaryScreen(
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .padding(horizontal = 4.dp)
-                                    .clip(RoundedCornerShape(switcherInnerRadius))
+                                    .graphicsLayer {
+                                        val s = 1f + 0.06f * currentProgress
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                    .clip(switcherItemShape)
                                     // Centre is a real button ONLY when it jumps back to the
                                     // current week (tinted glass pill). When it merely shows
                                     // the date range it stays plain text — no fake button chrome.
@@ -362,13 +408,18 @@ fun DiaryScreen(
                                             Modifier
                                                 .background(
                                                     MaterialTheme.colorScheme.primary.copy(
-                                                        alpha = if (appearance.isDark) 0.22f else 0.14f
+                                                        alpha = (if (appearance.isDark) 0.22f else 0.14f) + 0.14f * currentProgress
                                                     )
                                                 )
                                                 .border(
-                                                    width = 0.75.dp,
-                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                                    shape = RoundedCornerShape(switcherInnerRadius)
+                                                    width = (0.75f + 0.45f * currentProgress).dp,
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f + 0.35f * currentProgress),
+                                                    shape = switcherItemShape
+                                                )
+                                                .trackLiquidPress(
+                                                    state = currentPress,
+                                                    enabled = !state.isSyncing,
+                                                    insideScrollable = true
                                                 )
                                                 .clickable(enabled = !state.isSyncing) {
                                                     viewModel.loadCurrentWeek()
@@ -390,7 +441,13 @@ fun DiaryScreen(
                                             imageVector = AppIcons.Today,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(13.dp)
+                                            modifier = Modifier
+                                                .size(13.dp)
+                                                .graphicsLayer {
+                                                    val iconS = 1f + 0.14f * currentProgress
+                                                    scaleX = iconS
+                                                    scaleY = iconS
+                                                }
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
@@ -416,7 +473,22 @@ fun DiaryScreen(
                             Row(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(switcherInnerRadius))
+                                    .graphicsLayer {
+                                        val s = 1f + 0.06f * nextProgress
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                    .clip(switcherItemShape)
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(
+                                            alpha = (if (appearance.isDark) 0.20f else 0.12f) * nextProgress
+                                        )
+                                    )
+                                    .trackLiquidPress(
+                                        state = nextPress,
+                                        enabled = canNext,
+                                        insideScrollable = true
+                                    )
                                     .clickable(enabled = canNext) { viewModel.loadNextWeek() }
                                     .alpha(if (canNext) 1f else 0.35f)
                                     .padding(horizontal = if (density.isCompact) 8.dp else 12.dp, vertical = 6.dp)
@@ -436,7 +508,11 @@ fun DiaryScreen(
                                     imageVector = AppIcons.KeyboardArrowRight,
                                     contentDescription = stringResource(R.string.diary_next_week),
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer {
+                                            translationX = 3.dp.toPx() * nextProgress
+                                        }
                                 )
                             }
                         }

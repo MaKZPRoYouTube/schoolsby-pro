@@ -40,8 +40,11 @@
   выбором при отпускании; `LiquidGlassBottomBar` и `LiquidGlassNavigationRail`
   поддерживают удержание и перетаскивание по вкладкам с переключением вкладки строго
   после отпускания пальца; `LiquidGlassIconButton`, `LiquidGlassActionGroup`,
-  `ApplePrimaryCapsuleButton`, `AppleTintedCapsuleButton`, `TelegramPillChip` и
-  `AppleChecklistButton` получили интерактивное набухание, радиальный блик и пружины.
+  `ApplePrimaryCapsuleButton`, `AppleTintedCapsuleButton`, `TelegramPillChip`,
+  `AppleChecklistButton`, `AppleGroupedRow`, кнопки смены недель в Дневнике,
+  кнопки симулятора оценок и палитры акцентов Pantone получили мгновенный (0 мс) отклик
+  при удержании пальца: набухание с чистой преломляющей линзой, радиальный блик под пальцем
+  и пружинные анимации (включая плавную анимацию заголовка топ-бара и сдвиг стрелок).
 
 ### Fixed
 

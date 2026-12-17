@@ -186,7 +186,7 @@ fun AppleLargeTitleHeader(
 
 /**
  * Circular iOS 27 Liquid Glass navigation/action button with `.interactive()` gel-swell,
- * internal radial illumination on press, and minimum 48.dp touch target.
+ * instant 0ms press-and-hold lens magnification, internal radial illumination, and 48.dp touch target.
  */
 @Composable
 fun LiquidGlassIconButton(
@@ -202,27 +202,32 @@ fun LiquidGlassIconButton(
 ) {
     val appearance = LocalAppearance.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !appearance.reduceMotion) 1f else 0f,
-        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
+        enabled = enabled && !isLoading,
         label = "glass_icon_btn_press"
     )
-    val scale = 1f + 0.08f * pressProgress
+    val scale = 1f + 0.16f * pressProgress
     val baseRim = resolveRimIntensity(
         increaseContrast = appearance.increaseContrast,
         reduceMotion = appearance.reduceMotion
     )
-    val rimIntensity = baseRim * (1f + 0.45f * pressProgress)
+    val rimIntensity = baseRim * (1f + 0.65f * pressProgress)
+    val isHeld = pressProgress > 0.18f
 
     Box(
         modifier = modifier
             .size(48.dp)
-            .clip(CircleShape)
+            .trackLiquidPress(
+                state = pressState,
+                enabled = enabled && !isLoading,
+                insideScrollable = false
+            )
             .clickable(
                 enabled = enabled && !isLoading,
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(bounded = false, radius = 22.dp),
+                indication = androidx.compose.material3.ripple(bounded = false, radius = 24.dp),
                 role = Role.Button,
                 onClick = onClick
             )
@@ -236,27 +241,36 @@ fun LiquidGlassIconButton(
                     scaleX = scale
                     scaleY = scale
                 }
-                .liquidGlassShadow(CircleShape, elevation = if (isPressed) 10.dp else 6.dp, isDark = appearance.isDark)
+                .liquidGlassShadow(CircleShape, elevation = if (isHeld) 14.dp else 6.dp, isDark = appearance.isDark)
                 .liquidGlassBackdrop(
                     shape = CircleShape,
                     backdrop = backdrop,
                     hazeState = hazeState,
                     blurRadius = 4.dp,
-                    refractionHeight = 10.dp + 3.dp * pressProgress,
-                    refractionAmount = 20.dp + 6.dp * pressProgress,
+                    blurOverride = if (isHeld) 0.dp else null,
+                    refractionHeight = 10.dp + 5.dp * pressProgress,
+                    refractionAmount = 20.dp + 12.dp * pressProgress,
                     depthEffect = true,
                     chromaticAberration = true
                 )
                 .drawBehind {
                     if (pressProgress > 0.01f) {
+                        val glowCenter = Offset(
+                            x = size.width * pressState.touchNorm.x,
+                            y = size.height * pressState.touchNorm.y
+                        )
                         val bloom = Color.White.copy(
-                            alpha = (if (appearance.isDark) 0.20f else 0.34f) * pressProgress
+                            alpha = (if (appearance.isDark) 0.28f else 0.44f) * pressProgress
                         )
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(bloom, Color.Transparent),
-                                center = center,
-                                radius = size.minDimension * 0.72f
+                                colors = listOf(
+                                    bloom,
+                                    tint.copy(alpha = (if (appearance.isDark) 0.18f else 0.12f) * pressProgress),
+                                    Color.Transparent
+                                ),
+                                center = glowCenter,
+                                radius = size.minDimension * 0.85f
                             )
                         )
                     }
@@ -278,7 +292,7 @@ fun LiquidGlassIconButton(
                     modifier = Modifier
                         .size(20.dp)
                         .graphicsLayer {
-                            val iconScale = 1f + 0.05f * pressProgress
+                            val iconScale = 1f + 0.08f * pressProgress
                             scaleX = iconScale
                             scaleY = iconScale
                         }
@@ -308,42 +322,38 @@ fun LiquidGlassActionGroup(
     hazeState: HazeState? = LocalGlassChromeHaze.current
 ) {
     val appearance = LocalAppearance.current
-    var isGroupPressed by remember { mutableStateOf(false) }
-    val groupPressProgress by animateFloatAsState(
-        targetValue = if (isGroupPressed && !appearance.reduceMotion) 1f else 0f,
-        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+    val groupPress = rememberLiquidPressState()
+    val groupPressProgress = rememberLiquidPressProgress(
+        pressState = groupPress,
         label = "glass_group_press"
     )
     val baseRim = resolveRimIntensity(
         increaseContrast = appearance.increaseContrast,
         reduceMotion = appearance.reduceMotion
     )
-    val rimIntensity = baseRim * (1f + 0.35f * groupPressProgress)
+    val rimIntensity = baseRim * (1f + 0.50f * groupPressProgress)
     val pillShape = remember { RoundedCornerShape(50) }
+    val isHeld = groupPressProgress > 0.18f
     Row(
         modifier = modifier
             .graphicsLayer {
-                val groupScale = 1f + 0.032f * groupPressProgress
+                val groupScale = 1f + 0.045f * groupPressProgress
                 scaleX = groupScale
                 scaleY = groupScale
             }
-            .pointerInput(appearance.reduceMotion) {
-                if (appearance.reduceMotion) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        isGroupPressed = event.changes.any { it.pressed }
-                    }
-                }
-            }
-            .liquidGlassShadow(pillShape, elevation = if (isGroupPressed) 10.dp else 6.dp, isDark = appearance.isDark)
+            .trackLiquidPress(
+                state = groupPress,
+                insideScrollable = false
+            )
+            .liquidGlassShadow(pillShape, elevation = if (isHeld) 14.dp else 6.dp, isDark = appearance.isDark)
             .liquidGlassBackdrop(
                 shape = pillShape,
                 backdrop = backdrop,
                 hazeState = hazeState,
                 blurRadius = 4.dp,
-                refractionHeight = 12.dp + 3.dp * groupPressProgress,
-                refractionAmount = 22.dp + 6.dp * groupPressProgress,
+                blurOverride = if (isHeld) 0.dp else null,
+                refractionHeight = 12.dp + 5.dp * groupPressProgress,
+                refractionAmount = 22.dp + 10.dp * groupPressProgress,
                 depthEffect = true,
                 chromaticAberration = true
             )
@@ -369,32 +379,22 @@ fun LiquidGlassActionGroup(
 private fun GlassActionSlot(action: GlassAction) {
     val appearance = LocalAppearance.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed && !appearance.reduceMotion) 1f else 0f,
-        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+    val slotPress = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = slotPress,
+        enabled = !action.isLoading,
         label = "glass_action_slot_press"
     )
-    val scale = 1f + 0.10f * pressProgress
+    val scale = 1f + 0.14f * pressProgress
     val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(CircleShape)
-            .drawBehind {
-                if (pressProgress > 0.01f) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                primary.copy(alpha = (if (appearance.isDark) 0.22f else 0.14f) * pressProgress),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = size.minDimension * 0.65f
-                        )
-                    )
-                }
-            }
+            .trackLiquidPress(
+                state = slotPress,
+                enabled = !action.isLoading,
+                insideScrollable = false
+            )
             .clickable(
                 enabled = !action.isLoading,
                 interactionSource = interactionSource,
@@ -406,6 +406,30 @@ private fun GlassActionSlot(action: GlassAction) {
             .semantics { contentDescription = action.contentDescription },
         contentAlignment = Alignment.Center
     ) {
+        if (pressProgress > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .graphicsLayer {
+                        val bubbleScale = 0.88f + 0.24f * pressProgress
+                        scaleX = bubbleScale
+                        scaleY = bubbleScale
+                        alpha = pressProgress.coerceIn(0f, 1f)
+                    }
+                    .clip(CircleShape)
+                    .background(
+                        Color.White.copy(alpha = if (appearance.isDark) 0.14f else 0.34f)
+                    )
+                    .background(
+                        primary.copy(alpha = if (appearance.isDark) 0.14f else 0.08f)
+                    )
+                    .liquidGlassRim(
+                        shape = CircleShape,
+                        isDark = appearance.isDark,
+                        intensity = 0.95f * pressProgress
+                    )
+            )
+        }
         if (action.isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(17.dp),
@@ -443,17 +467,18 @@ fun AppleChecklistButton(
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outlineVariant
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = when {
-            isPressed && !appearance.reduceMotion -> 1.12f
-            checked && !appearance.reduceMotion -> 1.04f
-            else -> 1f
-        },
-        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
-        label = "apple_check_scale"
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
+        label = "apple_check_press"
     )
+
+    val restScale by animateFloatAsState(
+        targetValue = if (checked && !appearance.reduceMotion) 1.05f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+        label = "apple_check_rest_scale"
+    )
+    val scale = restScale + 0.16f * pressProgress
     val checkPop by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
@@ -465,15 +490,32 @@ fun AppleChecklistButton(
         label = "apple_check_bg"
     )
     val ringColor by animateColorAsState(
-        targetValue = if (checked) primary else outline,
-        animationSpec = tween(if (appearance.reduceMotion) 0 else 150),
+        targetValue = if (checked || pressProgress > 0.25f) primary else outline,
+        animationSpec = tween(if (appearance.reduceMotion) 0 else 140),
         label = "apple_check_ring"
     )
 
     Box(
         modifier = modifier
             .size(48.dp)
-            .clip(CircleShape)
+            .trackLiquidPress(
+                state = pressState,
+                insideScrollable = true
+            )
+            .drawBehind {
+                if (pressProgress > 0.01f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                primary.copy(alpha = (if (appearance.isDark) 0.26f else 0.18f) * pressProgress),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = size.minDimension * 0.48f
+                        )
+                    )
+                }
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = false, radius = 22.dp),
@@ -1061,11 +1103,33 @@ fun AppleGroupedRow(
     onClick: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
+    val appearance = LocalAppearance.current
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
+        enabled = onClick != null,
+        label = "grouped_row_press"
+    )
+    val pressHighlightColor = MaterialTheme.colorScheme.onSurface.copy(
+        alpha = (if (appearance.isDark) 0.10f else 0.06f) * pressProgress
+    )
     val rowModifier = modifier
         .fillMaxWidth()
         .heightIn(min = 52.dp)
         .then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            if (onClick != null) {
+                Modifier
+                    .trackLiquidPress(pressState, insideScrollable = true)
+                    .background(pressHighlightColor)
+                    .clickable(onClick = onClick)
+                    .graphicsLayer {
+                        val rowScale = 1f - 0.012f * pressProgress
+                        scaleX = rowScale
+                        scaleY = rowScale
+                    }
+            } else {
+                Modifier
+            }
         )
         .padding(horizontal = 16.dp, vertical = 10.dp)
 
@@ -1076,6 +1140,11 @@ fun AppleGroupedRow(
         Box(
             modifier = Modifier
                 .size(30.dp)
+                .graphicsLayer {
+                    val tileScale = 1f + 0.08f * pressProgress
+                    scaleX = tileScale
+                    scaleY = tileScale
+                }
                 .clip(RoundedCornerShape(8.dp))
                 .background(iconBgColor),
             contentAlignment = Alignment.Center
@@ -1125,7 +1194,11 @@ fun AppleGroupedRow(
                 imageVector = AppIcons.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        translationX = 3.dp.toPx() * pressProgress
+                    }
             )
         }
     }
@@ -1420,19 +1493,19 @@ fun ApplePrimaryCapsuleButton(
 ) {
     val appearance = LocalAppearance.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    var touchNorm by remember { mutableStateOf(Offset(0.5f, 0.25f)) }
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !appearance.reduceMotion) 1f else 0f,
-        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
+        enabled = enabled && !isLoading,
         label = "primary_capsule_press"
     )
-    val scale = 1f + 0.024f * pressProgress
+    val scale = 1f + 0.042f * pressProgress
     val pillShape = remember { RoundedCornerShape(50) }
     val rimIntensity = resolveRimIntensity(
         increaseContrast = appearance.increaseContrast,
         reduceMotion = appearance.reduceMotion
-    ) * (0.90f + 0.45f * pressProgress)
+    ) * (0.90f + 0.65f * pressProgress)
+    val isHeld = pressProgress > 0.18f
 
     Box(
         modifier = modifier
@@ -1442,49 +1515,43 @@ fun ApplePrimaryCapsuleButton(
                 scaleY = scale
             }
             .shadow(
-                elevation = if (isPressed) 14.dp else 8.dp,
+                elevation = if (isHeld) 16.dp else 8.dp,
                 shape = pillShape,
-                ambientColor = containerColor.copy(alpha = 0.26f),
-                spotColor = containerColor.copy(alpha = if (appearance.isDark) 0.42f else 0.34f)
+                ambientColor = containerColor.copy(alpha = 0.28f),
+                spotColor = containerColor.copy(alpha = if (appearance.isDark) 0.48f else 0.38f)
             )
             .clip(pillShape)
             .background(containerColor)
-            .pointerInput(enabled, appearance.reduceMotion) {
-                if (!enabled || appearance.reduceMotion) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val active = event.changes.firstOrNull { it.pressed }
-                        if (active != null && size.width > 0 && size.height > 0) {
-                            touchNorm = Offset(
-                                x = (active.position.x / size.width).coerceIn(0f, 1f),
-                                y = (active.position.y / size.height).coerceIn(0f, 1f)
-                            )
-                        }
-                    }
-                }
-            }
+            .trackLiquidPress(
+                state = pressState,
+                enabled = enabled && !isLoading,
+                insideScrollable = true
+            )
             .drawBehind {
                 if (!appearance.reduceMotion) {
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (appearance.isDark) 0.22f else 0.30f),
+                                Color.White.copy(alpha = (if (appearance.isDark) 0.22f else 0.30f) + 0.12f * pressProgress),
                                 Color.Transparent,
                                 Color.Black.copy(alpha = 0.12f)
                             )
                         )
                     )
                     if (pressProgress > 0.01f) {
-                        val glowCenter = Offset(size.width * touchNorm.x, size.height * touchNorm.y)
+                        val glowCenter = Offset(
+                            x = size.width * pressState.touchNorm.x,
+                            y = size.height * pressState.touchNorm.y
+                        )
                         drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.32f * pressProgress),
+                                    Color.White.copy(alpha = 0.44f * pressProgress),
+                                    Color.White.copy(alpha = 0.14f * pressProgress),
                                     Color.Transparent
                                 ),
                                 center = glowCenter,
-                                radius = size.maxDimension * 0.55f
+                                radius = size.maxDimension * 0.65f
                             )
                         )
                     }
@@ -1517,7 +1584,14 @@ fun ApplePrimaryCapsuleButton(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            val iconScale = 1f + 0.07f * pressProgress
+                            scaleX = iconScale
+                            scaleY = iconScale
+                            translationX = 1.5.dp.toPx() * pressProgress
+                        },
                     tint = contentColor
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1537,7 +1611,7 @@ fun ApplePrimaryCapsuleButton(
 
 /**
  * Tinted iOS 27 Liquid Glass secondary capsule CTA with live Backdrop refraction when available,
- * interactive `.interactive()` gel-swell on press, fingertip illumination, and specular rim.
+ * instant 0ms `.interactive()` gel-swell on press-and-hold, fingertip illumination, and specular rim.
  */
 @Composable
 fun AppleTintedCapsuleButton(
@@ -1551,26 +1625,26 @@ fun AppleTintedCapsuleButton(
 ) {
     val appearance = LocalAppearance.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    var touchNorm by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !appearance.reduceMotion) 1f else 0f,
-        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
+        enabled = enabled && !isLoading,
         label = "tinted_capsule_press"
     )
-    val scale = 1f + 0.028f * pressProgress
+    val scale = 1f + 0.048f * pressProgress
     val pillShape = remember { RoundedCornerShape(50) }
     val clarity = appearance.glassClarity.coerceIn(0f, 1f)
-    val ambientBackdrop = LocalAmbientBackdrop.current
+    val backdrop = LocalGlassContentBackdrop.current ?: LocalAmbientBackdrop.current
     val tintWashAlpha = if (appearance.isDark) {
-        0.10f + clarity * 0.14f + 0.08f * pressProgress
+        0.10f + clarity * 0.14f + 0.12f * pressProgress
     } else {
-        0.05f + clarity * 0.10f + 0.06f * pressProgress
+        0.05f + clarity * 0.10f + 0.09f * pressProgress
     }
     val rimIntensity = resolveRimIntensity(
         increaseContrast = appearance.increaseContrast,
         reduceMotion = appearance.reduceMotion
-    ) * (0.85f + 0.50f * pressProgress)
+    ) * (0.90f + 0.65f * pressProgress)
+    val isHeld = pressProgress > 0.18f
 
     Box(
         modifier = modifier
@@ -1581,18 +1655,19 @@ fun AppleTintedCapsuleButton(
             }
             .liquidGlassShadow(
                 shape = pillShape,
-                elevation = if (isPressed) 9.dp else 4.dp,
+                elevation = if (isHeld) 12.dp else 4.dp,
                 isDark = appearance.isDark
             )
             .then(
-                if (ambientBackdrop != null) {
+                if (backdrop != null) {
                     Modifier.liquidGlassBackdrop(
                         shape = pillShape,
-                        backdrop = ambientBackdrop,
+                        backdrop = backdrop,
                         hazeState = null,
                         blurRadius = 3.dp,
-                        refractionHeight = 9.dp + 3.dp * pressProgress,
-                        refractionAmount = 16.dp + 6.dp * pressProgress,
+                        blurOverride = if (isHeld) 0.dp else null,
+                        refractionHeight = 9.dp + 5.dp * pressProgress,
+                        refractionAmount = 16.dp + 12.dp * pressProgress,
                         depthEffect = true,
                         chromaticAberration = true,
                         luminosityLift = false
@@ -1602,32 +1677,26 @@ fun AppleTintedCapsuleButton(
                 }
             )
             .background(tintColor.copy(alpha = tintWashAlpha))
-            .pointerInput(enabled, appearance.reduceMotion) {
-                if (!enabled || appearance.reduceMotion) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val active = event.changes.firstOrNull { it.pressed }
-                        if (active != null && size.width > 0 && size.height > 0) {
-                            touchNorm = Offset(
-                                x = (active.position.x / size.width).coerceIn(0f, 1f),
-                                y = (active.position.y / size.height).coerceIn(0f, 1f)
-                            )
-                        }
-                    }
-                }
-            }
+            .trackLiquidPress(
+                state = pressState,
+                enabled = enabled && !isLoading,
+                insideScrollable = true
+            )
             .drawBehind {
                 if (pressProgress > 0.01f) {
-                    val glowCenter = Offset(size.width * touchNorm.x, size.height * touchNorm.y)
+                    val glowCenter = Offset(
+                        x = size.width * pressState.touchNorm.x,
+                        y = size.height * pressState.touchNorm.y
+                    )
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(
+                                Color.White.copy(alpha = (if (appearance.isDark) 0.20f else 0.36f) * pressProgress),
                                 tintColor.copy(alpha = (if (appearance.isDark) 0.24f else 0.16f) * pressProgress),
                                 Color.Transparent
                             ),
                             center = glowCenter,
-                            radius = size.maxDimension * 0.55f
+                            radius = size.maxDimension * 0.65f
                         )
                     )
                 }
@@ -1664,7 +1733,13 @@ fun AppleTintedCapsuleButton(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier
+                        .size(17.dp)
+                        .graphicsLayer {
+                            val iconScale = 1f + 0.08f * pressProgress
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        },
                     tint = tintColor
                 )
                 Spacer(modifier = Modifier.width(8.dp))

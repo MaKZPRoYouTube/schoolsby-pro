@@ -1,16 +1,19 @@
 package by.schoolbypro.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -18,12 +21,20 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -509,3 +520,109 @@ val LocalAmbientBackdrop = staticCompositionLocalOf<Backdrop?> { null }
  * floating chrome above the list ([LiquidGlassTopBar], [LiquidGlassPullIndicator], top buttons).
  */
 val LocalGlassContentBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * Instantaneous iOS 27 press-and-hold visual state.
+ *
+ * Unlike `MutableInteractionSource.collectIsPressedAsState()` (which waits 100ms inside
+ * scrollables before emitting press), [trackLiquidPress] engages at 0ms on finger-down,
+ * tracks fingertip coordinates for specular illumination, yields immediately to vertical
+ * list scrolls, and gives quick taps a brief pulse floor so every touch feels cushioned.
+ */
+@Stable
+class LiquidPressState {
+    var isPressed: Boolean by mutableStateOf(false)
+        internal set
+    var touchNorm: Offset by mutableStateOf(Offset(0.5f, 0.35f))
+        internal set
+}
+
+@Composable
+fun rememberLiquidPressState(): LiquidPressState = remember { LiquidPressState() }
+
+@Composable
+fun rememberLiquidPressProgress(
+    pressState: LiquidPressState,
+    enabled: Boolean = true,
+    label: String = "liquid_press"
+): Float {
+    val appearance = by.schoolbypro.ui.theme.LocalAppearance.current
+    val progress by animateFloatAsState(
+        targetValue = if (pressState.isPressed && enabled && !appearance.reduceMotion) 1f else 0f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+        label = label
+    )
+    return progress
+}
+
+fun Modifier.trackLiquidPress(
+    state: LiquidPressState,
+    enabled: Boolean = true,
+    insideScrollable: Boolean = true,
+    minPulseMs: Long = 75L
+): Modifier {
+    if (!enabled) {
+        state.isPressed = false
+        return this
+    }
+    return pointerInput(state, enabled, insideScrollable) {
+        val touchSlop = viewConfiguration.touchSlop
+        val outsideMarginPx = 22.dp.toPx()
+        while (currentCoroutineContext().isActive) {
+            var downUptime = 0L
+            var cancelledByScrollOrExit = false
+            awaitPointerEventScope {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val downPos = down.position
+                downUptime = down.uptimeMillis
+                if (size.width > 0 && size.height > 0) {
+                    state.touchNorm = Offset(
+                        x = (downPos.x / size.width).coerceIn(0f, 1f),
+                        y = (downPos.y / size.height).coerceIn(0f, 1f)
+                    )
+                }
+                state.isPressed = true
+
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val active = event.changes.firstOrNull { it.id == down.id }
+                        ?: event.changes.firstOrNull()
+                    if (active == null || !active.pressed) break
+
+                    val pos = active.position
+                    val dx = abs(pos.x - downPos.x)
+                    val dy = abs(pos.y - downPos.y)
+                    if (insideScrollable && dy > touchSlop && dy > dx * 1.15f) {
+                        cancelledByScrollOrExit = true
+                        state.isPressed = false
+                        break
+                    }
+                    val outside = pos.x < -outsideMarginPx ||
+                        pos.x > size.width + outsideMarginPx ||
+                        pos.y < -outsideMarginPx ||
+                        pos.y > size.height + outsideMarginPx
+                    if (outside) {
+                        cancelledByScrollOrExit = true
+                        state.isPressed = false
+                        break
+                    }
+                    if (size.width > 0 && size.height > 0) {
+                        state.touchNorm = Offset(
+                            x = (pos.x / size.width).coerceIn(0f, 1f),
+                            y = (pos.y / size.height).coerceIn(0f, 1f)
+                        )
+                    }
+                }
+            }
+
+            if (!cancelledByScrollOrExit && minPulseMs > 0L) {
+                val elapsed = (android.os.SystemClock.uptimeMillis() - downUptime).coerceAtLeast(0L)
+                val remaining = minPulseMs - elapsed
+                if (remaining > 0L) {
+                    delay(remaining)
+                }
+            }
+            state.isPressed = false
+        }
+    }
+}

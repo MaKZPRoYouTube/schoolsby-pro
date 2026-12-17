@@ -89,9 +89,12 @@ import by.schoolbypro.ui.components.MarkBadge
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
+import by.schoolbypro.ui.components.rememberLiquidPressProgress
+import by.schoolbypro.ui.components.rememberLiquidPressState
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.components.resolveDialogSurfaceAlpha
 import by.schoolbypro.ui.components.resolveRimIntensity
+import by.schoolbypro.ui.components.trackLiquidPress
 import by.schoolbypro.ui.theme.AccentPalette
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
@@ -844,13 +847,30 @@ private fun AccentSwatchItem(
         else -> palette.labelRu
     }
 
-    val scale by animateFloatAsState(
-        targetValue = if (selected && !powerSavingMode) 1.06f else 1f,
-        animationSpec = if (powerSavingMode) tween(0) else AppleSprings.Press,
+    val appearance = LocalAppearance.current
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
+        label = "swatch_press_${palette.id}"
+    )
+
+    val selectedScale by animateFloatAsState(
+        targetValue = if (selected && !appearance.reduceMotion) 1.06f else 1f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "swatch_scale_${palette.id}"
     )
+    val scale = selectedScale + 0.10f * pressProgress
+    val checkPop by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+        label = "swatch_check_pop_${palette.id}"
+    )
     val ringColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary
+            pressProgress > 0.20f -> swatchColor.copy(alpha = 0.72f)
+            else -> Color.Transparent
+        },
         animationSpec = tween(if (powerSavingMode) 0 else 140),
         label = "swatch_ring_${palette.id}"
     )
@@ -861,6 +881,10 @@ private fun AccentSwatchItem(
             .widthIn(min = 56.dp)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
+            .trackLiquidPress(
+                state = pressState,
+                insideScrollable = true
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("accent_${palette.id}")
@@ -873,7 +897,7 @@ private fun AccentSwatchItem(
                     scaleY = scale
                 }
                 .border(
-                    width = if (selected) 2.dp else 0.dp,
+                    width = if (selected || pressProgress > 0.15f) 2.dp else 0.dp,
                     color = ringColor,
                     shape = CircleShape
                 )
@@ -892,12 +916,19 @@ private fun AccentSwatchItem(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                if (selected) {
+                if (checkPop > 0.04f) {
                     Icon(
                         imageVector = AppIcons.Check,
                         contentDescription = label,
                         tint = checkTint,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer {
+                                alpha = checkPop.coerceIn(0f, 1f)
+                                val iconScale = 0.5f + 0.5f * checkPop
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
                     )
                 }
             }

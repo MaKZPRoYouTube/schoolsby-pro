@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -93,6 +95,9 @@ import by.schoolbypro.ui.components.InAppBrowserDialog
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.openExternalUrl
+import by.schoolbypro.ui.components.rememberLiquidPressProgress
+import by.schoolbypro.ui.components.rememberLiquidPressState
+import by.schoolbypro.ui.components.trackLiquidPress
 import by.schoolbypro.ui.components.resolveRimIntensity
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
@@ -578,9 +583,21 @@ fun LoginScreen(
                                                 .testTag("password_input")
                                         )
                                     }
+                                    val togglePress = rememberLiquidPressState()
+                                    val toggleProgress = rememberLiquidPressProgress(
+                                        pressState = togglePress,
+                                        label = "toggle_pw_press"
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                MaterialTheme.colorScheme.primary.copy(
+                                                    alpha = (if (appearance.isDark) 0.18f else 0.10f) * toggleProgress
+                                                )
+                                            )
+                                            .trackLiquidPress(togglePress, insideScrollable = true)
                                             .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                                 passwordVisible = !passwordVisible
                                             }
@@ -593,8 +610,14 @@ fun LoginScreen(
                                         Icon(
                                             imageVector = if (passwordVisible) AppIcons.VisibilityOff else AppIcons.Visibility,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
+                                            tint = if (toggleProgress > 0.25f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .graphicsLayer {
+                                                    val s = 1f + 0.14f * toggleProgress
+                                                    scaleX = s
+                                                    scaleY = s
+                                                }
                                         )
                                     }
                                 }
@@ -606,6 +629,11 @@ fun LoginScreen(
                                     .padding(top = 2.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
+                                val forgotPress = rememberLiquidPressState()
+                                val forgotProgress = rememberLiquidPressProgress(
+                                    pressState = forgotPress,
+                                    label = "forgot_pw_press"
+                                )
                                 Text(
                                     text = stringResource(R.string.login_forgot_password),
                                     fontSize = 13.sp,
@@ -613,8 +641,19 @@ fun LoginScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
+                                        .graphicsLayer {
+                                            val s = 1f + 0.05f * forgotProgress
+                                            scaleX = s
+                                            scaleY = s
+                                        }
                                         .wrapContentHeight()
                                         .clip(RoundedCornerShape(50))
+                                        .background(
+                                            MaterialTheme.colorScheme.primary.copy(
+                                                alpha = (if (appearance.isDark) 0.16f else 0.10f) * forgotProgress
+                                            )
+                                        )
+                                        .trackLiquidPress(forgotPress, insideScrollable = true)
                                         .clickable(role = androidx.compose.ui.semantics.Role.Button) { showForgotSheet = true }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                         .testTag("forgot_password_button")

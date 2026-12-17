@@ -88,7 +88,10 @@ import by.schoolbypro.ui.components.QuarterProgressChart
 import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberBottomBarClearance
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
+import by.schoolbypro.ui.components.rememberLiquidPressProgress
+import by.schoolbypro.ui.components.rememberLiquidPressState
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
+import by.schoolbypro.ui.components.trackLiquidPress
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.InterFontFamily
@@ -491,10 +494,26 @@ fun HomeScreen(
                     }
 
                     if (state.unseenNewMarksCount > 0) {
+                        val readAllPress = rememberLiquidPressState()
+                        val readAllProgress = rememberLiquidPressProgress(
+                            pressState = readAllPress,
+                            label = "home_mark_all_read_press"
+                        )
                         Row(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
+                                .graphicsLayer {
+                                    val s = 1f + 0.06f * readAllProgress
+                                    scaleX = s
+                                    scaleY = s
+                                }
                                 .clip(RoundedCornerShape(50))
+                                .background(
+                                    MaterialTheme.colorScheme.primary.copy(
+                                        alpha = (if (appearance.isDark) 0.18f else 0.10f) * readAllProgress
+                                    )
+                                )
+                                .trackLiquidPress(readAllPress, insideScrollable = true)
                                 .clickable(role = androidx.compose.ui.semantics.Role.Button) { viewModel.markAllMarksSeen() }
                                 .padding(horizontal = 10.dp)
                                 .testTag("home_mark_all_read_button"),
@@ -839,11 +858,36 @@ private fun SectionHeader(
     subtitle: String? = null,
     onClick: (() -> Unit)? = null
 ) {
+    val appearance = LocalAppearance.current
+    val headerPress = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = headerPress,
+        enabled = onClick != null,
+        label = "section_header_press"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val s = 1f - 0.014f * pressProgress
+                scaleX = s
+                scaleY = s
+            }
             .clip(RoundedCornerShape(10.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .background(
+                MaterialTheme.colorScheme.primary.copy(
+                    alpha = (if (appearance.isDark) 0.14f else 0.08f) * pressProgress
+                )
+            )
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .trackLiquidPress(headerPress, insideScrollable = true)
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -869,7 +913,11 @@ private fun SectionHeader(
                     imageVector = AppIcons.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            translationX = 3.dp.toPx() * pressProgress
+                        }
                 )
             }
         }

@@ -161,18 +161,22 @@ fun GlassCard(
 
     val interactiveModifier = if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-        val scale by animateFloatAsState(
-            targetValue = if (isPressed && !appearance.reduceMotion) 0.978f else 1f,
-            animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
-            label = "card_press_scale"
+        val pressState = rememberLiquidPressState()
+        val pressProgress = rememberLiquidPressProgress(
+            pressState = pressState,
+            label = "card_press"
         )
+        val scale = 1f - 0.022f * pressProgress
         modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .clip(shape)
+            .trackLiquidPress(
+                state = pressState,
+                insideScrollable = true
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
@@ -434,7 +438,7 @@ fun LiquidGlassTopTitlePill(
     val clamped = collapseFraction.coerceIn(0f, 1f)
     val animated by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = tween(if (appearance.reduceMotion) 0 else 130),
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Transition,
         label = "ios27_title_pill_progress"
     )
     if (animated <= 0.02f) return
@@ -559,14 +563,13 @@ fun TelegramPillChip(
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed && !appearance.reduceMotion) 1f else 0f,
-        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
+    val pressState = rememberLiquidPressState()
+    val pressProgress = rememberLiquidPressProgress(
+        pressState = pressState,
         label = "chip_press_progress"
     )
-    val pressScale = 1f + 0.045f * pressProgress
+    val pressScale = 1f + 0.068f * pressProgress
+    val isHeld = pressProgress > 0.18f
     val selectedBg by animateColorAsState(
         targetValue = if (selected) primary else Color.Transparent,
         animationSpec = tween(if (appearance.reduceMotion) 0 else 150),
@@ -581,10 +584,13 @@ fun TelegramPillChip(
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(50))
+            .trackLiquidPress(
+                state = pressState,
+                insideScrollable = true
+            )
             .clickable(
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(bounded = true),
+                indication = androidx.compose.material3.ripple(bounded = false, radius = 28.dp),
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center
@@ -594,7 +600,7 @@ fun TelegramPillChip(
             increaseContrast = appearance.increaseContrast,
             reduceMotion = appearance.reduceMotion
         ) * if (selected) 0.72f else 0.85f
-        val rimIntensity = baseRim * (1f + 0.45f * pressProgress)
+        val rimIntensity = baseRim * (1f + 0.65f * pressProgress)
         Box(
             modifier = Modifier
                 .graphicsLayer {
@@ -605,17 +611,18 @@ fun TelegramPillChip(
                 .then(
                     if (selected) {
                         Modifier
-                            .liquidGlassShadow(chipShape, elevation = if (isPressed) 8.dp else 4.dp, isDark = appearance.isDark)
+                            .liquidGlassShadow(chipShape, elevation = if (isHeld) 10.dp else 4.dp, isDark = appearance.isDark)
                             .clip(chipShape)
                             .background(selectedBg)
                     } else {
                         Modifier.liquidGlassBackdrop(
                             shape = chipShape,
-                            backdrop = LocalAmbientBackdrop.current,
+                            backdrop = LocalGlassContentBackdrop.current ?: LocalAmbientBackdrop.current,
                             hazeState = null,
                             blurRadius = 4.dp,
-                            refractionHeight = 9.dp + 3.dp * pressProgress,
-                            refractionAmount = 16.dp + 6.dp * pressProgress,
+                            blurOverride = if (isHeld) 0.dp else null,
+                            refractionHeight = 9.dp + 5.dp * pressProgress,
+                            refractionAmount = 16.dp + 10.dp * pressProgress,
                             luminosityLift = false
                         )
                     }
@@ -634,14 +641,19 @@ fun TelegramPillChip(
                     }
                     if (pressProgress > 0.01f) {
                         val bloomColor = if (selected) Color.White else primary
+                        val glowCenter = Offset(
+                            x = size.width * pressState.touchNorm.x,
+                            y = size.height * pressState.touchNorm.y
+                        )
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    bloomColor.copy(alpha = (if (appearance.isDark) 0.24f else 0.16f) * pressProgress),
+                                    Color.White.copy(alpha = (if (appearance.isDark) 0.18f else 0.34f) * pressProgress),
+                                    bloomColor.copy(alpha = (if (appearance.isDark) 0.26f else 0.18f) * pressProgress),
                                     Color.Transparent
                                 ),
-                                center = center,
-                                radius = size.maxDimension * 0.55f
+                                center = glowCenter,
+                                radius = size.maxDimension * 0.65f
                             )
                         )
                     }
