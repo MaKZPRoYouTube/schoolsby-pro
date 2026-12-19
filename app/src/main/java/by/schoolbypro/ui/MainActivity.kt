@@ -43,6 +43,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -296,7 +297,12 @@ class MainActivity : ComponentActivity() {
 
                     // Once-a-day anonymous check for a newer GitHub release.
                     // Saveable: the release dialog must not vanish on rotation.
-                    var pendingUpdate by rememberSaveable(saver = updateInfoSaver) {
+                    var pendingUpdate by rememberSaveable(
+                        saver = Saver<MutableState<by.schoolbypro.data.update.UpdateChecker.UpdateInfo?>, Any>(
+                            save = { state -> with(updateInfoSaver) { save(state.value) } },
+                            restore = { saved -> mutableStateOf(updateInfoSaver.restore(saved)) }
+                        )
+                    ) {
                         mutableStateOf<by.schoolbypro.data.update.UpdateChecker.UpdateInfo?>(null)
                     }
                     LaunchedEffect(Unit) {
