@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -362,7 +363,7 @@ fun DiaryScreen(
                                         enabled = canPrev,
                                         insideScrollable = true
                                     )
-                                    .clickable(enabled = canPrev) { viewModel.loadPrevWeek() }
+                                    .clickable(enabled = canPrev, role = Role.Button) { viewModel.loadPrevWeek() }
                                     .alpha(if (canPrev) 1f else 0.35f)
                                     .padding(horizontal = if (density.isCompact) 8.dp else 12.dp, vertical = 6.dp)
                                     .testTag("diary_prev_week_button"),
@@ -421,7 +422,7 @@ fun DiaryScreen(
                                                     enabled = !state.isSyncing,
                                                     insideScrollable = true
                                                 )
-                                                .clickable(enabled = !state.isSyncing) {
+                                                .clickable(enabled = !state.isSyncing, role = Role.Button) {
                                                     viewModel.loadCurrentWeek()
                                                 }
                                         } else {
@@ -489,7 +490,7 @@ fun DiaryScreen(
                                         enabled = canNext,
                                         insideScrollable = true
                                     )
-                                    .clickable(enabled = canNext) { viewModel.loadNextWeek() }
+                                    .clickable(enabled = canNext, role = Role.Button) { viewModel.loadNextWeek() }
                                     .alpha(if (canNext) 1f else 0.35f)
                                     .padding(horizontal = if (density.isCompact) 8.dp else 12.dp, vertical = 6.dp)
                                     .testTag("diary_next_week_button"),
@@ -864,7 +865,10 @@ private fun DiaryLessonRow(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable { openExternalUrl(context, link) },
+                                    .clickable(
+                                        onClick = { openExternalUrl(context, link) },
+                                        role = androidx.compose.ui.semantics.Role.Button
+                                    ),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Row(

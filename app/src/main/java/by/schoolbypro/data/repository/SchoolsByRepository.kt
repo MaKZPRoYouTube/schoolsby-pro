@@ -7,6 +7,7 @@ import by.schoolbypro.data.db.NewsEntity
 import by.schoolbypro.data.db.QuarterEntity
 import by.schoolbypro.data.db.SubjectSummaryEntity
 import by.schoolbypro.data.db.TermMarkEntity
+import by.schoolbypro.data.db.dayIdLikePrefix
 import by.schoolbypro.data.demo.DemoSchoolData
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.LoginResult
@@ -307,9 +308,13 @@ class SchoolsByRepositoryImpl(
         )
 
         internal fun weekBelongsToQuarter(weekId: String?, quarterId: String): Boolean {
-            if (weekId == null) return true
+            if (weekId.isNullOrBlank()) return true
             val boundaryRegex = Regex("_${Regex.escape(quarterId)}(?:_|$)")
-            return boundaryRegex.containsMatchIn(weekId)
+            if (boundaryRegex.containsMatchIn(weekId)) return true
+            // Ids without any numeric segment (e.g. legacy "week_current" keys) carry no
+            // quarter to verify against — failing closed would break sync if the portal
+            // ever renames its week ids, so unknown formats are allowed through.
+            return !Regex("_\\d+(?:_|$)").containsMatchIn(weekId)
         }
 
         internal fun parseStoredHomeworkLinks(raw: String): List<String> {
@@ -345,7 +350,7 @@ class SchoolsByRepositoryImpl(
                 flowOf(emptyList())
             } else {
                 val effectiveWeekId = targetWeekId ?: dayEntities.firstOrNull()?.weekId ?: ""
-                val prefix = "${quarterId}_${effectiveWeekId}_%"
+                val prefix = dayIdLikePrefix(quarterId, effectiveWeekId)
                 diaryDao.getLessonsForDayPrefix(prefix).map { lessonEntities ->
                     val lessonsByDayId = lessonEntities.groupBy { it.dayId }
                     dayEntities.map { dayEntity ->
@@ -630,7 +635,14 @@ class SchoolsByRepositoryImpl(
 
         val currentWeekKey = extractCanonicalWeekKey(week, weekDate)
         val newMarkEvents = mutableListOf<NewMarkEvent>()
-        val discoveredGradeKeys = saveWeekData(effectiveQuarterId, currentWeekKey, week, subdomain, existingGradeKeys, newMarkEvents)
+        // At the start of a quarter the cache holds weeks but no grades yet, so
+        // existingGradeKeys is empty — the first real marks must still notify. Only a
+        // quarter with no cached weeks at all (initial bulk load) stays silent.
+        val hadCachedWeeks = diaryDao.getLoadedWeekIds(effectiveQuarterId).isNotEmpty()
+        val discoveredGradeKeys = saveWeekData(
+            effectiveQuarterId, currentWeekKey, week, subdomain, existingGradeKeys, newMarkEvents,
+            reportNewMarks = existingGradeKeys.isNotEmpty() || hadCachedWeeks
+        )
         // Prefetch must not re-report marks discovered while saving the current week.
         val knownGradeKeysForPrefetch = existingGradeKeys + discoveredGradeKeys
 
@@ -832,7 +844,8 @@ class SchoolsByRepositoryImpl(
         week: WeekEntry,
         subdomain: String,
         existingGradeKeys: Set<String>,
-        newMarkEvents: MutableList<NewMarkEvent>
+        newMarkEvents: MutableList<NewMarkEvent>,
+        reportNewMarks: Boolean = existingGradeKeys.isNotEmpty()
     ): Set<String> {
         val canonicalKey = extractCanonicalWeekKey(week, runCatching { LocalDate.parse(weekKey) }.getOrNull())
         val keysToDelete = setOf(canonicalKey, weekKey).filter { it.isNotBlank() }
@@ -889,7 +902,7 @@ class SchoolsByRepositoryImpl(
                         subject = lesson.subject,
                         markToken = markToken
                     )
-                    if (existingGradeKeys.isNotEmpty() && knownGradeKeys.add(key)) {
+                    if (reportNewMarks && knownGradeKeys.add(key)) {
                         newlyDiscoveredKeys.add(key)
                         newMarkEvents.add(
                             NewMarkEvent(

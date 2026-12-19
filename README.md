@@ -21,12 +21,12 @@
 
 ## Стек
 
-- Kotlin 2.0, Jetpack Compose (Material 3), Coroutines/Flow
+- Kotlin 2.3, Jetpack Compose (Material 3), Coroutines/Flow
 - Room + KSP, WorkManager
 - OkHttp + Jsoup для разбора HTML schools.by
 - EncryptedSharedPreferences для сессии
-- minSdk 26 (Android 8.0), targetSdk 35
-- Gradle 8.9, AGP 8.6, JDK 21
+- minSdk 26 (Android 8.0), targetSdk 35, compileSdk 37
+- Gradle 9.5, AGP 9.1, JDK 21
 
 ## Сборка
 

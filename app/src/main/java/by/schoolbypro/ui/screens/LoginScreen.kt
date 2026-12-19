@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -124,12 +127,16 @@ fun LoginScreen(
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
 
-    var username by remember { mutableStateOf("") }
+    // rememberSaveable: typed login and open sheets survive rotation. The password
+    // deliberately stays in plain remember — secrets must not reach saved state.
+    var username by rememberSaveable { mutableStateOf("") }
+    // HIG keyboards: the Next key must advance focus instead of doing nothing.
+    val passwordFocusRequester = remember { FocusRequester() }
     var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
     val togglePasswordDesc = stringResource(R.string.login_password_label)
-    var showForgotSheet by remember { mutableStateOf(false) }
-    var showResetWebDialog by remember { mutableStateOf(false) }
+    var showForgotSheet by rememberSaveable { mutableStateOf(false) }
+    var showResetWebDialog by rememberSaveable { mutableStateOf(false) }
 
     val emptyMsg = stringResource(R.string.login_empty_fields)
 
@@ -522,6 +529,9 @@ fun LoginScreen(
                                                 autoCorrect = false,
                                                 imeAction = ImeAction.Next
                                             ),
+                                            keyboardActions = KeyboardActions(
+                                                onNext = { passwordFocusRequester.requestFocus() }
+                                            ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("username_input")
@@ -580,6 +590,7 @@ fun LoginScreen(
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .focusRequester(passwordFocusRequester)
                                                 .testTag("password_input")
                                         )
                                     }

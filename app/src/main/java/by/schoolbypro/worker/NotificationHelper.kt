@@ -145,12 +145,22 @@ object NotificationHelper {
         notificationManager.cancel(MARKS_NOTIFICATION_ID)
     }
 
-    private fun canPostNotifications(context: Context): Boolean {
-        val granted = ContextCompat.checkSelfPermission(
+    /**
+     * POST_NOTIFICATIONS is a runtime permission only on API 33+. On older releases the
+     * permission does not exist and [ContextCompat.checkSelfPermission] reports it as denied,
+     * so the check must be skipped there — the system notification toggle (see
+     * [NotificationManagerCompat.areNotificationsEnabled]) is the only gate.
+     */
+    fun isNotificationPermissionGranted(context: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) return false
+    }
+
+    private fun canPostNotifications(context: Context): Boolean {
+        if (!isNotificationPermissionGranted(context)) return false
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 

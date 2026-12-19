@@ -49,6 +49,7 @@ import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
 import by.schoolbypro.ui.components.AnimatedGpaValue
+import java.util.Locale
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.AppleStatusPill
 import by.schoolbypro.ui.components.CaptchaDialog
@@ -416,17 +417,17 @@ private fun buildMergedReportRows(
     currentSummaries: List<SubjectSummary>,
     currentQuarterIndex: Int
 ): List<MergedReportRow> {
-    val summaryBySubject = currentSummaries.associateBy { it.subject.trim().lowercase() }
-    val existingSubjects = termMarks.map { it.subject.trim().lowercase() }.toSet()
+    val summaryBySubject = currentSummaries.associateBy { it.subject.trim().lowercase(Locale.ROOT) }
+    val existingSubjects = termMarks.map { it.subject.trim().lowercase(Locale.ROOT) }.toSet()
 
     val baseItems = termMarks + currentSummaries
-        .filter { !existingSubjects.contains(it.subject.trim().lowercase()) }
+        .filter { !existingSubjects.contains(it.subject.trim().lowercase(Locale.ROOT)) }
         .map { TermMarkItem(subject = it.subject) }
 
     val qIdx = currentQuarterIndex.coerceIn(0, 3)
 
     return baseItems.map { item ->
-        val summary = summaryBySubject[item.subject.trim().lowercase()]
+        val summary = summaryBySubject[item.subject.trim().lowercase(Locale.ROOT)]
         val liveForecast = summary?.takeIf { it.predictedGrade > 0 }?.predictedGrade?.toString()
 
         val q1Forecast = item.quarter1.isNullOrBlank() && qIdx == 0 && liveForecast != null

@@ -7,6 +7,7 @@ import by.schoolbypro.forecast.GradeForecastCalculator
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Parses the HTML fragment returned by
@@ -18,9 +19,11 @@ object DiaryWeekParser {
     // subject/teacher, so both spellings are needed:
     //   RU: контрольная / проверочная / самостоятельная
     //   BE: кантрольная / праверачная / самастойная
+    // (?iu): Unicode-aware case-insensitive matching. Plain IGNORE_CASE is ASCII-only on
+    // the JVM, so uppercase Cyrillic homework ("КОНТРОЛЬНАЯ") would be missed in unit tests
+    // (Android's ICU-backed regex happens to match it, but the code must not rely on that).
     private val TEST_KEYWORDS = Regex(
-        "(?<!\\p{L})(контрольн|провероч|самостоятельн|кантрольн|праверачн|самастойн)",
-        RegexOption.IGNORE_CASE,
+        "(?iu)(?<!\\p{L})(контрольн|провероч|самостоятельн|кантрольн|праверачн|самастойн)",
     )
     private val LESSON_NUMBER = Regex("^(\\d+)\\.\\s*(.*)$", RegexOption.DOT_MATCHES_ALL)
     private val TABLE_ID_DATE_REGEX = Regex("(\\d{2})\\.(\\d{2})\\.(\\d{2,4})")
@@ -37,7 +40,7 @@ object DiaryWeekParser {
         val missedUnexcused = absenceNumbers.getOrNull(1)?.text()?.trim()?.toIntOrNull()
 
         val signedText = doc.selectFirst("div.db_signature .signed")?.text()?.trim()
-        val isSigned = signedText != null && !signedText.lowercase().contains("не подписано")
+        val isSigned = signedText != null && !signedText.lowercase(Locale.ROOT).contains("не подписано")
 
         val prevWeek = doc.selectFirst("a[prev_week_id]")
             ?.attr("prev_week_id")?.takeIf { it.isNotBlank() }
@@ -116,7 +119,7 @@ object DiaryWeekParser {
 
             // 3. Parse weekday offset from weekMonday
             if (weekMonday != null) {
-                val lower = dayLabel.lowercase()
+                val lower = dayLabel.lowercase(Locale.ROOT)
                 val offset = when {
                     lower.contains("понедельник") || lower.contains("панядзелак") -> 0L
                     lower.contains("вторник") || lower.contains("аўторак") -> 1L

@@ -81,6 +81,7 @@ class SecurityValidationTest {
         assertNull(sanitizeHttpUrl("data:text/html,<script>alert(1)</script>"))
         assertNull(sanitizeHttpUrl("https://schools.by/news\nSet-Cookie: a=b"))
         assertNull(sanitizeHttpUrl("   "))
+        assertNull(sanitizeHttpUrl("https://user:pass@schools.by/news/1"))
 
         assertEquals(
             "https://schools.by/news/1",

@@ -25,6 +25,8 @@
     <string name="common_close">Close</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_refresh">Refresh</string>
+    <string name="common_on">On</string>
+    <string name="common_off">Off</string>
     <string name="common_done">Done</string>
     <string name="common_reset">Reset</string>
 
@@ -164,6 +166,7 @@
     <string name="settings_sync">Background Sync</string>
     <string name="settings_sync_desc">Check for new marks in background</string>
     <string name="settings_test_notif">Test Notification</string>
+    <string name="settings_notif_disabled_hint">Notifications are disabled — enable them in system settings to receive marks</string>
     <string name="settings_community">Community &amp; Support</string>
     <string name="settings_tg_channel">Telegram Updates Channel</string>
     <string name="settings_tg_bug">Report a Bug</string>

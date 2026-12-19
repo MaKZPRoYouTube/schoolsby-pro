@@ -1,6 +1,8 @@
 package by.schoolbypro.data.update
 
 import android.content.Context
+import by.schoolbypro.util.getPackageInfoCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -44,23 +46,27 @@ object UpdateChecker {
     }
 
     suspend fun check(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
             if (now - prefs.getLong(KEY_LAST_CHECK_MS, 0L) < CHECK_INTERVAL_MS) {
-                return@runCatching null
+                return@withContext null
             }
             // Record the attempt up front so offline launches do not hammer the API.
             prefs.edit().putLong(KEY_LAST_CHECK_MS, now).apply()
 
-            val localVersion = localVersionName(context) ?: return@runCatching null
-            val remoteTag = fetchLatestTag() ?: return@runCatching null
+            val localVersion = localVersionName(context) ?: return@withContext null
+            val remoteTag = fetchLatestTag() ?: return@withContext null
             val remoteVersion = remoteTag.removePrefix("v")
-            if (!isNewer(remoteVersion, localVersion)) return@runCatching null
-            if (prefs.getString(KEY_DISMISSED_VERSION, null) == remoteVersion) return@runCatching null
+            if (!isNewer(remoteVersion, localVersion)) return@withContext null
+            if (prefs.getString(KEY_DISMISSED_VERSION, null) == remoteVersion) return@withContext null
 
             UpdateInfo(versionName = remoteVersion, releaseUrl = RELEASES_PAGE)
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun dismiss(context: Context, versionName: String) {
@@ -70,9 +76,8 @@ object UpdateChecker {
             .apply()
     }
 
-    private fun localVersionName(context: Context): String? = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() }
+    private fun localVersionName(context: Context): String? =
+        context.getPackageInfoCompat()?.versionName?.takeIf { it.isNotBlank() }
 
     private fun fetchLatestTag(): String? {
         val request = Request.Builder()

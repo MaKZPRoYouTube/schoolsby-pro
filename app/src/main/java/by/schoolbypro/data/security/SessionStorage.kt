@@ -140,15 +140,19 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         }
     }
 
-    private val _completedHomeworkKeysFlow: MutableStateFlow<Set<String>> by lazy {
+    // Stored Lazy handles let clearSession() reset the flows without forcing their
+    // (disk-touching) initialisation when nobody ever observed them.
+    private val completedHomeworkKeysFlowLazy = lazy {
         MutableStateFlow(readSecureStringSet(KEY_COMPLETED_HOMEWORK))
     }
+    private val _completedHomeworkKeysFlow: MutableStateFlow<Set<String>> by completedHomeworkKeysFlowLazy
     override val completedHomeworkKeysFlow: StateFlow<Set<String>>
         get() = _completedHomeworkKeysFlow.asStateFlow()
 
-    private val _unseenNewMarkKeysFlow: MutableStateFlow<Set<String>> by lazy {
+    private val unseenNewMarkKeysFlowLazy = lazy {
         MutableStateFlow(readSecureStringSet(KEY_UNSEEN_NEW_MARKS))
     }
+    private val _unseenNewMarkKeysFlow: MutableStateFlow<Set<String>> by unseenNewMarkKeysFlowLazy
     override val unseenNewMarkKeysFlow: StateFlow<Set<String>>
         get() = _unseenNewMarkKeysFlow.asStateFlow()
 
@@ -321,8 +325,12 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
                 .remove(KEY_DEMO_MODE)
                 .putBoolean(KEY_IS_LOGGED_IN, false)
                 .apply()
-            _completedHomeworkKeysFlow.value = emptySet()
-            _unseenNewMarkKeysFlow.value = emptySet()
+            if (completedHomeworkKeysFlowLazy.isInitialized()) {
+                _completedHomeworkKeysFlow.value = emptySet()
+            }
+            if (unseenNewMarkKeysFlowLazy.isInitialized()) {
+                _unseenNewMarkKeysFlow.value = emptySet()
+            }
         }
     }
 

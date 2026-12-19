@@ -25,6 +25,8 @@
     <string name="common_close">Закрыць</string>
     <string name="common_cancel">Адмена</string>
     <string name="common_refresh">Абнавіць</string>
+    <string name="common_on">Уключана</string>
+    <string name="common_off">Выключана</string>
     <string name="common_done">Гатова</string>
     <string name="common_reset">Скінуць</string>
 
@@ -172,6 +174,7 @@
     <string name="settings_sync">Фонавая сінхранізацыя</string>
     <string name="settings_sync_desc">Праверка новых адзнак у фоне</string>
     <string name="settings_test_notif">Тэставае паведамленне</string>
+    <string name="settings_notif_disabled_hint">Апавяшчэнні адключаны — уключыце іх у сістэмных наладах, каб атрымліваць адзнакі</string>
     <string name="settings_community">Супольнасць і дапамога</string>
     <string name="settings_tg_channel">Telegram-канал абнаўленняў</string>
     <string name="settings_tg_bug">Паведаміць пра памылку</string>

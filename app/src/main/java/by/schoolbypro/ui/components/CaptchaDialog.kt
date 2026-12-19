@@ -55,9 +55,9 @@ import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.security.SessionStorage
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import by.schoolbypro.ui.icons.AppIcons
+import java.util.Locale
 import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
     val candidate = rawUrl.trim().let {
@@ -68,7 +68,7 @@ internal fun sanitizeSchoolsByHttpsUrl(rawUrl: String): String? {
         }
     }
     val parsed = candidate.toHttpUrlOrNull() ?: return null
-    val host = parsed.host.lowercase()
+    val host = parsed.host.lowercase(Locale.ROOT)
     val allowedHost = host == "schools.by" || host.endsWith(".schools.by")
     return if (parsed.isHttps && allowedHost) parsed.toString() else null
 }
@@ -84,7 +84,7 @@ internal fun isCaptchaSolvedPage(
     hasChallengeMarkers: Boolean,
     hasAuthMarkers: Boolean
 ): Boolean {
-    val url = verifiedUrl?.lowercase() ?: return false
+    val url = verifiedUrl?.lowercase(Locale.ROOT) ?: return false
     if (url.contains("/captcha")) return false
     if (url.contains("/pupil/")) return !hasChallengeMarkers
     if (url.contains("/login")) return false
@@ -173,12 +173,9 @@ fun CaptchaDialog(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Apple Frosted Header with dialog-window-local Backdrop for buttons
-                val headerSurface = MaterialTheme.colorScheme.surface
                 val headerFill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                val headerBackdrop = rememberLayerBackdrop {
-                    drawRect(headerSurface)
-                    drawContent()
-                }
+                val headerBackdrop =
+                    rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surface)
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
@@ -289,6 +286,9 @@ fun CaptchaDialog(
 
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
+                                // A cached challenge page could replay an expired captcha instead of
+                                // the fresh one the portal expects.
+                                settings.cacheMode = WebSettings.LOAD_NO_CACHE
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -347,18 +347,14 @@ fun CaptchaDialog(
                                         super.onPageFinished(view, url)
                                         val verifiedUrl = url?.let(::sanitizeSchoolsByHttpsUrl)
                                         if (solvedCalled || sslBlocked || loadError || verifiedUrl == null) return
-                                        val lowerVerified = verifiedUrl.lowercase()
-                                        if (isCaptchaSolvedPage(verifiedUrl, hasChallengeMarkers = false, hasAuthMarkers = false) &&
-                                            lowerVerified.contains("/pupil/")
-                                        ) {
-                                            solvedCalled = true
-                                            onSyncCookies(verifiedUrl)
-                                            onSolved(verifiedUrl)
-                                            return
-                                        }
+                                        val lowerVerified = verifiedUrl.lowercase(Locale.ROOT)
                                         if (lowerVerified.contains("/captcha") || lowerVerified.contains("/login")) {
                                             return
                                         }
+                                        // Every other page — including /pupil/ — must pass the JS
+                                        // challenge/auth marker check below; the URL alone is not
+                                        // proof, otherwise a pupil page still showing the captcha
+                                        // overlay would falsely report "solved" and re-trigger login.
                                         if (view != null) {
                                             // Solved requires positive proof of an authenticated page:
                                             // no challenge markers AND a logout/pupil link present.

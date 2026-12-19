@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,16 +59,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.domain.BelarusSchoolCalendar
+import by.schoolbypro.util.getPackageInfoCompat
+import by.schoolbypro.util.versionCodeCompat
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleGroupedRow
 import by.schoolbypro.ui.components.AppleInsetSection
@@ -130,10 +132,11 @@ fun ProfileSettingsScreen(
     val state by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val testNotifText = stringResource(R.string.settings_test_notif)
+    val notifDisabledHintText = stringResource(R.string.settings_notif_disabled_hint)
     val bugCopiedText = stringResource(R.string.settings_tg_bug_copied)
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
-    var showLogoutDialog by remember { mutableStateOf(false) }
+    var showLogoutDialog by rememberSaveable { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -143,6 +146,12 @@ fun ProfileSettingsScreen(
                 context,
                 testNotifText,
                 Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(
+                context,
+                notifDisabledHintText,
+                Toast.LENGTH_LONG
             ).show()
         }
     }
@@ -389,7 +398,8 @@ fun ProfileSettingsScreen(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -465,7 +475,7 @@ fun ProfileSettingsScreen(
                                     palette = palette,
                                     selected = state.accentPalette == palette,
                                     isDark = appearance.isDark,
-                                    powerSavingMode = appearance.reduceMotion,
+                                    reduceMotion = appearance.reduceMotion,
                                     languageCode = state.languageCode,
                                     onClick = { settingsViewModel.setAccentPalette(palette) }
                                 )
@@ -661,10 +671,10 @@ fun ProfileSettingsScreen(
                         iconBgColor = Color(0xFFFF9500),
                         showChevron = true,
                         onClick = {
-                            if (ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                ) != PackageManager.PERMISSION_GRANTED
+                            // POST_NOTIFICATIONS is a runtime permission only on API 33+; on older
+                            // releases the system notification toggle is the only gate.
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !NotificationHelper.isNotificationPermissionGranted(context)
                             ) {
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else if (NotificationHelper.sendTestNotification(context)) {
@@ -672,6 +682,12 @@ fun ProfileSettingsScreen(
                                     context,
                                     testNotifText,
                                     Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    notifDisabledHintText,
+                                    Toast.LENGTH_LONG
                                 ).show()
                             }
                         }
@@ -699,13 +715,9 @@ fun ProfileSettingsScreen(
                         iconBgColor = Color(0xFFFF3B30),
                         showChevron = true,
                         onClick = {
-                            val pkgInfo = runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0)
-                            }.getOrNull()
+                            val pkgInfo = context.getPackageInfoCompat()
                             val verName = pkgInfo?.versionName ?: "1.0"
-                            val verCode = pkgInfo?.let {
-                                if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong()
-                            } ?: 1L
+                            val verCode = pkgInfo?.versionCodeCompat() ?: 1L
                             val diagInfo = buildString {
                                 append("Scholar (schools.by)\n")
                                 append("Version: $verName ($verCode)\n")
@@ -835,7 +847,7 @@ private fun AccentSwatchItem(
     palette: AccentPalette,
     selected: Boolean,
     isDark: Boolean,
-    powerSavingMode: Boolean,
+    reduceMotion: Boolean,
     languageCode: String,
     onClick: () -> Unit
 ) {
@@ -871,7 +883,7 @@ private fun AccentSwatchItem(
             pressProgress > 0.20f -> swatchColor.copy(alpha = 0.72f)
             else -> Color.Transparent
         },
-        animationSpec = tween(if (powerSavingMode) 0 else 140),
+        animationSpec = tween(if (reduceMotion) 0 else 140),
         label = "swatch_ring_${palette.id}"
     )
 
@@ -885,7 +897,13 @@ private fun AccentSwatchItem(
                 state = pressState,
                 insideScrollable = true
             )
-            .clickable(onClick = onClick)
+            // A palette swatch is one option in a single-choice group: expose it as a
+            // radio button so TalkBack announces the checked state.
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.RadioButton
+            )
             .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("accent_${palette.id}")
     ) {
@@ -939,7 +957,8 @@ private fun AccentSwatchItem(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = palette.pantoneYear.toString(),
