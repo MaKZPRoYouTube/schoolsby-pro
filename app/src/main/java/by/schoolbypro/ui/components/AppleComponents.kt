@@ -468,6 +468,10 @@ fun AppleChecklistButton(
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outlineVariant
+    // Hoisted: stringResource() is @Composable and cannot run inside semantics {}.
+    val toggleStateDescription = stringResource(
+        if (checked) R.string.common_on else R.string.common_off
+    )
     val interactionSource = remember { MutableInteractionSource() }
     val pressState = rememberLiquidPressState()
     val pressProgress = rememberLiquidPressProgress(
@@ -526,9 +530,7 @@ fun AppleChecklistButton(
             )
             .semantics {
                 this.contentDescription = contentDescription
-                this.stateDescription = stringResource(
-                    if (checked) R.string.common_on else R.string.common_off
-                )
+                this.stateDescription = toggleStateDescription
             },
         contentAlignment = Alignment.Center
     ) {
