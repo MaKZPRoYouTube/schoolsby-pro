@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write # TEMPORARY (debug): allow failure-excerpt comments
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -38,17 +37,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --console=plain --stacktrace 2>&1 | tee /tmp/test.log; test ${PIPESTATUS[0]} -eq 0
-
-      # TEMPORARY (debug): CI logs are unreachable from sandbox, exfiltrate excerpt.
-      - name: Post failure excerpt to PR
-        if: failure() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          grep -E "^e: |FAILED|Execution failed|error:" /tmp/test.log | head -n 60 > /tmp/excerpt.txt || true
-          { echo '### CI failure excerpt'; echo '```'; cat /tmp/excerpt.txt; echo '```'; } > /tmp/comment.md
-          gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/comment.md
+        run: ./gradlew testDebugUnitTest --console=plain --stacktrace
 
       - name: Lint (debug)
         run: ./gradlew lintDebug --console=plain --stacktrace
