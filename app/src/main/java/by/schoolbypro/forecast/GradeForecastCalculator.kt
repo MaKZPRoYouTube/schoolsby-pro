@@ -59,7 +59,8 @@ object GradeForecastCalculator {
     }
 
     fun expandSingleMark(grade: Int): List<Int> {
-        if (grade in 1..10) return listOf(grade)
+        if (grade <= 0) return emptyList()
+        if (grade <= 10) return listOf(grade)
         val s = grade.toString()
         val result = mutableListOf<Int>()
         var i = 0
@@ -69,13 +70,12 @@ object GradeForecastCalculator {
                 i += 2
             } else {
                 val digit = s[i].digitToIntOrNull()
-                if (digit != null && digit in 1..9) {
-                    result.add(digit)
-                }
+                if (digit == null || digit !in 1..9) return emptyList()
+                result.add(digit)
                 i += 1
             }
         }
-        return if (result.isNotEmpty()) result else listOf(grade)
+        return result
     }
 
     fun expandMarks(grades: List<Int>): List<Int> {
@@ -120,13 +120,14 @@ object GradeForecastCalculator {
     }
 
     fun predictAnnual(quarterMarks: List<Int>): AnnualForecast? {
-        if (quarterMarks.isEmpty()) return null
-        val average = quarterMarks.average()
+        val valid = quarterMarks.filter { it in 1..10 }
+        if (valid.isEmpty()) return null
+        val average = valid.average()
         return AnnualForecast(
             average = average,
             predictedYearMark = average.roundToInt().coerceIn(1, 10),
-            quartersCount = quarterMarks.size,
-            isComplete = quarterMarks.size >= 4,
+            quartersCount = valid.size,
+            isComplete = valid.size >= 4,
         )
     }
 
@@ -139,6 +140,7 @@ object GradeForecastCalculator {
         targetMark: Int,
         gradeToGet: Int = 10,
     ): RequiredMarksAdvice? {
+        if (targetMark !in 1..10 || gradeToGet !in 1..10) return null
         val expandedGrades = expandMarks(periodGrades)
         val targetThreshold = targetMark - 0.5
         val n = expandedGrades.size

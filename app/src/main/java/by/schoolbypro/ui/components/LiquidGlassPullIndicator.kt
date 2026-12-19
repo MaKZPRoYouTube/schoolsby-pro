@@ -54,7 +54,7 @@ fun BoxScope.LiquidGlassPullIndicator(
             .padding(top = 10.dp)
             .graphicsLayer {
                 alpha = fraction
-                val s = 0.72f + 0.28f * fraction
+                val s = if (appearance.reduceMotion) 1f else 0.72f + 0.28f * fraction
                 scaleX = s
                 scaleY = s
             }

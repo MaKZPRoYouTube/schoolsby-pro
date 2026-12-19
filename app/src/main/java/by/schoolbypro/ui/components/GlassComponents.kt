@@ -812,7 +812,8 @@ fun LiquidGlassBottomBar(
                         ) {
                             Icon(
                                 imageVector = if (highlighted) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
+                                // The visible label below carries the name; keep it announced once.
+                                contentDescription = null,
                                 tint = contentColor,
                                 modifier = Modifier
                                     .size(21.dp)

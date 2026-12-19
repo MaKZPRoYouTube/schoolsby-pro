@@ -25,8 +25,6 @@
     <string name="common_close">Close</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_refresh">Refresh</string>
-    <string name="common_on">On</string>
-    <string name="common_off">Off</string>
     <string name="common_done">Done</string>
     <string name="common_reset">Reset</string>
 
