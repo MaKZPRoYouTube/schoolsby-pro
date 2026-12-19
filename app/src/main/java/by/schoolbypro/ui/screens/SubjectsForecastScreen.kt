@@ -1,9 +1,12 @@
 package by.schoolbypro.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -757,18 +760,22 @@ private fun SubjectForecastSheet(
                         ),
                         color = MaterialTheme.colorScheme.primary
                     )
-                    if (simulatedAverage > 0.0 && subject.averageGrade > 0.0) {
-                        val delta = simulatedAverage - subject.averageGrade
-                        if (kotlin.math.abs(delta) >= 0.005) {
-                            val sign = if (delta > 0) "+" else ""
-                            val deltaColor = if (delta > 0) StatusPositive else MaterialTheme.colorScheme.error
-                            Text(
-                                text = "$sign${formatGradeAverage(delta)}",
-                                style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
-                                fontWeight = FontWeight.SemiBold,
-                                color = deltaColor
-                            )
-                        }
+                    val simDelta = simulatedAverage - subject.averageGrade
+                    AnimatedVisibility(
+                        visible = simulatedAverage > 0.0 && subject.averageGrade > 0.0 &&
+                            kotlin.math.abs(simDelta) >= 0.005,
+                        enter = fadeIn(tween(if (appearance.reduceMotion) 0 else 160)),
+                        exit = fadeOut(tween(if (appearance.reduceMotion) 0 else 120)),
+                        label = "sim_delta_line"
+                    ) {
+                        val sign = if (simDelta > 0) "+" else ""
+                        val deltaColor = if (simDelta > 0) StatusPositive else MaterialTheme.colorScheme.error
+                        Text(
+                            text = "$sign${formatGradeAverage(simDelta)}",
+                            style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = deltaColor
+                        )
                     }
                     val notAttested = stringResource(R.string.mark_not_attested)
                     val simLabel = when {

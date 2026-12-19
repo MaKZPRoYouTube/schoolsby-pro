@@ -72,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -91,6 +92,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -573,6 +575,19 @@ data class LiquidNavItem(
  * while committing [onSelect] strictly after the finger lifts.
  */
 @Composable
+/**
+ * Collapses measured height toward zero around the vertical center as [fraction]
+ * goes 0→1. Pair with [clipToBounds] so overflowing content clips symmetrically.
+ */
+private fun Modifier.collapseHeightAroundCenter(fraction: Float): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val collapsedH = (placeable.height * (1f - fraction)).roundToInt().coerceAtLeast(0)
+        layout(placeable.width, collapsedH) {
+            placeable.placeRelative(0, (collapsedH - placeable.height) / 2)
+        }
+    }
+
 fun LiquidGlassBottomBar(
     items: List<LiquidNavItem>,
     selectedIndex: Int,
@@ -815,7 +830,10 @@ fun LiquidGlassBottomBar(
                                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.graphicsLayer { alpha = 1f - minimizeFraction }
+                                modifier = Modifier
+                                    .collapseHeightAroundCenter(minimizeFraction)
+                                    .clipToBounds()
+                                    .graphicsLayer { alpha = 1f - minimizeFraction }
                             )
                         }
                     }
@@ -843,7 +861,6 @@ fun LiquidGlassBottomBar(
 
                             isInteracting = true
                             isCancelledOut = false
-                            var scrubbed = false
                             scrubFraction = fractionAt(downPos.x)
                             hoveredIndex = scrubFraction.roundToInt().coerceIn(0, count - 1)
                             var lastHaptic = hoveredIndex
@@ -859,7 +876,6 @@ fun LiquidGlassBottomBar(
                                 isCancelledOut = outside
 
                                 if (abs(pos.x - downPos.x) > slop || abs(pos.y - downPos.y) > slop) {
-                                    scrubbed = true
                                     active.consume()
                                 }
                                 if (!outside) {
@@ -879,9 +895,9 @@ fun LiquidGlassBottomBar(
                             isInteracting = false
                             isCancelledOut = false
 
-                            // Pure taps commit through the item onClick above; the overlay
-                            // commits only a real scrub, so one tap never ticks twice.
-                            if (scrubbed && !cancelled && commitIndex != currentSelectedIndex) {
+                            // Items expose only a semantics onClick (TalkBack path); physical taps
+                            // commit here on release, so this must also run for tap-ups.
+                            if (!cancelled && commitIndex != currentSelectedIndex) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 currentOnSelect(commitIndex)
                             }
@@ -957,7 +973,9 @@ fun MarkBadge(
         else -> MaterialTheme.colorScheme.tertiary
     }
     // Glyph color on tinted fills: vivid mid hues fail contrast, use calibrated text hues.
-    val gradeOrNull = parsed.average().roundToInt().takeIf { parsed.isNotEmpty() }
+    // NB: average() of an empty list is NaN and roundToInt() throws on NaN, so the
+    // emptiness guard must come first (absence markers like "н" parse to empty).
+    val gradeOrNull = if (parsed.isNotEmpty()) parsed.average().roundToInt() else null
     val textBase = if (isAbsent || gradeOrNull != null) {
         getGradeTextColor(gradeOrNull, isAbsent, appearance.isDark)
     } else {

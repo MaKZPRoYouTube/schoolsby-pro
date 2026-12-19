@@ -902,9 +902,9 @@ fun <T> AppleSegmentedControl(
                     isInteracting = false
                     isCancelledOut = false
 
-                    // Pure taps commit through the item onClick below; the overlay
-                    // commits only a locked scrub, so one tap never ticks twice.
-                    if (didLockHorizontal && !cancelled && commitIdx != currentSelectedIndex) {
+                    // Items expose only a semantics onClick (TalkBack path); physical taps
+                    // commit here on release, so this must also run for tap-ups.
+                    if (!cancelled && commitIdx != currentSelectedIndex) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         currentOptions.getOrNull(commitIdx)?.let { currentOnSelect(it) }
                     }
@@ -1981,7 +1981,6 @@ fun LiquidGlassNavigationRail(
 
                         isInteracting = true
                         isCancelledOut = false
-                        var scrubbed = false
                         scrubFraction = fractionAt(downPos.y)
                         hoveredIndex = scrubFraction.roundToInt().coerceIn(0, count - 1)
                         var lastHaptic = hoveredIndex
@@ -1997,7 +1996,6 @@ fun LiquidGlassNavigationRail(
                             isCancelledOut = outside
 
                             if (abs(pos.y - downPos.y) > slop || abs(pos.x - downPos.x) > slop) {
-                                scrubbed = true
                                 active.consume()
                             }
                             if (!outside) {
@@ -2017,9 +2015,9 @@ fun LiquidGlassNavigationRail(
                         isInteracting = false
                         isCancelledOut = false
 
-                        // Pure taps commit through the item onClick above; the overlay
-                        // commits only a real scrub, so one tap never ticks twice.
-                        if (scrubbed && !cancelled && commitIndex != currentSelectedIndex) {
+                        // Items expose only a semantics onClick (TalkBack path); physical taps
+                        // commit here on release, so this must also run for tap-ups.
+                        if (!cancelled && commitIndex != currentSelectedIndex) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             currentOnSelect(commitIndex)
                         }

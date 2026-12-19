@@ -2,6 +2,11 @@ package by.schoolbypro.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -599,15 +604,22 @@ fun HomeScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    if (!allMarksExpanded) {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        @OptIn(ExperimentalLayoutApi::class)
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            otherMarks.take(5).forEach { preview ->
-                                                MarkBadge(markText = preview.markDisplay, sizeDp = 28.dp)
+                                    AnimatedVisibility(
+                                        visible = !allMarksExpanded,
+                                        enter = if (appearance.reduceMotion) EnterTransition.None else fadeIn(tween(150)),
+                                        exit = if (appearance.reduceMotion) ExitTransition.None else fadeOut(tween(120)),
+                                        label = "marks_preview_badges"
+                                    ) {
+                                        Column {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            @OptIn(ExperimentalLayoutApi::class)
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                otherMarks.take(5).forEach { preview ->
+                                                    MarkBadge(markText = preview.markDisplay, sizeDp = 28.dp)
+                                                }
                                             }
                                         }
                                     }
@@ -622,14 +634,21 @@ fun HomeScreen(
                         }
                     }
 
-                    if (allMarksExpanded) {
-                        items(
-                            items = otherMarks,
-                            key = { it.key }
-                        ) { markItem ->
+                    items(
+                        items = otherMarks,
+                        key = { it.key }
+                    ) { markItem ->
+                        // One uniform fade for the whole expansion instead of a per-row
+                        // spring cascade; collapse fades and folds the list away.
+                        AnimatedVisibility(
+                            visible = allMarksExpanded,
+                            enter = if (appearance.reduceMotion) EnterTransition.None else fadeIn(tween(150)),
+                            exit = if (appearance.reduceMotion) ExitTransition.None else
+                                fadeOut(tween(120)) + shrinkVertically(tween(180)),
+                            label = "other_mark_${markItem.key}"
+                        ) {
                             QuarterMarkFeedRow(
                                 item = markItem,
-                                modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem(),
                                 onClick = {
                                     if (markItem.isNew) {
                                         viewModel.markSingleMarkSeen(markItem.key)

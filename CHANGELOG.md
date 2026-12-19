@@ -6,6 +6,18 @@
 
 ## [Unreleased]
 
+### Crash + tab-bar + animation fixes (beta28)
+- Fixed crash on Diary/Profile tabs: `MarkBadge` rounded `NaN` for non-numeric marks
+  (absence "н" parses to an empty list) — the emptiness guard now runs before averaging.
+- Restored tap-to-switch on the bottom bar, segmented control and rail: items expose
+  only a semantics onClick, so the scrub overlay must also commit tap-ups on release.
+- Minimized tab bar: the fading label now collapses its layout height around the
+  center, keeping the icon vertically centered.
+- Simulator delta line fades in/out instead of blinking.
+- "Other marks" on Home expand/collapse as one calm uniform fade (preview badges
+  crossfade) instead of a per-row spring cascade.
+- Update prompt survives rotation: the throttled recheck no longer wipes it.
+
 ### Apple HIG audit fixes (contrast, haptics, keyboard)
 - Contrast: calibrated grade-text hues (`getGradeTextColor`) for squircle/ring marks and
   the Subjects forecast outcome pill; trend-delta pill glyphs deepened/lifted (worst case

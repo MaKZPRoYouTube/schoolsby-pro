@@ -306,7 +306,9 @@ class MainActivity : ComponentActivity() {
                         mutableStateOf<by.schoolbypro.data.update.UpdateChecker.UpdateInfo?>(null)
                     }
                     LaunchedEffect(Unit) {
-                        pendingUpdate = by.schoolbypro.data.update.UpdateChecker.check(this@MainActivity)
+                        // The daily check is throttled: after rotation it returns null, which
+                        // must not clear the restored dialog state.
+                        by.schoolbypro.data.update.UpdateChecker.check(this@MainActivity)?.let { pendingUpdate = it }
                     }
                     pendingUpdate?.let { update ->
                         val updateContext = this@MainActivity
