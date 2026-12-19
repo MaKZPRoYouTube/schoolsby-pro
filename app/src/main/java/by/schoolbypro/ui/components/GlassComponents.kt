@@ -567,15 +567,6 @@ data class LiquidNavItem(
 )
 
 /**
- * Floating iOS 26/27 Liquid Glass tab capsule.
- *
- * Supports both quick tap and iOS-style press-and-hold finger scrubbing:
- * while holding or dragging across tabs, the crystal-clear Liquid Glass droplet swells,
- * refracts & magnifies the icons/labels beneath it and highlights the hovered tab,
- * while committing [onSelect] strictly after the finger lifts.
- */
-@Composable
-/**
  * Collapses measured height toward zero around the vertical center as [fraction]
  * goes 0→1. Pair with [clipToBounds] so overflowing content clips symmetrically.
  */
@@ -588,6 +579,15 @@ private fun Modifier.collapseHeightAroundCenter(fraction: Float): Modifier =
         }
     }
 
+/**
+ * Floating iOS 26/27 Liquid Glass tab capsule.
+ *
+ * Supports both quick tap and iOS-style press-and-hold finger scrubbing:
+ * while holding or dragging across tabs, the crystal-clear Liquid Glass droplet swells,
+ * refracts & magnifies the icons/labels beneath it and highlights the hovered tab,
+ * while committing [onSelect] strictly after the finger lifts.
+ */
+@Composable
 fun LiquidGlassBottomBar(
     items: List<LiquidNavItem>,
     selectedIndex: Int,
