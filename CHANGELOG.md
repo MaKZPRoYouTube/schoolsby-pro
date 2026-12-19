@@ -6,6 +6,20 @@
 
 ## [Unreleased]
 
+### Ported fixes from GPT Astra snapshot (reviewed, adapted)
+- Forecast calculator is fail-closed: non-positive grades expand to empty, garbage
+  digits poison the whole token, annual forecast filters to 1..10, impossible
+  target/grade inputs return null — plus regression tests.
+- Contrast regression test: every accent holds AA on buttons and badges; secondary
+  token deepened to `#606064` (was 4.16 on surfaceVariant), light tertiary is now
+  deep green `#1C7533` (only feeds unknown-mark badges).
+- Checkable circle and switch use `toggleable` (native localized state announcements);
+  large titles expose heading semantics; tab bar/rail icons no longer double-announce.
+- System "Remove animations" applies live via a settings observer.
+- Pull indicator skips the grow effect under reduce motion.
+- Skipped from the snapshot: alternate accent/error hexes (kept measured values),
+  README stack wording (kept, more accurate), 48 dp segmented control (un-iOS-like).
+
 ### Crash + tab-bar + animation fixes (beta28)
 - Fixed crash on Diary/Profile tabs: `MarkBadge` rounded `NaN` for non-numeric marks
   (absence "н" parses to an empty list) — the emptiness guard now runs before averaging.

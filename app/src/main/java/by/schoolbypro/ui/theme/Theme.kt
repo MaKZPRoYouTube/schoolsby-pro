@@ -287,11 +287,11 @@ fun SchoolByTheme(
             primaryContainer = accentPalette.lightContainer,
             onPrimaryContainer = accentPalette.lightPrimary,
             inversePrimary = accentPalette.darkPrimary,
-            secondary = Color(0xFF6C6C70),
+            secondary = LightOnSurfaceVariant,
             onSecondary = Color(0xFFFFFFFF),
             secondaryContainer = LightSurfaceVariant,
             onSecondaryContainer = Color(0xFF1C1C1E),
-            tertiary = Grade10_9,
+            tertiary = Color(0xFF1C7533), // deep real green: Grade10_9 (#248A3D) holds only 4.4:1 as small text
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFE2F6E7),
             onTertiaryContainer = Color(0xFF0B3D1B),

@@ -8,6 +8,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GradeForecastCalculatorTest {
+    @Test
+    fun `invalid grades do not change the average or attestation`() {
+        assertNull(GradeForecastCalculator.predict(listOf(0, -7, 90)))
+        val result = GradeForecastCalculator.predictFromMarkStrings(listOf("-9", "0", "108"))!!
+        assertEquals(9.0, result.average, 0.001)
+        assertEquals(2, result.gradeCount)
+        assertFalse(result.isAttested)
+    }
+
+    @Test
+    fun `invalid quarters and impossible target grades are ignored`() {
+        val year = GradeForecastCalculator.predictAnnual(listOf(8, 0, -1, 12))!!
+        assertEquals(1, year.quartersCount)
+        assertEquals(8, year.predictedYearMark)
+        assertFalse(year.isComplete)
+        assertNull(GradeForecastCalculator.calculateRequiredMarks(listOf(8), 0))
+        assertNull(GradeForecastCalculator.calculateRequiredMarks(listOf(8), 9, 11))
+    }
+
 
     @Test
     fun `returns null when there are no grades yet`() {

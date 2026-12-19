@@ -1,11 +1,31 @@
 package by.schoolbypro.ui.theme
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemePaletteTest {
+
+    @Test
+    fun `small text has at least AA contrast on solid theme surfaces`() {
+        fun checkPair(name: String, a: Color, b: Color) {
+            val x = a.luminance() + 0.05f
+            val y = b.luminance() + 0.05f
+            val ratio = maxOf(x, y) / minOf(x, y)
+            assertTrue("$name: $ratio", ratio >= 4.5f)
+        }
+        checkPair("light secondary", LightOnSurfaceVariant, LightSurfaceVariant)
+        checkPair("dark secondary", DarkOnSurfaceVariant, DarkSurfaceVariant)
+        AccentPalette.entries.forEach { p ->
+            checkPair("${p.id} light", p.lightOnPrimary, p.lightPrimary)
+            checkPair("${p.id} dark", p.darkOnPrimary, p.darkPrimary)
+            checkPair("${p.id} light badge", p.lightPrimary, p.lightContainer)
+            checkPair("${p.id} dark badge", p.darkPrimary, p.darkContainer)
+        }
+    }
 
     @Test
     fun `pantone palettes include 2027 Aqua Splash and 8 distinct colors with unique IDs`() {

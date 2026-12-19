@@ -83,15 +83,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import by.schoolbypro.R
 import by.schoolbypro.ui.theme.DarkSurfaceVariant
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.InterFontFamily
@@ -163,7 +162,7 @@ fun AppleLargeTitleHeader(
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f, fill = false).semantics { heading() }
             )
             if (!badgeText.isNullOrBlank()) {
                 AppleStatusPill(
@@ -468,10 +467,6 @@ fun AppleChecklistButton(
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outlineVariant
-    // Hoisted: stringResource() is @Composable and cannot run inside semantics {}.
-    val toggleStateDescription = stringResource(
-        if (checked) R.string.common_on else R.string.common_off
-    )
     val interactionSource = remember { MutableInteractionSource() }
     val pressState = rememberLiquidPressState()
     val pressProgress = rememberLiquidPressProgress(
@@ -522,15 +517,15 @@ fun AppleChecklistButton(
                     )
                 }
             }
-            .clickable(
+            .toggleable(
+                value = checked,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = false, radius = 22.dp),
                 role = Role.Checkbox,
-                onClick = onToggle
+                onValueChange = { onToggle() }
             )
             .semantics {
                 this.contentDescription = contentDescription
-                this.stateDescription = toggleStateDescription
             },
         contentAlignment = Alignment.Center
     ) {
@@ -666,17 +661,17 @@ fun AppleSwitch(
                     }
                 }
             }
-            .clickable(
+            .toggleable(
+                value = checked,
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 role = Role.Switch,
-                onClick = {
-                    val newChecked = !checked
+                onValueChange = { next ->
                     haptics.performHapticFeedback(
-                        if (newChecked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
+                        if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
                     )
-                    onCheckedChange(newChecked)
+                    onCheckedChange(next)
                 }
             )
             .alpha(if (enabled) 1f else 0.5f),
@@ -1936,7 +1931,8 @@ fun LiquidGlassNavigationRail(
                     ) {
                         Icon(
                             imageVector = if (highlighted) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = item.label,
+                            // The visible label below carries the name; keep it announced once.
+                            contentDescription = null,
                             tint = contentColor,
                             modifier = Modifier
                                 .size(22.dp)

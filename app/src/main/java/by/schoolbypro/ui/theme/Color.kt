@@ -175,7 +175,7 @@ val LightSurface = Color(0xFFFFFFFF)
 val LightSurfaceVariant = Color(0xFFE5E5EA)
 val LightOutlineVariant = Color(0xFFC6C6C8)
 val LightOnBackground = Color(0xFF000000)
-val LightOnSurfaceVariant = Color(0xFF6C6C70)
+val LightOnSurfaceVariant = Color(0xFF606064) // deepened from #6C6C70: 4.16 -> 4.99 on surfaceVariant
 
 val DarkBackground = Color(0xFF000000)
 val DarkSurface = Color(0xFF1C1C1E)

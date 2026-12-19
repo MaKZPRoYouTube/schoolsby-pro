@@ -237,13 +237,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Respect the system "Remove animations" accessibility setting.
-            val systemReduceMotion = remember {
-                android.provider.Settings.Global.getFloat(
-                    contentResolver,
-                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                    1f
-                ) == 0f
+            // Respect the system "Remove animations" accessibility setting, live: toggling
+            // it in Settings applies without restarting the app.
+            val durationKey = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+            fun animationsDisabled() = android.provider.Settings.Global.getFloat(
+                contentResolver, durationKey, 1f
+            ) == 0f
+            var systemReduceMotion by remember { mutableStateOf(animationsDisabled()) }
+            DisposableEffect(contentResolver) {
+                val observer = object : android.database.ContentObserver(
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                ) {
+                    override fun onChange(selfChange: Boolean) {
+                        systemReduceMotion = animationsDisabled()
+                    }
+                }
+                contentResolver.registerContentObserver(
+                    android.provider.Settings.Global.getUriFor(durationKey), false, observer
+                )
+                systemReduceMotion = animationsDisabled()
+                onDispose { contentResolver.unregisterContentObserver(observer) }
             }
 
             CompositionLocalProvider(
