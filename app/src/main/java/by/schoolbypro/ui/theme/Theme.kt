@@ -304,7 +304,7 @@ fun SchoolByTheme(
             surfaceTint = accentPalette.lightPrimary,
             inverseSurface = Color(0xFF1C1C1E),
             inverseOnSurface = Color(0xFFF2F2F7),
-            error = Color(0xFFFF3B30),
+            error = Color(0xFFDE2F27), // iOS red, deepened from #FF3B30 for 4.5:1 small-text contrast
             onError = Color(0xFFFFFFFF),
             errorContainer = Color(0xFFFFE6E5),
             onErrorContainer = Color(0xFF7F1D1D),

@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import kotlinx.coroutines.isActive
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -398,12 +400,17 @@ fun Modifier.liquidGlassBackdrop(
         )
     }
 
+    // lensActive/blurActive imply non-null sources, but smart-cast cannot prove it
+    // through the `when` below — capture null-checked locals instead of asserting (!!).
+    val lensBackdrop = if (lensActive) backdrop else null
+    val blurHazeState = if (blurActive) hazeState else null
+
     return this
         .clip(shape)
         .then(
             when {
-                lensActive -> Modifier.drawBackdrop(
-                    backdrop = backdrop!!,
+                lensBackdrop != null -> Modifier.drawBackdrop(
+                    backdrop = lensBackdrop,
                     shape = { shape },
                     effects = {
                         vibrancy()
@@ -433,7 +440,7 @@ fun Modifier.liquidGlassBackdrop(
                         }
                     }
                 )
-                blurActive -> Modifier.hazeChild(hazeState!!, hazeStyle) {
+                blurHazeState != null -> Modifier.hazeChild(blurHazeState, hazeStyle) {
                     inputScale = HazeInputScale.Fixed(0.5f)
                 }
                 else -> Modifier
@@ -453,6 +460,28 @@ fun rememberCombinedScreenBackdrop(listBackdrop: LayerBackdrop): Backdrop {
         rememberCombinedBackdrop(ambient, listBackdrop)
     } else {
         listBackdrop
+    }
+}
+
+/**
+ * Layer backdrop pre-filled with a theme-driven base color: an opaque body under the
+ * recorded content, so glass sampling this backdrop never refracts a transparent hole.
+ *
+ * The fill must NOT be captured by the `onDraw` lambda directly. `rememberLayerBackdrop`
+ * uses that lambda as a `remember` key, so a capture would recreate the wrapper — dropping
+ * the recorded layer coordinates — on every theme/accent change; global-position callbacks
+ * do not refire without layout movement, so `drawBackdrop` would then silently stop
+ * sampling this backdrop until the next scroll. Routing the color through
+ * `rememberUpdatedState` keeps the memoized lambda (and the wrapper) stable forever while
+ * the draw phase always reads the current color — and state reads in draw scope
+ * invalidate the recording when the theme changes.
+ */
+@Composable
+fun rememberFilledLayerBackdrop(fillColor: Color): LayerBackdrop {
+    val currentFillColor by rememberUpdatedState(fillColor)
+    return rememberLayerBackdrop {
+        drawRect(currentFillColor)
+        drawContent()
     }
 }
 

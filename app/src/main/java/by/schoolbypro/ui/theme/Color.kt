@@ -47,7 +47,7 @@ enum class AccentPalette(
         labelRu = "Aqua Splash",
         labelBe = "Aqua Splash",
         labelEn = "Aqua Splash",
-        lightPrimary = Color(0xFF0E7C86), // PANTONE 14-4812 Aqua Splash (#85CED1 contrast-calibrated)
+        lightPrimary = Color(0xFF0B6E77), // PANTONE 14-4812 Aqua Splash, deepened for 4.5:1 small-text contrast
         darkPrimary = Color(0xFF85CED1),
         lightContainer = Color(0xFFE3F7F8),
         darkContainer = Color(0xFF103438),
@@ -61,7 +61,7 @@ enum class AccentPalette(
         labelRu = "Emerald",
         labelBe = "Emerald",
         labelEn = "Emerald",
-        lightPrimary = Color(0xFF008767), // PANTONE 17-5641 Emerald (#009473 calibrated)
+        lightPrimary = Color(0xFF007A5E), // PANTONE 17-5641 Emerald, deepened for 4.5:1 small-text contrast
         darkPrimary = Color(0xFF34D399),
         lightContainer = Color(0xFFE5F8F1),
         darkContainer = Color(0xFF0D2F25),
@@ -103,7 +103,7 @@ enum class AccentPalette(
         labelRu = "Very Peri",
         labelBe = "Very Peri",
         labelEn = "Very Peri",
-        lightPrimary = Color(0xFF6667AB), // PANTONE 17-3938 Very Peri
+        lightPrimary = Color(0xFF5B5CA3), // PANTONE 17-3938 Very Peri, deepened for 4.5:1 small-text contrast
         darkPrimary = Color(0xFF9FA1EA),
         lightContainer = Color(0xFFECECFA),
         darkContainer = Color(0xFF212242),
@@ -188,7 +188,8 @@ val DarkOnSurfaceVariant = Color(0xFF98989F)
 val Grade10_9 = Color(0xFF248A3D)
 val Grade8_7 = Color(0xFF0A84FF)
 val Grade6_5 = Color(0xFFD97706)
-val Grade4_3 = Color(0xFFFF691A)
+// Deepened from #FF691A so white badge text keeps large-text contrast (3.56 vs 2.88).
+val Grade4_3 = Color(0xFFEA580C)
 val Grade2_1 = Color(0xFFFF3B30)
 val GradeAbsent = Color(0xFFD70015)
 val StatusPositive = Color(0xFF28CD41)
@@ -201,5 +202,35 @@ fun getGradeColor(grade: Int?): Color {
         4, 3 -> Grade4_3
         2, 1 -> Grade2_1
         else -> Color(0xFF8E8E93)
+    }
+}
+
+// Calibrated grade *text* hues for tinted badge surfaces (HIG legibility: text must keep
+// large-text contrast ≥ 3.0, small-text ≥ 4.5 where feasible). Mid oranges/reds wash out
+// on light tints, while deep absence-red sinks on dark tints.
+val Grade6_5TextLight = Color(0xFFB45309)
+val Grade4_3TextLight = Color(0xFFC2410C)
+val Grade2_1TextLight = Color(0xFFD92D20)
+val GradeAbsentTextDark = Color(0xFFFF453A)
+
+// Small trend-pill glyphs on same-hue tints (HIG legibility ≥ 4.5:1): bright green/red
+// text on its own tint collapses as low as 1.7:1, so the glyph hue is deepened in light
+// mode and lifted for dark-mode reds.
+val DeltaUpTextLight = Color(0xFF1B6B2F)
+val DeltaDownTextLight = Color(0xFFB91C1C)
+val DeltaDownTextDark = Color(0xFFFF7A70)
+
+/**
+ * Grade color safe to render as *text* on tinted badge backgrounds. Fills, rings and
+ * borders keep the vivid [getGradeColor] hues; only the glyph color is adjusted.
+ */
+fun getGradeTextColor(grade: Int?, isAbsent: Boolean, isDark: Boolean): Color {
+    if (isAbsent) return if (isDark) GradeAbsentTextDark else GradeAbsent
+    if (isDark) return getGradeColor(grade)
+    return when (grade) {
+        6, 5 -> Grade6_5TextLight
+        4, 3 -> Grade4_3TextLight
+        2, 1 -> Grade2_1TextLight
+        else -> getGradeColor(grade)
     }
 }

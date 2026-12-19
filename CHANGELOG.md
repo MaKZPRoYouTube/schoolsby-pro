@@ -6,6 +6,97 @@
 
 ## [Unreleased]
 
+### Crash + tab-bar + animation fixes (beta28)
+- Fixed crash on Diary/Profile tabs: `MarkBadge` rounded `NaN` for non-numeric marks
+  (absence "н" parses to an empty list) — the emptiness guard now runs before averaging.
+- Restored tap-to-switch on the bottom bar, segmented control and rail: items expose
+  only a semantics onClick, so the scrub overlay must also commit tap-ups on release.
+- Minimized tab bar: the fading label now collapses its layout height around the
+  center, keeping the icon vertically centered.
+- Simulator delta line fades in/out instead of blinking.
+- "Other marks" on Home expand/collapse as one calm uniform fade (preview badges
+  crossfade) instead of a per-row spring cascade.
+- Update prompt survives rotation: the throttled recheck no longer wipes it.
+
+### Apple HIG audit fixes (contrast, haptics, keyboard)
+- Contrast: calibrated grade-text hues (`getGradeTextColor`) for squircle/ring marks and
+  the Subjects forecast outcome pill; trend-delta pill glyphs deepened/lifted (worst case
+  was 1.7:1); light error `#DE2F27`, Aqua/Emerald/VeryPeri accents deepened — all small
+  text now holds WCAG AA 4.5:1 in both themes.
+- Haptics: switch uses ToggleOn/ToggleOff; scrubs use SegmentTick;
+  plain CTA buttons no longer tick; re-tapping the active tab/segment stays silent; tab
+  bar/segmented/rail scrub overlays commit only after real movement (one tap = one haptic).
+- Login keyboard: the Next key now advances focus to the password field.
+- News overlay dismisses via X (modal presentation) instead of a back arrow.
+- Accessibility: switch state is announced localized (Включено/Выключено), external-link
+  chips expose the button role to TalkBack.
+
+### Fixed
+
+- Уведомления о новых отметках снова работают на Android 8–12: проверка разрешения
+  `POST_NOTIFICATIONS` (существует только с API 33) больше не блокирует показ
+  уведомлений и тестовое уведомление на старых устройствах. Если уведомления
+  отключены в системе, приложение показывает подсказку вместо молчания.
+- Поиск контрольных/самостоятельных в домашнем задании, разбор класса из профиля
+  и номеров четвертей стали Unicode-корректными: заглавная кириллица
+  («КОНТРОЛЬНАЯ», «2 ЧВЭРЦЬ») распознаётся одинаково на устройстве и в unit-тестах.
+- Решение капчи больше не засчитывается по одному URL `/pupil/`: любая страница
+  обязана пройти JS-проверку маркеров, иначе незакрытый оверлей капчи вызывал ложное
+  «решено» и цикл повторных входов. Страница капчи всегда загружается свежей, без кэша.
+- Первые отметки четверти теперь присылают уведомление и попадают в «новые», даже если
+  в кэше ещё не было ни одной оценки (раньше первая волна отметок терялась молча).
+- HTTP-ошибки 404/500 со страницей входа больше не маскируются под «сессия истекла».
+- Проверка недели на принадлежность четверти больше не ломает синхронизацию при
+  неизвестном формате id недели.
+- Отмена корутины больше не превращается в ложную ошибку сети: `CancellationException`
+  пробрасывается из сетевого слоя и проверки обновлений.
+- LIKE-запросы к БД экранируют `_`/`%` в id, список четвертей читается в
+  детерминированном порядке, а обновление с очень старых схем БД пересоздаёт кэш
+  вместо падения при старте.
+- После входа адрес школы проверяется до использования: некорректный поддомен даёт
+  понятную ошибку входа, а не «неверный ввод» на следующих экранах.
+- Выход из аккаунта больше не инициализирует потоки состояния ради их очистки.
+- Убраны последние `!!` в UI-коде; сравнение хостов, схем и служебных строк переведено
+  на `Locale.ROOT` (корректно при турецкой и других локалях устройства).
+- Версия приложения читается без deprecated `getPackageInfo`.
+- Ссылки со встроенными логином/паролем отклоняются; AIA-загрузчик TLS блокирует
+  дополнительные зарезервированные диапазоны (TEST-NET-1/2/3, 2001:db8::/32).
+- Лента отметок предмета получила стабильные ключи элементов (бейджи больше не
+  перепутываются при изменении списка).
+- Средние баллы форматируются по локали устройства («9,50» в RU/BY вместо
+  навязанной точки), а не всегда через `Locale.US`.
+- Введённый логин, открытые шторки/диалоги и диалог обновления переживают поворот
+  экрана (`rememberSaveable`); пароль осознанно остаётся только в `remember`.
+- Кликабельные карточки, строки настроек, переключатели недель и бейджи симулятора
+  получили семантические роли для TalkBack; выбор акцента — радиокнопка с состоянием.
+- Удалён неиспользуемый `TelegramPillChip`.
+- Стеклянные панели больше не теряют рефракцию после смены темы/акцента: заливка
+  бэкдропов идёт через `rememberFilledLayerBackdrop`, чей цвет читается свежим в
+  draw-фазе, а координаты записанного слоя не сбрасываются (8 мест: нижняя панель,
+  новости, свитч, сегменты, слайдер, rail, шапки диалогов).
+- Pull-to-refresh показывает детерминированную дугу процесса при натяжении, а не
+  сразу спиннер.
+- Заголовки секций на главной получили тач-зону 48.dp; CTA-кнопки — лёгкий
+  тактильный тик, как у табов и свитчей.
+- Добавлены пропущенные многоточия в бейджах/превью/подписях; increase-contrast
+  заливки переведены на токен `DarkSurfaceVariant`; убраны избыточные проверки и
+  no-op модификаторы.
+
+### Changed
+
+- Время последней синхронизации форматируется через `java.time` вместо
+  `SimpleDateFormat`; лимит отметок для аттестации в UI берётся из константы
+  `MIN_MARKS_FOR_ATTESTATION`, а не захардкожен.
+- Раздел «Стек» в README приведён к фактическим версиям (Gradle 9.5, AGP 9.1,
+  Kotlin 2.3, compileSdk 37).
+
+### Added
+
+- Регрессионные тесты: уведомления о первых отметках четверти, заглавная кириллица
+  в детекторе контрольных, неизвестные форматы id недель, экранирование LIKE,
+  отклонение ссылок с userinfo, импорт cookies из WebView капчи в OkHttp-jar.
+- Совместимый хелпер чтения версии приложения (`util/PackageInfoCompat`).
+
 ## [1.0.0-beta27] — 2026-12-16
 
 Доработка Liquid Glass по документации Apple iOS 26 (WWDC25 219/356) и iOS 27 (WWDC26):

@@ -7,6 +7,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -29,7 +30,7 @@ class PersistentCookieJar(
     }
 
     private fun isAllowedHost(host: String): Boolean {
-        val lower = host.lowercase()
+        val lower = host.lowercase(Locale.ROOT)
         return lower == "schools.by" || lower.endsWith(".schools.by")
     }
 
@@ -166,7 +167,7 @@ class PersistentCookieJar(
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
-        val host = url.host.lowercase()
+        val host = url.host.lowercase(Locale.ROOT)
         if (!url.isHttps || !isAllowedHost(host)) return emptyList()
         val exactMatches = mutableListOf<Cookie>()
         val currentTime = System.currentTimeMillis()
@@ -258,7 +259,7 @@ class PersistentCookieJar(
     }
 
     private fun saveCookie(domain: String, cookie: Cookie, overwrite: Boolean = true) {
-        val cleanDomain = domain.removePrefix(".").lowercase()
+        val cleanDomain = domain.removePrefix(".").lowercase(Locale.ROOT)
         // computeIfAbsent is atomic on ConcurrentHashMap; getOrPut could lose a bucket.
         val list = cookieStore.computeIfAbsent(cleanDomain) { mutableListOf() }
         synchronized(list) {
@@ -271,13 +272,13 @@ class PersistentCookieJar(
     }
 
     private fun findCookie(domain: String, name: String): Cookie? {
-        val cleanDomain = domain.removePrefix(".").lowercase()
+        val cleanDomain = domain.removePrefix(".").lowercase(Locale.ROOT)
         val list = cookieStore[cleanDomain] ?: return null
         return synchronized(list) { list.firstOrNull { it.name == name } }
     }
 
     private fun removeCookie(domain: String, name: String, path: String) {
-        val cleanDomain = domain.removePrefix(".").lowercase()
+        val cleanDomain = domain.removePrefix(".").lowercase(Locale.ROOT)
         val list = cookieStore[cleanDomain] ?: return
         synchronized(list) {
             list.removeAll { it.name == name && it.path == path }

@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 /**
  * Official Republic of Belarus Ministry of Education academic calendar & grade-level rules.
@@ -58,7 +59,7 @@ object BelarusSchoolCalendar {
     }
 
     fun is10thGradeDpySubject(subjectName: String): Boolean {
-        val lower = subjectName.lowercase()
+        val lower = subjectName.lowercase(Locale.ROOT)
         return lower.contains("допризыв") ||
             lower.contains("дапрызыў") ||
             lower.contains("дпю") ||

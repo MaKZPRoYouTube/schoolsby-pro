@@ -17,7 +17,9 @@ class QuarterLabelsTest {
     fun `parses legacy localized labels from every supported language`() {
         assertEquals(1, parseQuarterNumber("1 четверть", 0))
         assertEquals(2, parseQuarterNumber("2 ЧВЭРЦЬ", 0))
+        assertEquals(1, parseQuarterNumber("1 ЧЕТВЕРТЬ", 0))
         assertEquals(3, parseQuarterNumber("Quarter 3", 0))
+        assertEquals(4, parseQuarterNumber("QUARTER 4", 0))
     }
 
     @Test
