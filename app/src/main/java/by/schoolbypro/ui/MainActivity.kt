@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,6 +106,21 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.util.Locale
 import by.schoolbypro.ui.icons.AppIcons
+
+/**
+ * Persisted form of the pending-update dialog state: [UpdateInfo][by.schoolbypro.data.update.UpdateChecker.UpdateInfo]
+ * is not Parcelable, so it is saved as a plain string list (version, url).
+ */
+private val updateInfoSaver: Saver<by.schoolbypro.data.update.UpdateChecker.UpdateInfo?, Any> =
+    Saver(
+        save = { info -> info?.let { listOf(it.versionName, it.releaseUrl) } },
+        restore = { saved ->
+            @Suppress("UNCHECKED_CAST")
+            (saved as? List<String>)?.takeIf { it.size == 2 }?.let {
+                by.schoolbypro.data.update.UpdateChecker.UpdateInfo(versionName = it[0], releaseUrl = it[1])
+            }
+        }
+    )
 
 enum class NavigationTab(
     @StringRes val labelRes: Int,
@@ -279,7 +295,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Once-a-day anonymous check for a newer GitHub release.
-                    var pendingUpdate by remember {
+                    // Saveable: the release dialog must not vanish on rotation.
+                    var pendingUpdate by rememberSaveable(saver = updateInfoSaver) {
                         mutableStateOf<by.schoolbypro.data.update.UpdateChecker.UpdateInfo?>(null)
                     }
                     LaunchedEffect(Unit) {

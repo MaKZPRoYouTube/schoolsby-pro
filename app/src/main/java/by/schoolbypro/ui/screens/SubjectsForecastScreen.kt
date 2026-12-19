@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -101,10 +101,11 @@ import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.getGradeColor
+import by.schoolbypro.ui.theme.getGradeTextColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.SubjectSortMode
-import java.util.Locale
+import by.schoolbypro.ui.util.formatGradeAverage
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
 import androidx.compose.runtime.CompositionLocalProvider
@@ -372,7 +373,7 @@ fun SubjectsForecastScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             visibleAtRiskSubjects.forEach { item ->
                                 Text(
-                                    text = "• ${item.subject}: ${item.grades.size}/3",
+                                    text = "• ${item.subject}: ${item.grades.size}/${GradeForecastCalculator.MIN_MARKS_FOR_ATTESTATION}",
                                     style = MaterialTheme.typography.bodySmall.withTabularNumerals(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.error
@@ -565,7 +566,7 @@ private fun SubjectForecastCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = String.format(Locale.US, "%.2f", displayAverage),
+                    text = formatGradeAverage(displayAverage),
                     style = MaterialTheme.typography.titleSmall.withTabularNumerals(),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -622,7 +623,9 @@ private fun SubjectForecastCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(displayTokens) { token ->
+                    // Tokens repeat ("9", "9", ...), so stable keys need the index —
+                    // without keys LazyRow reuses the wrong badge on list changes.
+                    itemsIndexed(displayTokens, key = { index, _ -> index }) { _, token ->
                         MarkBadge(markText = token, sizeDp = density.smallBadgeSize + 2.dp)
                     }
                 }
@@ -665,7 +668,7 @@ private fun SubjectForecastSheet(
 
     val outcomeColor by animateColorAsState(
         targetValue = if (simulatedIsAttested && simulatedPredictedMark > 0) {
-            getGradeColor(simulatedPredictedMark)
+            getGradeTextColor(simulatedPredictedMark, isAbsent = false, appearance.isDark)
         } else {
             MaterialTheme.colorScheme.error
         },
@@ -719,7 +722,7 @@ private fun SubjectForecastSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = String.format(Locale.US, "%.2f", subject.averageGrade),
+                        text = formatGradeAverage(subject.averageGrade),
                         style = MaterialTheme.typography.headlineSmall.withTabularNumerals(),
                         fontFamily = InterFontFamily,
                         fontWeight = FontWeight.Bold
@@ -760,7 +763,7 @@ private fun SubjectForecastSheet(
                             val sign = if (delta > 0) "+" else ""
                             val deltaColor = if (delta > 0) StatusPositive else MaterialTheme.colorScheme.error
                             Text(
-                                text = "$sign${String.format(Locale.US, "%.2f", delta)}",
+                                text = "$sign${formatGradeAverage(delta)}",
                                 style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                                 fontWeight = FontWeight.SemiBold,
                                 color = deltaColor
@@ -813,7 +816,7 @@ private fun SubjectForecastSheet(
                             scaleY = badgeScale
                         }
                         .trackLiquidPress(badgePress, insideScrollable = true)
-                        .clickable { onToggleOriginal(index) }
+                        .clickable(role = Role.Button) { onToggleOriginal(index) }
                         .testTag("sim_orig_mark_$index")
                 )
             }
@@ -833,7 +836,7 @@ private fun SubjectForecastSheet(
                             scaleY = addedScale
                         }
                         .trackLiquidPress(addedPress, insideScrollable = true)
-                        .clickable { onRemoveAdded(addedIdx) }
+                        .clickable(role = Role.Button) { onRemoveAdded(addedIdx) }
                         .testTag("sim_added_mark_$addedIdx")
                 )
             }
@@ -980,7 +983,8 @@ private fun SimMarkAddButton(
         MarkStyle.CLASSIC_TILE -> gradeColor.copy(alpha = 0.92f)
     }
     val textColor = when (style) {
-        MarkStyle.GLASS_SQUIRCLE, MarkStyle.MINIMAL_RING -> gradeColor
+        MarkStyle.GLASS_SQUIRCLE, MarkStyle.MINIMAL_RING ->
+            getGradeTextColor(mark, isAbsent = false, isDark)
         MarkStyle.VIVID_PILL, MarkStyle.CLASSIC_TILE -> Color.White
     }
     val borderWidth = when (style) {

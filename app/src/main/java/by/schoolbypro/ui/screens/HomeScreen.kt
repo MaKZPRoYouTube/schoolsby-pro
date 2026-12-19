@@ -69,6 +69,7 @@ import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
+import by.schoolbypro.forecast.GradeForecastCalculator
 import by.schoolbypro.ui.components.AnimatedGpaValue
 import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.GlassAction
@@ -98,10 +99,10 @@ import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.HomeViewModel
-import java.text.SimpleDateFormat
+import java.time.Instant
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
@@ -156,7 +157,9 @@ fun HomeScreen(
     }
     val syncText = if (state.lastSyncTimestamp > 0L) {
         val formatted = remember(state.lastSyncTimestamp) {
-            SimpleDateFormat("HH:mm, dd.MM", Locale.getDefault()).format(Date(state.lastSyncTimestamp))
+            Instant.ofEpochMilli(state.lastSyncTimestamp)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("HH:mm, dd.MM", Locale.getDefault()))
         }
         stringResource(R.string.home_updated_ago, formatted)
     } else {
@@ -387,7 +390,7 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             state.atRiskSubjects.forEach { subject ->
                                 Text(
-                                    text = "• ${subject.subject}: ${subject.grades.size}/3",
+                                    text = "• ${subject.subject}: ${subject.grades.size}/${GradeForecastCalculator.MIN_MARKS_FOR_ATTESTATION}",
                                     style = MaterialTheme.typography.bodySmall.withTabularNumerals(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.error
@@ -882,8 +885,14 @@ private fun SectionHeader(
             .then(
                 if (onClick != null) {
                     Modifier
+                        // Navigating header row: guarantee a 48.dp touch target even when
+                        // the title + subtitle text is shorter.
+                        .heightIn(min = 48.dp)
                         .trackLiquidPress(headerPress, insideScrollable = true)
-                        .clickable(onClick = onClick)
+                        .clickable(
+                            onClick = onClick,
+                            role = androidx.compose.ui.semantics.Role.Button
+                        )
                 } else {
                     Modifier
                 }
@@ -1049,7 +1058,10 @@ private fun HomeLessonRow(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable { openExternalUrl(context, link) },
+                                    .clickable(
+                                        onClick = { openExternalUrl(context, link) },
+                                        role = androidx.compose.ui.semantics.Role.Button
+                                    ),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Row(

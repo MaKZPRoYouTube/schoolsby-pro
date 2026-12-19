@@ -73,10 +73,22 @@ fun BoxScope.LiquidGlassPullIndicator(
             .liquidGlassRim(CircleShape, isDark = isDark, intensity = rimIntensity),
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(20.dp),
-            strokeWidth = 2.5.dp,
-            color = MaterialTheme.colorScheme.primary
-        )
+        // Determinate arc follows the pull distance (iOS-style); the spinner takes over
+        // only once the refresh actually starts.
+        if (isRefreshing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.5.dp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            CircularProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.5.dp,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            )
+        }
     }
 }

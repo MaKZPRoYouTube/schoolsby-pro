@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import by.schoolbypro.data.db.AppDatabase
 import by.schoolbypro.data.db.DayEntryEntity
+import by.schoolbypro.data.db.QuarterEntity
 import by.schoolbypro.data.model.DayEntry
 import by.schoolbypro.data.model.DiaryContainer
 import by.schoolbypro.data.model.Lesson
@@ -156,6 +157,42 @@ class RepositorySyncTest {
         assertTrue(result.isFailure)
         val cached = database.diaryDao().getAllDaysForQuarter("93").first()
         assertEquals(listOf("2026-09-07"), cached.map { it.weekId }.distinct())
+    }
+
+    private suspend fun seedQuarter() {
+        database.diaryDao().insertQuarters(
+            listOf(QuarterEntity(id = "93", pupilId = "1000001", label = "1", isCurrent = true))
+        )
+    }
+
+    @Test
+    fun `syncDiary reports first marks when quarter already has cached weeks`() = runTest {
+        seedQuarter()
+        // Start-of-quarter cache: a stored week with no grades yet.
+        seedCachedDay("2026-08-31")
+        val current = week(LocalDate.of(2026, 9, 7), prevWeekDate = null).copy(nextWeekDate = null)
+        remote.weekResults[null] = Result.success(current)
+
+        val result = repository.syncDiary()
+
+        assertTrue(result.isSuccess)
+        val events = result.getOrThrow()
+        assertEquals(1, events.size)
+        assertEquals("Математика", events[0].subject)
+        assertEquals(1, storage.getUnseenNewMarkKeys().size)
+    }
+
+    @Test
+    fun `syncDiary stays silent on initial bulk load without cached weeks`() = runTest {
+        seedQuarter()
+        val current = week(LocalDate.of(2026, 9, 7), prevWeekDate = null).copy(nextWeekDate = null)
+        remote.weekResults[null] = Result.success(current)
+
+        val result = repository.syncDiary()
+
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrThrow().isEmpty())
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
     }
 
     @Test

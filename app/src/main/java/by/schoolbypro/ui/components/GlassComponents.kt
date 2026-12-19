@@ -113,6 +113,10 @@ import androidx.compose.ui.unit.sp
 import by.schoolbypro.R
 import by.schoolbypro.domain.model.GpaTrendPoint
 import by.schoolbypro.forecast.GradeForecastCalculator
+import by.schoolbypro.ui.theme.DarkSurfaceVariant
+import by.schoolbypro.ui.theme.DeltaDownTextDark
+import by.schoolbypro.ui.theme.DeltaDownTextLight
+import by.schoolbypro.ui.theme.DeltaUpTextLight
 import by.schoolbypro.ui.theme.GradeAbsent
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
@@ -121,13 +125,14 @@ import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.getGradeColor
+import by.schoolbypro.ui.theme.getGradeTextColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeState
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import java.util.Locale
+import by.schoolbypro.ui.util.formatGradeAverage
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -180,6 +185,7 @@ fun GlassCard(
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
+                role = Role.Button,
                 onClick = onClick
             )
     } else {
@@ -365,7 +371,6 @@ fun LiquidGlassTopBar(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .padding(bottom = 0.dp)
                 .drawBehind {
                     val featherExtra = 18.dp.toPx()
                     val gradientEndY = size.height + featherExtra
@@ -494,9 +499,11 @@ fun LiquidGlassTopTitlePill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (hasSubtitle) {
+                // Smart-cast through `hasSubtitle` is impossible; re-check locally instead of `!!`.
+                val subtitleText = subtitle?.takeIf { it.isNotBlank() }
+                if (subtitleText != null) {
                     Text(
-                        text = subtitle!!,
+                        text = subtitleText,
                         style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                         fontSize = 10.5.sp,
                         lineHeight = 12.sp,
@@ -520,7 +527,8 @@ fun LiquidGlassTopTitlePill(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -547,135 +555,6 @@ fun rememberBottomBarClearance(): Dp {
 fun rememberTopBarFallbackClearance(extraContentHeight: Dp = 56.dp): Dp {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     return statusTop + extraContentHeight
-}
-
-/**
- * iOS 27 Liquid Glass filter capsule chip with `.interactive()` gel-swell,
- * fingertip radial highlight on press, and crystal-clear lens backdrop.
- */
-@Composable
-fun TelegramPillChip(
-    selected: Boolean,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val appearance = LocalAppearance.current
-    val primary = MaterialTheme.colorScheme.primary
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressState = rememberLiquidPressState()
-    val pressProgress = rememberLiquidPressProgress(
-        pressState = pressState,
-        label = "chip_press_progress"
-    )
-    val pressScale = 1f + 0.068f * pressProgress
-    val isHeld = pressProgress > 0.18f
-    val selectedBg by animateColorAsState(
-        targetValue = if (selected) primary else Color.Transparent,
-        animationSpec = tween(if (appearance.reduceMotion) 0 else 150),
-        label = "tg_chip_bg"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(if (appearance.reduceMotion) 0 else 140),
-        label = "tg_chip_text"
-    )
-
-    Box(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .trackLiquidPress(
-                state = pressState,
-                insideScrollable = true
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(bounded = false, radius = 28.dp),
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        val chipShape = remember { RoundedCornerShape(50) }
-        val baseRim = resolveRimIntensity(
-            increaseContrast = appearance.increaseContrast,
-            reduceMotion = appearance.reduceMotion
-        ) * if (selected) 0.72f else 0.85f
-        val rimIntensity = baseRim * (1f + 0.65f * pressProgress)
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-                .heightIn(min = 38.dp)
-                .then(
-                    if (selected) {
-                        Modifier
-                            .liquidGlassShadow(chipShape, elevation = if (isHeld) 10.dp else 4.dp, isDark = appearance.isDark)
-                            .clip(chipShape)
-                            .background(selectedBg)
-                    } else {
-                        Modifier.liquidGlassBackdrop(
-                            shape = chipShape,
-                            backdrop = LocalGlassContentBackdrop.current ?: LocalAmbientBackdrop.current,
-                            hazeState = null,
-                            blurRadius = 4.dp,
-                            blurOverride = if (isHeld) 0.dp else null,
-                            refractionHeight = 9.dp + 5.dp * pressProgress,
-                            refractionAmount = 16.dp + 10.dp * pressProgress,
-                            luminosityLift = false
-                        )
-                    }
-                )
-                .drawBehind {
-                    if (selected && !appearance.reduceMotion) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.22f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.10f)
-                                )
-                            )
-                        )
-                    }
-                    if (pressProgress > 0.01f) {
-                        val bloomColor = if (selected) Color.White else primary
-                        val glowCenter = Offset(
-                            x = size.width * pressState.touchNorm.x,
-                            y = size.height * pressState.touchNorm.y
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = (if (appearance.isDark) 0.18f else 0.34f) * pressProgress),
-                                    bloomColor.copy(alpha = (if (appearance.isDark) 0.26f else 0.18f) * pressProgress),
-                                    Color.Transparent
-                                ),
-                                center = glowCenter,
-                                radius = size.maxDimension * 0.65f
-                            )
-                        )
-                    }
-                }
-                .liquidGlassRim(
-                    shape = chipShape,
-                    isDark = if (selected) true else appearance.isDark,
-                    intensity = rimIntensity
-                )
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
 }
 
 data class LiquidNavItem(
@@ -744,7 +623,8 @@ fun LiquidGlassBottomBar(
     )
 
     // Minimize-on-scroll morph (Apple tabBarMinimizeBehavior)
-    val minimizeTarget = if (appearance.reduceMotion || appearance.powerSavingMode) {
+    // reduceMotion already folds in powerSavingMode (see SchoolByTheme), so one check covers both.
+    val minimizeTarget = if (appearance.reduceMotion) {
         0f
     } else {
         LocalTabBarMinimizeState.current?.fraction ?: 0f
@@ -775,11 +655,8 @@ fun LiquidGlassBottomBar(
     val liveGel = maxOf(pressProgress, (travel * 1.4f).coerceIn(0f, 1f))
     val visualIndex = if (activeTouch) hoveredIndex else clampedSelected
 
-    val barSurfaceFallback = MaterialTheme.colorScheme.surface
-    val barCompositeBackdrop = rememberLayerBackdrop {
-        drawRect(barSurfaceFallback)
-        drawContent()
-    }
+    val barCompositeBackdrop =
+        rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surface)
     val currentSelectedIndex by rememberUpdatedState(clampedSelected)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
@@ -852,7 +729,7 @@ fun LiquidGlassBottomBar(
                         .clip(pillShape)
                         .background(
                             when {
-                                appearance.increaseContrast && isDark -> Color(0xFF2C2C2E)
+                                appearance.increaseContrast && isDark -> DarkSurfaceVariant
                                 appearance.increaseContrast -> Color.White
                                 else -> Color.White.copy(alpha = selectedWhiteAlpha)
                             }
@@ -905,8 +782,11 @@ fun LiquidGlassBottomBar(
                                     this.role = Role.Tab
                                     this.selected = selected
                                     this.onClick {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelect(index)
+                                        // Haptic marks selection change only: re-tapping stays silent.
+                                        if (index != clampedSelected) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelect(index)
+                                        }
                                         true
                                     }
                                 }
@@ -963,6 +843,7 @@ fun LiquidGlassBottomBar(
 
                             isInteracting = true
                             isCancelledOut = false
+                            var scrubbed = false
                             scrubFraction = fractionAt(downPos.x)
                             hoveredIndex = scrubFraction.roundToInt().coerceIn(0, count - 1)
                             var lastHaptic = hoveredIndex
@@ -978,6 +859,7 @@ fun LiquidGlassBottomBar(
                                 isCancelledOut = outside
 
                                 if (abs(pos.x - downPos.x) > slop || abs(pos.y - downPos.y) > slop) {
+                                    scrubbed = true
                                     active.consume()
                                 }
                                 if (!outside) {
@@ -987,7 +869,7 @@ fun LiquidGlassBottomBar(
                                     hoveredIndex = newIndex
                                     if (newIndex != lastHaptic) {
                                         lastHaptic = newIndex
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     }
                                 }
                             }
@@ -997,7 +879,9 @@ fun LiquidGlassBottomBar(
                             isInteracting = false
                             isCancelledOut = false
 
-                            if (!cancelled && commitIndex != currentSelectedIndex) {
+                            // Pure taps commit through the item onClick above; the overlay
+                            // commits only a real scrub, so one tap never ticks twice.
+                            if (scrubbed && !cancelled && commitIndex != currentSelectedIndex) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 currentOnSelect(commitIndex)
                             }
@@ -1072,6 +956,13 @@ fun MarkBadge(
         parsed.isNotEmpty() -> getGradeColor(parsed.average().roundToInt())
         else -> MaterialTheme.colorScheme.tertiary
     }
+    // Glyph color on tinted fills: vivid mid hues fail contrast, use calibrated text hues.
+    val gradeOrNull = parsed.average().roundToInt().takeIf { parsed.isNotEmpty() }
+    val textBase = if (isAbsent || gradeOrNull != null) {
+        getGradeTextColor(gradeOrNull, isAbsent, appearance.isDark)
+    } else {
+        MaterialTheme.colorScheme.tertiary
+    }
 
     val shape = remember(style) {
         when (style) {
@@ -1121,8 +1012,8 @@ fun MarkBadge(
     }
 
     val contentColor = when {
-        isForecast -> baseColor
-        style == MarkStyle.GLASS_SQUIRCLE || style == MarkStyle.MINIMAL_RING -> baseColor
+        isForecast -> textBase
+        style == MarkStyle.GLASS_SQUIRCLE || style == MarkStyle.MINIMAL_RING -> textBase
         else -> Color.White
     }
 
@@ -1207,7 +1098,7 @@ fun AnimatedGpaValue(
         label = "animated_gpa_value"
     )
     Text(
-        text = if (value > 0.0 && animated > 0.001f) String.format(Locale.US, "%.2f", animated.toDouble()) else "—",
+        text = if (value > 0.0 && animated > 0.001f) formatGradeAverage(animated.toDouble()) else "—",
         style = style.withTabularNumerals(),
         color = color,
         modifier = modifier
@@ -1257,6 +1148,11 @@ fun QuarterProgressChart(
                 if (abs(delta) >= 0.005) {
                     val isUp = delta > 0
                     val deltaColor = if (isUp) StatusPositive else MaterialTheme.colorScheme.error
+                    val deltaTextColor = if (isUp) {
+                        if (appearance.isDark) StatusPositive else DeltaUpTextLight
+                    } else {
+                        if (appearance.isDark) DeltaDownTextDark else DeltaDownTextLight
+                    }
                     val sign = if (isUp) "+" else ""
                     Box(
                         modifier = Modifier
@@ -1265,10 +1161,10 @@ fun QuarterProgressChart(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "$sign${String.format(Locale.US, "%.2f", delta)}",
+                            text = "$sign${formatGradeAverage(delta)}",
                             style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                             fontWeight = FontWeight.Bold,
-                            color = deltaColor
+                            color = deltaTextColor
                         )
                     }
                 }
@@ -1314,7 +1210,7 @@ fun QuarterProgressChart(
                             text = stringResource(
                                 R.string.chart_point_tooltip,
                                 activePoint.dateLabel,
-                                String.format(Locale.US, "%.2f", activePoint.average),
+                                formatGradeAverage(activePoint.average),
                                 activePoint.lastMark
                             ),
                             style = MaterialTheme.typography.labelSmall.withTabularNumerals(),

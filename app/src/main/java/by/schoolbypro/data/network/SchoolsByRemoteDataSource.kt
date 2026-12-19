@@ -10,6 +10,7 @@ import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
 import by.schoolbypro.data.parser.TermMarksParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
@@ -23,6 +24,7 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
+import java.util.Locale
 
 class CaptchaRequiredException(
     val captchaUrl: String,
@@ -94,7 +96,7 @@ class SchoolsByRemoteDataSourceImpl(
         }
 
         internal fun isAllowedSchoolsByHost(host: String): Boolean {
-            val lower = host.lowercase()
+            val lower = host.lowercase(Locale.ROOT)
             return lower == "schools.by" || lower.endsWith(".schools.by")
         }
 
@@ -117,7 +119,7 @@ class SchoolsByRemoteDataSourceImpl(
 
         internal fun isCaptchaChallenge(finalUrl: String, html: String): Boolean {
             if (finalUrl.contains("/captcha/", ignoreCase = true)) return true
-            val lowerHtml = html.lowercase()
+            val lowerHtml = html.lowercase(Locale.ROOT)
             return lowerHtml.contains("captcha_response") ||
                 lowerHtml.contains("captcha_wrapper") ||
                 lowerHtml.contains("id_captcha") ||
@@ -129,7 +131,7 @@ class SchoolsByRemoteDataSourceImpl(
 
         internal fun isLoginRedirect(finalUrl: String, html: String): Boolean {
             val parsedUrl = finalUrl.toHttpUrlOrNull()
-            val path = parsedUrl?.encodedPath.orEmpty().lowercase()
+            val path = parsedUrl?.encodedPath.orEmpty().lowercase(Locale.ROOT)
             if (path == "/login" || path.startsWith("/login/") || path.startsWith("/m/login")) {
                 return true
             }
@@ -224,6 +226,13 @@ class SchoolsByRemoteDataSourceImpl(
                         return@use
                     }
                     throw CaptchaRequiredException(resolveCaptchaUrl(safeSub, finalUrl))
+                }
+
+                // HTTP errors are reported as-is, except 401/403 which may still carry a
+                // login page (session expired). Checking the login form before the status
+                // would misclassify every 404/500 error page containing one.
+                if (!response.isSuccessful && response.code != 401 && response.code != 403) {
+                    throw IOException("HTTP ${response.code} for $finalUrl")
                 }
 
                 if (isLoginRedirect(finalUrl, html)) {
@@ -383,17 +392,26 @@ class SchoolsByRemoteDataSourceImpl(
                         return@withContext Result.failure(AuthenticationException("Pupil profile not found after login"))
                     }
 
+                    // The portal controls these strings: validate before trusting them, so an
+                    // unexpected address shape fails login with a clear error instead of
+                    // poisoning later requests (e.g. underscore hosts OkHttp cannot parse).
+                    val safeSubdomain = runCatching { validateSubdomain(subdomain) }.getOrNull()
+                    val safePupilId = runCatching { validatePupilId(pupilId) }.getOrNull()
+                    if (safeSubdomain == null || safePupilId == null) {
+                        return@withContext Result.failure(AuthenticationException("Unsupported school address after login"))
+                    }
+
                     val initialProfile = extractProfileFromDoc(responseDoc)
                     val fetchedProfile = if (initialProfile.className.isNullOrBlank() || initialProfile.schoolName.isNullOrBlank()) {
-                        runCatching { fetchPupilProfileInternal(subdomain, pupilId) }.getOrNull()
+                        runCatching { fetchPupilProfileInternal(safeSubdomain, safePupilId) }.getOrNull()
                     } else {
                         null
                     }
 
                     return@withContext Result.success(
                         LoginResult(
-                            subdomain = subdomain,
-                            pupilId = pupilId,
+                            subdomain = safeSubdomain,
+                            pupilId = safePupilId,
                             pupilName = fetchedProfile?.pupilName ?: initialProfile.pupilName,
                             schoolName = fetchedProfile?.schoolName ?: initialProfile.schoolName,
                             className = fetchedProfile?.className ?: initialProfile.className
@@ -403,6 +421,7 @@ class SchoolsByRemoteDataSourceImpl(
 
                 Result.failure(CaptchaRequiredException(resolveCaptchaUrl(null)))
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
@@ -413,6 +432,7 @@ class SchoolsByRemoteDataSourceImpl(
                 val profile = fetchPupilProfileInternal(subdomain, pupilId)
                 Result.success(profile)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
@@ -452,7 +472,9 @@ class SchoolsByRemoteDataSourceImpl(
         val classFromContext = if (classFromLink.isNullOrBlank()) {
             val candidateText = doc.select(".profile_info, .pupil_info, .info_block, .pp_info, .title_box, .breadcrumbs, main, body")
                 .firstOrNull()?.text().orEmpty()
-            val labeledMatch = Regex("(?:Класс|Клас|учащ(?:ийся|аяся))[:\\s—-]*((?:1[01]|[1-9])\\s*[«\"']?[А-ЯA-ZЁІЎа-яa-zёіў][»\"']?)", RegexOption.IGNORE_CASE)
+            // (?iu) below: Unicode-aware case-insensitive matching (plain IGNORE_CASE is
+            // ASCII-only on the JVM, so "КЛАСС" would be missed in unit tests).
+            val labeledMatch = Regex("(?iu)(?:Класс|Клас|учащ(?:ийся|аяся))[:\\s—-]*((?:1[01]|[1-9])\\s*[«\"']?[А-ЯA-ZЁІЎа-яa-zёіў][»\"']?)")
                 .find(candidateText)
             labeledMatch?.groupValues?.get(1)?.trim()
                 ?: extractClassToken(doc.select(".title_box, .breadcrumbs, .pupil_info").text())
@@ -470,7 +492,7 @@ class SchoolsByRemoteDataSourceImpl(
     private fun extractClassToken(text: String): String? {
         val match = CLASS_REGEX.find(text) ?: return null
         val num = match.groupValues[1]
-        val letter = match.groupValues[2].uppercase()
+        val letter = match.groupValues[2].uppercase(Locale.ROOT)
         return "$num «$letter»"
     }
 
@@ -502,6 +524,7 @@ class SchoolsByRemoteDataSourceImpl(
             }
             Result.success(container)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
     }
@@ -536,6 +559,7 @@ class SchoolsByRemoteDataSourceImpl(
             }
             Result.success(week)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
     }
@@ -589,6 +613,7 @@ class SchoolsByRemoteDataSourceImpl(
                 }
                 Result.success(items)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
@@ -649,6 +674,7 @@ class SchoolsByRemoteDataSourceImpl(
                 }
                 Result.failure(CaptchaRequiredException(resolveCaptchaUrl(safeSub)))
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
             }
         }
@@ -675,6 +701,7 @@ class SchoolsByRemoteDataSourceImpl(
             }
             Result.success(marks)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.failure(SchoolsByTlsSupport.formatTlsError(e) ?: e)
         }
     }

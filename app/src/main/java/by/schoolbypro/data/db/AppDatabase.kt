@@ -13,13 +13,27 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Escapes a literal for the LIKE day-id prefix queries below. Quarter/week ids come from the
+ * portal (and demo fixtures such as "demo_q2"), and both `_` and `%` are LIKE wildcards —
+ * without escaping, ids containing them could match unrelated rows.
+ */
+internal fun escapeLikeLiteral(value: String): String =
+    value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+/** LIKE pattern matching every lesson row that belongs to [weekKey] of [quarterId]. */
+internal fun dayIdLikePrefix(quarterId: String, weekKey: String): String =
+    escapeLikeLiteral("${quarterId}_${weekKey}_") + "%"
+
 @Dao
 interface DiaryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQuarters(quarters: List<QuarterEntity>)
 
-    @Query("SELECT * FROM quarters WHERE pupilId = :pupilId")
+    // rowid order = insertion order. The repository maps positional ids ("1".."4") onto this
+    // list, so the order must be deterministic — without ORDER BY SQLite makes no guarantee.
+    @Query("SELECT * FROM quarters WHERE pupilId = :pupilId ORDER BY rowid ASC")
     fun getQuarters(pupilId: String): Flow<List<QuarterEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -69,13 +83,13 @@ interface DiaryDao {
     @Query("DELETE FROM days WHERE quarterId = :quarterId")
     suspend fun clearDaysForQuarter(quarterId: String)
 
-    @Query("SELECT * FROM lessons WHERE dayId LIKE :dayIdPrefix ORDER BY number ASC")
+    @Query("SELECT * FROM lessons WHERE dayId LIKE :dayIdPrefix ESCAPE '\\' ORDER BY number ASC")
     fun getLessonsForDayPrefix(dayIdPrefix: String): Flow<List<LessonEntity>>
 
     @Query("DELETE FROM days WHERE quarterId = :quarterId AND weekId = :weekId")
     suspend fun deleteDaysForWeek(quarterId: String, weekId: String)
 
-    @Query("DELETE FROM lessons WHERE quarterId = :quarterId AND dayId LIKE :dayIdPrefix")
+    @Query("DELETE FROM lessons WHERE quarterId = :quarterId AND dayId LIKE :dayIdPrefix ESCAPE '\\'")
     suspend fun deleteLessonsForWeek(quarterId: String, dayIdPrefix: String)
 
     @Query("DELETE FROM lessons WHERE quarterId = :quarterId")
@@ -93,7 +107,7 @@ interface DiaryDao {
     ) {
         for (k in keysToDelete) {
             deleteDaysForWeek(quarterId, k)
-            deleteLessonsForWeek(quarterId, "${quarterId}_${k}_%")
+            deleteLessonsForWeek(quarterId, dayIdLikePrefix(quarterId, k))
         }
         insertDays(days)
         insertLessons(lessons)
@@ -227,6 +241,10 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "schools_by_offline.db"
                 ).addMigrations(MIGRATION_4_5)
+                    // Cache-only database: known migrations preserve data, while anything older
+                    // is rebuilt from the portal instead of crashing startup with a
+                    // missing-migration IllegalStateException.
+                    .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
                 instance

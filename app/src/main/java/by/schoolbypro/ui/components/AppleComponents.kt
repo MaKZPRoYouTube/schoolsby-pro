@@ -83,6 +83,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,13 +91,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import by.schoolbypro.R
+import by.schoolbypro.ui.theme.DarkSurfaceVariant
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.InterFontFamily
 import by.schoolbypro.ui.theme.StatusPositive
 import dev.chrisbanes.haze.HazeState
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import by.schoolbypro.ui.theme.concentricRadius
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -524,7 +526,9 @@ fun AppleChecklistButton(
             )
             .semantics {
                 this.contentDescription = contentDescription
-                this.stateDescription = if (checked) "checked" else "unchecked"
+                this.stateDescription = stringResource(
+                    if (checked) R.string.common_on else R.string.common_off
+                )
             },
         contentAlignment = Alignment.Center
     ) {
@@ -636,11 +640,8 @@ fun AppleSwitch(
         label = "ios27_switch_thumb_opacity"
     )
 
-    val trackSurfaceFallback = MaterialTheme.colorScheme.surfaceContainerLow
-    val trackBackdrop = rememberLayerBackdrop {
-        drawRect(trackSurfaceFallback)
-        drawContent()
-    }
+    val trackBackdrop =
+        rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surfaceContainerLow)
     val thumbShape = remember { RoundedCornerShape(50) }
     val dropletGlassActive = morphProgress > 0.08f &&
         android.os.Build.VERSION.SDK_INT >= 31 &&
@@ -669,8 +670,11 @@ fun AppleSwitch(
                 indication = null,
                 role = Role.Switch,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCheckedChange(!checked)
+                    val newChecked = !checked
+                    haptics.performHapticFeedback(
+                        if (newChecked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
+                    )
+                    onCheckedChange(newChecked)
                 }
             )
             .alpha(if (enabled) 1f else 0.5f),
@@ -799,16 +803,13 @@ fun <T> AppleSegmentedControl(
             if (appearance.reduceTransparency) 0.16f else 0f).coerceAtMost(0.92f)
     }
     val thumbBg = when {
-        appearance.increaseContrast && appearance.isDark -> Color(0xFF2C2C2E).copy(alpha = 0.95f)
+        appearance.increaseContrast && appearance.isDark -> DarkSurfaceVariant.copy(alpha = 0.95f)
         appearance.increaseContrast -> Color.White.copy(alpha = 0.95f)
         else -> Color.White.copy(alpha = restThumbSurfaceAlpha)
     }
 
-    val trackSurfaceFallback = MaterialTheme.colorScheme.surfaceContainerLow
-    val trackCompositeBackdrop = rememberLayerBackdrop {
-        drawRect(trackSurfaceFallback)
-        drawContent()
-    }
+    val trackCompositeBackdrop =
+        rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surfaceContainerLow)
 
     val currentOptions by rememberUpdatedState(options)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
@@ -889,7 +890,7 @@ fun <T> AppleSegmentedControl(
                             hoveredIndex = newIndex
                             if (newIndex != lastHaptic) {
                                 lastHaptic = newIndex
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             }
                         }
                     }
@@ -899,7 +900,9 @@ fun <T> AppleSegmentedControl(
                     isInteracting = false
                     isCancelledOut = false
 
-                    if (!cancelled && commitIdx != currentSelectedIndex) {
+                    // Pure taps commit through the item onClick below; the overlay
+                    // commits only a locked scrub, so one tap never ticks twice.
+                    if (didLockHorizontal && !cancelled && commitIdx != currentSelectedIndex) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         currentOptions.getOrNull(commitIdx)?.let { currentOnSelect(it) }
                     }
@@ -984,8 +987,11 @@ fun <T> AppleSegmentedControl(
                                 this.role = Role.Tab
                                 this.selected = isActuallySelected
                                 this.onClick {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(option)
+                                    // Haptic marks selection change only: re-tapping stays silent.
+                                    if (!isActuallySelected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(option)
+                                    }
                                     true
                                 }
                             }
@@ -1121,7 +1127,7 @@ fun AppleGroupedRow(
                 Modifier
                     .trackLiquidPress(pressState, insideScrollable = true)
                     .background(pressHighlightColor)
-                    .clickable(onClick = onClick)
+                    .clickable(onClick = onClick, role = Role.Button)
                     .graphicsLayer {
                         val rowScale = 1f - 0.012f * pressProgress
                         scaleX = rowScale
@@ -1400,11 +1406,8 @@ fun AppleGlassSlider(
         contentAlignment = Alignment.CenterStart
     ) {
         val trackWidth = maxWidth
-        val sliderCardSurface = MaterialTheme.colorScheme.surfaceContainerLow
-        val trackBackdrop = rememberLayerBackdrop {
-            drawRect(sliderCardSurface)
-            drawContent()
-        }
+        val trackBackdrop =
+            rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surfaceContainerLow)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1818,11 +1821,8 @@ fun LiquidGlassNavigationRail(
     val liveGel = maxOf(pressProgress, (travel * 1.4f).coerceIn(0f, 1f))
     val visualIndex = if (activeTouch) hoveredIndex else clampedSelected
 
-    val railSurfaceFallback = MaterialTheme.colorScheme.surface
-    val railCompositeBackdrop = rememberLayerBackdrop {
-        drawRect(railSurfaceFallback)
-        drawContent()
-    }
+    val railCompositeBackdrop =
+        rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surface)
     val currentSelectedIndex by rememberUpdatedState(clampedSelected)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
@@ -1876,7 +1876,7 @@ fun LiquidGlassNavigationRail(
                     .clip(itemShape)
                     .background(
                         when {
-                            appearance.increaseContrast && appearance.isDark -> Color(0xFF2C2C2E)
+                            appearance.increaseContrast && appearance.isDark -> DarkSurfaceVariant
                             appearance.increaseContrast -> Color.White
                             else -> primary.copy(alpha = selectedPillAlpha)
                         }
@@ -1919,8 +1919,11 @@ fun LiquidGlassNavigationRail(
                                 this.role = Role.Tab
                                 this.selected = selected
                                 this.onClick {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(index)
+                                    // Haptic marks selection change only: re-tapping stays silent.
+                                    if (index != clampedSelected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(index)
+                                    }
                                     true
                                 }
                             }
@@ -1976,6 +1979,7 @@ fun LiquidGlassNavigationRail(
 
                         isInteracting = true
                         isCancelledOut = false
+                        var scrubbed = false
                         scrubFraction = fractionAt(downPos.y)
                         hoveredIndex = scrubFraction.roundToInt().coerceIn(0, count - 1)
                         var lastHaptic = hoveredIndex
@@ -1991,6 +1995,7 @@ fun LiquidGlassNavigationRail(
                             isCancelledOut = outside
 
                             if (abs(pos.y - downPos.y) > slop || abs(pos.x - downPos.x) > slop) {
+                                scrubbed = true
                                 active.consume()
                             }
                             if (!outside) {
@@ -2000,7 +2005,7 @@ fun LiquidGlassNavigationRail(
                                 hoveredIndex = newIndex
                                 if (newIndex != lastHaptic) {
                                     lastHaptic = newIndex
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 }
                             }
                         }
@@ -2010,7 +2015,9 @@ fun LiquidGlassNavigationRail(
                         isInteracting = false
                         isCancelledOut = false
 
-                        if (!cancelled && commitIndex != currentSelectedIndex) {
+                        // Pure taps commit through the item onClick above; the overlay
+                        // commits only a real scrub, so one tap never ticks twice.
+                        if (scrubbed && !cancelled && commitIndex != currentSelectedIndex) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             currentOnSelect(commitIndex)
                         }

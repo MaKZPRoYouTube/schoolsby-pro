@@ -64,6 +64,7 @@ import by.schoolbypro.ui.components.LiquidGlassTopBar
 import by.schoolbypro.ui.components.LiquidGlassTopTitlePill
 import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.openExternalUrl
+import by.schoolbypro.ui.components.rememberFilledLayerBackdrop
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
 import by.schoolbypro.ui.theme.LocalAppearance
@@ -76,7 +77,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import by.schoolbypro.ui.components.LocalAmbientBackdrop
 import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 
@@ -113,10 +113,7 @@ fun NewsScreen(
     val collapseFraction = rememberHeaderCollapseFraction(listState)
     val bgColor = MaterialTheme.colorScheme.background
     val accentTint = MaterialTheme.colorScheme.primary
-    val newsLayerBackdrop = rememberLayerBackdrop {
-        drawRect(bgColor)
-        drawContent()
-    }
+    val newsLayerBackdrop = rememberFilledLayerBackdrop(bgColor)
 
     Box(
         modifier = Modifier
@@ -277,7 +274,10 @@ fun NewsScreen(
                                     Box(
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
-                                            .clickable { openExternalUrl(context, item.url) },
+                                            .clickable(
+                                                onClick = { openExternalUrl(context, item.url) },
+                                                role = androidx.compose.ui.semantics.Role.Button
+                                            ),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
                                         Row(
@@ -335,11 +335,11 @@ fun NewsScreen(
                     ) {
                         LiquidGlassIconButton(
                             onClick = onBack,
-                            icon = AppIcons.ArrowBack,
+                            icon = AppIcons.Close,
                             contentDescription = stringResource(R.string.common_close),
                             tint = MaterialTheme.colorScheme.onBackground,
                             hazeState = topBarHaze,
-                            modifier = Modifier.testTag("news_back_button")
+                            modifier = Modifier.testTag("news_close_button")
                         )
 
                         Box(

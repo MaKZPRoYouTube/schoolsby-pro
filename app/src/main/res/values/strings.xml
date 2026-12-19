@@ -25,6 +25,8 @@
     <string name="common_close">Закрыть</string>
     <string name="common_cancel">Отмена</string>
     <string name="common_refresh">Обновить</string>
+    <string name="common_on">Включено</string>
+    <string name="common_off">Выключено</string>
     <string name="common_done">Готово</string>
     <string name="common_reset">Сбросить</string>
 
@@ -172,6 +174,7 @@
     <string name="settings_sync">Фоновая синхронизация</string>
     <string name="settings_sync_desc">Проверка новых отметок в фоне</string>
     <string name="settings_test_notif">Тестовое уведомление</string>
+    <string name="settings_notif_disabled_hint">Уведомления отключены — включите их в настройках системы, чтобы получать отметки</string>
     <string name="settings_community">Сообщество и помощь</string>
     <string name="settings_tg_channel">Telegram-канал обновлений</string>
     <string name="settings_tg_bug">Сообщить об ошибке</string>

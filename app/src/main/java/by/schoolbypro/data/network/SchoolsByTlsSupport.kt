@@ -24,6 +24,7 @@ import java.security.cert.CertificateFactory
 import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
@@ -203,7 +204,7 @@ object SchoolsByTlsSupport {
     }
 
     internal fun isAllowedTarget(host: String?, chain: Array<out X509Certificate>): Boolean {
-        val normalizedHost = host?.trim()?.lowercase()?.trimEnd('.')
+        val normalizedHost = host?.trim()?.lowercase(Locale.ROOT)?.trimEnd('.')
         if (!normalizedHost.isNullOrBlank() && !isIpLiteral(normalizedHost)) {
             return SchoolsByRemoteDataSourceImpl.isAllowedSchoolsByHost(normalizedHost)
         }
@@ -211,7 +212,7 @@ object SchoolsByTlsSupport {
         val sanDnsNames = runCatching {
             leaf.subjectAlternativeNames
                 ?.filter { it.size >= 2 && it[0] == 2 }
-                ?.mapNotNull { it[1]?.toString()?.lowercase()?.trimEnd('.') }
+                ?.mapNotNull { it[1]?.toString()?.lowercase(Locale.ROOT)?.trimEnd('.') }
                 .orEmpty()
         }.getOrDefault(emptyList())
 
@@ -224,7 +225,7 @@ object SchoolsByTlsSupport {
 
         val subjectCn = runCatching {
             val name = leaf.subjectX500Principal?.name.orEmpty()
-            Regex("(?:^|,)\\s*CN=([^,]+)").find(name)?.groupValues?.get(1)?.trim()?.lowercase()
+            Regex("(?:^|,)\\s*CN=([^,]+)").find(name)?.groupValues?.get(1)?.trim()?.lowercase(Locale.ROOT)
         }.getOrNull() ?: return false
 
         return subjectCn == "schools.by" || subjectCn == "*.schools.by" || subjectCn.endsWith(".schools.by")
@@ -270,7 +271,7 @@ object SchoolsByTlsSupport {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty() || trimmed.any { it.isISOControl() }) return false
         val parsed = trimmed.toHttpUrlOrNull() ?: return false
-        val scheme = parsed.scheme.lowercase()
+        val scheme = parsed.scheme.lowercase(Locale.ROOT)
         if (scheme != "http" && scheme != "https") return false
         if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
         val allowedPort = when (scheme) {
@@ -280,7 +281,7 @@ object SchoolsByTlsSupport {
         }
         if (!allowedPort) return false
 
-        val host = parsed.host.lowercase()
+        val host = parsed.host.lowercase(Locale.ROOT)
         if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false
         if (isIpLiteral(host)) return false
         return true
@@ -297,6 +298,13 @@ object SchoolsByTlsSupport {
             val firstByte = bytes[0].toInt() and 0xFF
             // Unique local addresses fc00::/7
             if ((firstByte and 0xFE) == 0xFC) return false
+            // Documentation range 2001:db8::/32 (RFC 3849)
+            if (bytes.size >= 4 &&
+                (bytes[0].toInt() and 0xFF) == 0x20 &&
+                (bytes[1].toInt() and 0xFF) == 0x01 &&
+                (bytes[2].toInt() and 0xFF) == 0x0D &&
+                (bytes[3].toInt() and 0xFF) == 0xB8
+            ) return false
         }
         val raw = addr.address
         if (raw.size == 4) {
@@ -308,6 +316,11 @@ object SchoolsByTlsSupport {
             if (b0 == 172 && b1 in 16..31) return false
             if (b0 == 192 && b1 == 168) return false
             if (b0 == 198 && (b1 == 18 || b1 == 19)) return false
+            // Documentation ranges (RFC 5737) never host AIA responders.
+            val b2 = raw[2].toInt() and 0xFF
+            if (b0 == 192 && b1 == 0 && b2 == 2) return false // TEST-NET-1
+            if (b0 == 198 && b1 == 51 && b2 == 100) return false // TEST-NET-2
+            if (b0 == 203 && b1 == 0 && b2 == 113) return false // TEST-NET-3
             if (b0 >= 224) return false
         }
         return true
@@ -483,7 +496,7 @@ object SchoolsByTlsSupport {
                     for (line in lines.drop(1)) {
                         val colon = line.indexOf(':')
                         if (colon <= 0) continue
-                        val name = line.substring(0, colon).trim().lowercase()
+                        val name = line.substring(0, colon).trim().lowercase(Locale.ROOT)
                         val value = line.substring(colon + 1).trim()
                         when (name) {
                             "content-length" -> contentLength = value.toIntOrNull()?.takeIf { it in 0..MAX_AIA_RESPONSE_BYTES }

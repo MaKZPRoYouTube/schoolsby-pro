@@ -57,9 +57,9 @@ import by.schoolbypro.R
 import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import by.schoolbypro.ui.icons.AppIcons
+import java.util.Locale
 import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -79,7 +79,7 @@ internal fun sanitizeHttpUrl(rawUrl: String, requireHttps: Boolean = false): Str
         val afterColon = trimmed.substring(colonIndex + 1)
         val looksLikePort = PORT_PREFIX_REGEX.matches(afterColon)
         if (!looksLikePort) {
-            val scheme = trimmed.substring(0, colonIndex).lowercase()
+            val scheme = trimmed.substring(0, colonIndex).lowercase(Locale.ROOT)
             if (scheme != "https" && scheme != "http") {
                 return null
             }
@@ -96,6 +96,9 @@ internal fun sanitizeHttpUrl(rawUrl: String, requireHttps: Boolean = false): Str
 
     val parsed = candidate.toHttpUrlOrNull() ?: return null
     if (parsed.host.isBlank()) return null
+    // Embedded credentials are never legitimate in app-opened links (and match the
+    // news parser, which already drops them) — reject instead of leaking userinfo.
+    if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
     if (requireHttps && !parsed.isHttps) return null
     return parsed.toString()
 }
@@ -130,7 +133,7 @@ fun openExternalUrl(
 }
 
 private fun isSchoolsByUrl(url: String): Boolean {
-    val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: return false
+    val host = url.toHttpUrlOrNull()?.host?.lowercase(Locale.ROOT) ?: return false
     return host == "schools.by" || host.endsWith(".schools.by")
 }
 
@@ -211,12 +214,9 @@ fun InAppBrowserDialog(
                 .liquidGlassRim(dialogShape, appearance.isDark, intensity = rimIntensity * 0.7f)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                val headerSurface = MaterialTheme.colorScheme.surface
                 val headerFill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                val headerBackdrop = rememberLayerBackdrop {
-                    drawRect(headerSurface)
-                    drawContent()
-                }
+                val headerBackdrop =
+                    rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surface)
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier

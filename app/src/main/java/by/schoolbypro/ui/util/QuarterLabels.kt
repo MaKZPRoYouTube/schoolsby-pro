@@ -6,10 +6,11 @@ package by.schoolbypro.ui.util
  * "Quarter 2"). Only the number matters for rendering; the UI rebuilds the
  * localized label through `cal_quarter_label`/plurals.
  */
+// (?iu): Unicode-aware case-insensitive matching — plain IGNORE_CASE is ASCII-only on
+// the JVM, so legacy uppercase labels ("2 ЧВЭРЦЬ") would fail to parse in unit tests.
 internal val QUARTER_LABEL_REGEX =
     Regex(
-        "^(?:quarter\\s+)?(\\d+)(?:\\s*(?:-?я\\s*)?(?:четверть|чвэрць|quarter))?$",
-        RegexOption.IGNORE_CASE
+        "(?iu)^(?:quarter\\s+)?(\\d+)(?:\\s*(?:-?я\\s*)?(?:четверть|чвэрць|quarter))?$"
     )
 
 /**
