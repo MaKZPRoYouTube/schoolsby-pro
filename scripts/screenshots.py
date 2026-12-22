@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Install the debug APK on a running emulator, enter demo mode and capture every tab."""
+import glob
+import os
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "by.schoolbypro.debug"
+OUT = "screenshots"
+TABS = [
+    ("home", "Главная|Home|Today"),
+    ("diary", "Дневник|Diary"),
+    ("report", "Табель|Report.*"),
+    ("subjects", "Предметы|Subjects"),
+    ("profile", "Профиль|Profile"),
+]
+
+
+def adb(*args, check=True):
+    return subprocess.run(["adb", *args], check=check, capture_output=True).stdout
+
+
+def shell(command, check=True):
+    return adb("shell", command, check=check)
+
+
+def shot(name):
+    with open(os.path.join(OUT, name + ".png"), "wb") as f:
+        f.write(adb("exec-out", "screencap", "-p"))
+
+
+def tap(pattern, attempts=10):
+    regex = re.compile(pattern, re.IGNORECASE)
+    for _ in range(attempts):
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
+        raw = shell("cat /sdcard/ui.xml", check=False)
+        try:
+            nodes = list(ET.fromstring(raw).iter("node"))
+        except ET.ParseError:
+            nodes = []
+        for node in nodes:
+            if any(regex.fullmatch(node.get(k, "")) for k in ("text", "content-desc")):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+                shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(3)
+                return True
+        time.sleep(2)
+    print("Not found:", pattern)
+    return False
+
+
+def run(theme):
+    shell("cmd uimode night " + ("yes" if theme == "dark" else "no"))
+    shell("pm clear " + PACKAGE)
+    shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
+    shell(f"am start -W -n {PACKAGE}/by.schoolbypro.ui.MainActivity")
+    time.sleep(8)
+    shot(f"{theme}-0-login")
+    if not tap(".*(Демо-режим|[Dd]emo).*\\(.*"):
+        tap(".*(Демо|Demo).*")
+    time.sleep(5)
+    for index, (name, pattern) in enumerate(TABS, 1):
+        if not tap(pattern):
+            continue
+        shot(f"{theme}-{index}-{name}")
+        shell("input swipe 540 1800 540 700 400")
+        time.sleep(2)
+        shot(f"{theme}-{index}-{name}-scrolled")
+        shell("input swipe 540 700 540 1800 200")
+        time.sleep(2)
+
+
+os.makedirs(OUT, exist_ok=True)
+apk = glob.glob("app/build/outputs/apk/debug/*.apk")[0]
+adb("install", "-r", apk)
+# Static frames: the app honours "Remove animations", and uiautomator needs an idle UI.
+for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+    shell(f"settings put global {key} 0")
+try:
+    for theme in ("light", "dark"):
+        run(theme)
+finally:
+    with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
+        f.write(adb("logcat", "-d", "-t", "1500", "AndroidRuntime:E", "*:S", check=False))
