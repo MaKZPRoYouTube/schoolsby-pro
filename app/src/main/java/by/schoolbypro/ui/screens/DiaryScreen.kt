@@ -223,7 +223,6 @@ fun DiaryScreen(
             item(key = "large_title") {
                 AppleLargeTitleHeader(
                     title = stringResource(R.string.diary_title),
-                    subtitle = weekRangeLabel,
                     collapseFraction = collapseFraction
                 )
             }
@@ -772,7 +771,7 @@ private fun DaySectionHeader(
         )
         if (day.lessons.isNotEmpty()) {
             Text(
-                text = "${day.lessons.size}",
+                text = stringResource(R.string.diary_lessons_count, day.lessons.size),
                 style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
