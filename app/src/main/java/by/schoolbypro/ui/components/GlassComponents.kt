@@ -261,7 +261,7 @@ fun AmbientBackdrop(
                         val maxDim = maxOf(size.width, size.height)
                         val twoPi = (PI * 2.0).toFloat()
                         orbs.forEach { orb ->
-                            val angle = phase * twoPi + orb.phase
+                            val angle = phase.value * twoPi + orb.phase
                             val center = Offset(
                                 x = (orb.baseX + orb.amplitudeX * cos(angle)) * size.width,
                                 y = (orb.baseY + orb.amplitudeY * sin(angle)) * size.height
@@ -308,10 +308,10 @@ private data class AmbientOrb(
 )
 
 @Composable
-private fun rememberAmbientPhase(enabled: Boolean): Float {
-    if (!enabled) return 0.31f
+private fun rememberAmbientPhase(enabled: Boolean): androidx.compose.runtime.State<Float> {
+    if (!enabled) return remember { androidx.compose.runtime.mutableStateOf(0.31f) }
     val transition = rememberInfiniteTransition(label = "ambient_mesh")
-    val phase by transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -320,7 +320,6 @@ private fun rememberAmbientPhase(enabled: Boolean): Float {
         ),
         label = "ambient_phase"
     )
-    return phase
 }
 
 /**
