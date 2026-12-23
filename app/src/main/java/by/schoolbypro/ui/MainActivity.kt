@@ -35,7 +35,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
@@ -653,6 +657,17 @@ internal fun MainAppContent(
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
                         contentArea(Modifier.fillMaxSize())
+
+                        // Keeps scrolling text from showing through the system navigation buttons.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .windowInsetsBottomHeight(
+                                    androidx.compose.foundation.layout.WindowInsets.navigationBars
+                                )
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
+                        )
 
                         LiquidGlassBottomBar(
                             items = navLabels,

@@ -246,4 +246,5 @@
     <string name="error_session_expired">Сессия истекла, необходимо войти заново.</string>
     <string name="error_tls_certificate">Не удалось подтвердить подлинность SSL-сертификата schools.by. Проверьте дату на устройстве, настройки VPN или прокси.</string>
     <string name="error_unknown">Произошла ошибка. Попробуйте ещё раз.</string>
+    <string name="diary_lessons_count">Уроков: %1$d</string>
 </resources>

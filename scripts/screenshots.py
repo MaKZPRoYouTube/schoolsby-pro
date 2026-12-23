@@ -18,8 +18,26 @@ TABS = [
 ]
 
 
-def adb(*args, check=True):
-    return subprocess.run(["adb", *args], check=check, capture_output=True).stdout
+DEADLINE = time.time() + 20 * 60
+
+
+def log(message):
+    line = time.strftime("%H:%M:%S ") + message
+    print(line, flush=True)
+    with open(os.path.join(OUT, "progress.txt"), "a") as f:
+        f.write(line + "\n")
+
+
+def adb(*args, check=True, timeout=90):
+    if time.time() > DEADLINE:
+        raise SystemExit("Out of time")
+    try:
+        return subprocess.run(["adb", *args], check=check, capture_output=True, timeout=timeout).stdout
+    except subprocess.TimeoutExpired:
+        log("adb timed out: " + " ".join(args))
+        if check:
+            raise
+        return b""
 
 
 def shell(command, check=True):
@@ -27,11 +45,12 @@ def shell(command, check=True):
 
 
 def shot(name):
+    log("shot " + name)
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
         f.write(adb("exec-out", "screencap", "-p"))
 
 
-def tap(pattern, attempts=10):
+def tap(pattern, attempts=4):
     regex = re.compile(pattern, re.IGNORECASE)
     for _ in range(attempts):
         shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
@@ -47,7 +66,7 @@ def tap(pattern, attempts=10):
                 time.sleep(3)
                 return True
         time.sleep(2)
-    print("Not found:", pattern)
+    log("Not found: " + pattern)
     return False
 
 
@@ -80,7 +99,10 @@ for key in ("window_animation_scale", "transition_animation_scale", "animator_du
     shell(f"settings put global {key} 0")
 try:
     for theme in ("light", "dark"):
-        run(theme)
+        try:
+            run(theme)
+        except Exception as error:
+            log(f"{theme} failed: {error}")
 finally:
     with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
         f.write(adb("logcat", "-d", "-t", "1500", "AndroidRuntime:E", "*:S", check=False))

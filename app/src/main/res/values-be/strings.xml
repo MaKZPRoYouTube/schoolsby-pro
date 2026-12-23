@@ -246,4 +246,5 @@
     <string name="error_session_expired">Сесія скончылася, неабходна ўвайсці зноў.</string>
     <string name="error_tls_certificate">Не ўдалося пацвердзіць сапраўднасць SSL-сертыфіката schools.by. Праверце дату на прыладзе, налады VPN або проксі.</string>
     <string name="error_unknown">Адбылася памылка. Паспрабуйце яшчэ раз.</string>
+    <string name="diary_lessons_count">Урокаў: %1$d</string>
 </resources>
