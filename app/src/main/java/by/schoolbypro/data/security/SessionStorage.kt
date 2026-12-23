@@ -51,6 +51,12 @@ interface SessionStorage {
     fun isDemoMode(): Boolean
     fun clearSession()
 
+    /** Drops only the credentials; the account and its local data stay for the next sign-in. */
+    fun expireSession() = Unit
+
+    /** Forgets homework checkmarks, used when a different pupil signs in. */
+    fun clearCompletedHomework() = Unit
+
     /**
      * Snapshot of every portal cookie the network layer holds (including anti-bot
      * clearance tokens). Keeping them across process death is what stops the app from
@@ -295,6 +301,32 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         // A session without a cookie cannot be used against schools.by; force re-login
         // rather than making the UI pretend the user is signed in.
         return !getSessionCookie().isNullOrBlank()
+    }
+
+    override fun expireSession() {
+        inMemorySessionCookie = null
+        inMemoryCsrfToken = null
+        inMemoryPersistedCookies = null
+        prefs.edit()
+            .remove(KEY_SESSION_COOKIE)
+            .remove(KEY_CSRF_TOKEN)
+            .remove(KEY_PERSISTED_COOKIES)
+            .apply()
+        securePrefsOrNull()?.edit()
+            ?.remove(KEY_SESSION_COOKIE)
+            ?.remove(KEY_CSRF_TOKEN)
+            ?.remove(KEY_PERSISTED_COOKIES)
+            ?.apply()
+    }
+
+    override fun clearCompletedHomework() {
+        synchronized(setMutationLock) {
+            prefs.edit().remove(KEY_COMPLETED_HOMEWORK).apply()
+            securePrefsOrNull()?.edit()?.remove(KEY_COMPLETED_HOMEWORK)?.apply()
+            if (completedHomeworkKeysFlowLazy.isInitialized()) {
+                _completedHomeworkKeysFlow.value = emptySet()
+            }
+        }
     }
 
     override fun clearSession() {

@@ -62,6 +62,19 @@ class RepositorySyncTest {
         database.close()
     }
 
+    @Test
+    fun expiredSessionKeepsAccountAndCachedData() = runTest {
+        database.diaryDao().insertQuarters(
+            listOf(QuarterEntity(id = "1", pupilId = "1000001", label = "1", isCurrent = true))
+        )
+
+        repository.expireSession()
+
+        assertEquals("1000001", storage.getPupilId())
+        assertTrue(!storage.isLoggedIn())
+        assertTrue(database.diaryDao().getQuarters("1000001").first().isNotEmpty())
+    }
+
     private fun week(
         weekDate: LocalDate,
         prevWeekDate: LocalDate?,
@@ -280,7 +293,12 @@ class RepositorySyncTest {
         override fun isLoggedIn(): Boolean = loggedIn
         override fun setDemoMode(enabled: Boolean) { demoMode = enabled }
         override fun isDemoMode(): Boolean = demoMode
-        override fun clearSession() { loggedIn = false }
+        override fun clearSession() {
+            loggedIn = false
+            pupilId = null
+        }
+        override fun expireSession() { loggedIn = false }
+        override fun clearCompletedHomework() { _completed.value = emptySet() }
         override fun setAutoSyncEnabled(enabled: Boolean) = Unit
         override fun isAutoSyncEnabled(): Boolean = true
         override fun setSyncIntervalMinutes(minutes: Int) = Unit

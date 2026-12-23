@@ -303,9 +303,14 @@ class PersistentCookieJar(
     }
 
     fun clear() {
+        sessionStorage.clearSession()
+        expire()
+    }
+
+    /** Forgets cookies only; unlike [clear] it leaves the stored account untouched. */
+    fun expire() {
         cookieStore.clear()
         lastPersistedSnapshot = null
-        sessionStorage.clearSession()
         runCatching {
             android.webkit.CookieManager.getInstance().removeAllCookies(null)
             android.webkit.CookieManager.getInstance().flush()

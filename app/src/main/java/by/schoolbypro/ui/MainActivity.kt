@@ -496,7 +496,7 @@ internal fun MainAppContent(
                 sessionExpiredText,
                 Toast.LENGTH_LONG
             ).show()
-            authViewModel.logout()
+            authViewModel.expireSession()
             onLoggedOut()
         }
     }

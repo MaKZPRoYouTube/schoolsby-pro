@@ -63,6 +63,7 @@ interface SchoolsByRepository {
     suspend fun enterDemoMode(): Result<LoginResult>
     suspend fun refreshProfile(): Result<Unit>
     fun logout()
+    fun expireSession()
 
     fun getQuarters(): Flow<List<QuarterTab>>
     fun getDaysWithLessons(quarterId: String, weekId: String? = null): Flow<List<DayWithLessons>>
@@ -161,12 +162,19 @@ class SchoolsByRepositoryImpl(
             val loginResult = result.getOrThrow()
             if (previousPupilId != null && previousPupilId != loginResult.pupilId) {
                 cancelActiveBackgroundWork()
+                lastDefaultDiarySyncAt = 0L
+                lastTermMarksSyncAt = 0L
+                _currentWeek.value = null
                 syncMutex.withLock {
                     termMarksMutex.withLock {
-                        database.clearAllTables()
+                        // Room forbids clearAllTables() on the main thread.
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            database.clearAllTables()
+                        }
                     }
                 }
                 sessionStorage.clearUnseenNewMarkKeys()
+                sessionStorage.clearCompletedHomework()
             }
             sessionStorage.saveSession(
                 subdomain = loginResult.subdomain,
@@ -275,6 +283,14 @@ class SchoolsByRepositoryImpl(
         _isPrefetchingWeeks.value = false
         backgroundTermMarksJob?.cancel()
         backgroundTermMarksJob = null
+    }
+
+    override fun expireSession() {
+        cancelActiveBackgroundWork()
+        lastDefaultDiarySyncAt = 0L
+        lastTermMarksSyncAt = 0L
+        cookieJar.expire()
+        sessionStorage.expireSession()
     }
 
     override fun logout() {
