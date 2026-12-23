@@ -299,6 +299,15 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(showCaptchaDialog = false, captchaUrl = null)
     }
 
+    /** The server session ended: ask to sign in again but keep the offline data. */
+    fun expireSession() {
+        pendingUsername = null
+        pendingPassword = null
+        repository.expireSession()
+        DiarySyncWorker.cancelPeriodicSync(appContext)
+        _uiState.value = AuthUiState(isLoggedIn = false, isDemoMode = false)
+    }
+
     fun logout() {
         pendingUsername = null
         pendingPassword = null
