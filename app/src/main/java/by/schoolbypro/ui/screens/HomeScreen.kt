@@ -192,6 +192,10 @@ fun HomeScreen(
     val screenBackdrop = rememberCombinedScreenBackdrop(listLayerBackdrop)
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val refreshShift by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (state.isSyncing) 56.dp else 0.dp,
+            label = "refresh_shift"
+        )
         PullToRefreshBox(
             isRefreshing = state.isSyncing,
             onRefresh = { viewModel.refresh(force = true) },
@@ -209,6 +213,7 @@ fun HomeScreen(
             state = listState,
             modifier = Modifier
                 .layerBackdrop(listLayerBackdrop)
+                .graphicsLayer { translationY = refreshShift.toPx() }
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
