@@ -349,10 +349,15 @@ fun SubjectsForecastScreen(
             if (visibleAtRiskSubjects.isNotEmpty()) {
                 item(key = "at_risk_radar") {
                     GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = AppIcons.WarningAmber,
@@ -515,10 +520,14 @@ private fun SubjectForecastCard(
     }
 
     GlassCard(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         onClick = onSimulateClick
     ) {
-        Column(modifier = Modifier.padding(density.cardPadding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

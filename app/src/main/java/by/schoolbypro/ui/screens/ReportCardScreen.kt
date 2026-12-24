@@ -276,9 +276,19 @@ fun ReportCardScreen(
             } else {
                 itemsIndexed(mergedRows, key = { index, row -> "${index}_${row.subject}" }) { _, row ->
                     GlassCard(
-                        modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem()
+                        modifier = if (appearance.reduceMotion) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                        }
                     ) {
-                        Column(modifier = Modifier.padding(density.cardPadding)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(density.cardPadding)
+                        ) {
                             Text(
                                 text = row.subject,
                                 style = MaterialTheme.typography.titleSmall,
