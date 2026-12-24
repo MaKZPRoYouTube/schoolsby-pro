@@ -939,7 +939,7 @@ private fun DiaryLessonRow(
                 ) {
                     Text(
                         text = stringResource(R.string.diary_test_badge),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error
                     )

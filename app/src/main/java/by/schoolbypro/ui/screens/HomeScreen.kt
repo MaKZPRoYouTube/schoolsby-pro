@@ -252,6 +252,7 @@ fun HomeScreen(
             if (syncErrorText != null && !state.verificationNeeded) {
                 item(key = "sync_error") {
                     GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
@@ -259,7 +260,9 @@ fun HomeScreen(
                             text = syncErrorText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(14.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
                         )
                     }
                 }
@@ -379,10 +382,15 @@ fun HomeScreen(
             if (state.atRiskSubjects.isNotEmpty()) {
                 item(key = "at_risk_card") {
                     GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = AppIcons.WarningAmber,
@@ -1148,7 +1156,7 @@ private fun HomeLessonRow(
                 ) {
                     Text(
                         text = stringResource(R.string.diary_test_badge),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error
                     )

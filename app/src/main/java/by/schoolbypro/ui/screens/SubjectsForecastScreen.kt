@@ -612,7 +612,7 @@ private fun SubjectForecastCard(
                     ) {
                         Text(
                             text = stringResource(R.string.subjects_borderline),
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
@@ -1050,7 +1050,7 @@ private fun SimMarkAddButton(
                 }
             }
             .liquidGlassRim(shape = shape, isDark = isDark, intensity = rimIntensity)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, role = Role.Button),
         contentAlignment = Alignment.Center
     ) {
         Text(
