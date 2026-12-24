@@ -240,4 +240,7 @@
     <string name="error_unknown">Something went wrong. Please try again.</string>
     <string name="diary_lessons_count">Lessons: %1$d</string>
     <string name="cal_quarter_last_day">Last day of quarter %1$d</string>
+    <string name="new_year_title_upcoming">Happy Holidays!</string>
+    <string name="new_year_title_arrived">Happy New Year!</string>
+    <string name="new_year_subtitle">Wishing you great marks and an inspiring new year.</string>
 </resources>
