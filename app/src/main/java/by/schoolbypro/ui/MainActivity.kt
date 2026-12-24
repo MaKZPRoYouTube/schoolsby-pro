@@ -548,6 +548,9 @@ internal fun MainAppContent(
             val contentLayerBackdrop = rememberLayerBackdrop()
             val chromeBackdrop = rememberCombinedScreenBackdrop(contentLayerBackdrop)
             Box(modifier = Modifier.fillMaxSize()) {
+                by.schoolbypro.ui.components.SeasonalSnowOverlay(
+                    modifier = Modifier.zIndex(0.5f)
+                )
                 val contentArea: @Composable (Modifier) -> Unit = { areaModifier ->
                     Box(modifier = areaModifier.layerBackdrop(contentLayerBackdrop)) {
                         visitedTabs.forEach { tab ->

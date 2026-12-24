@@ -248,4 +248,7 @@
     <string name="error_unknown">Адбылася памылка. Паспрабуйце яшчэ раз.</string>
     <string name="diary_lessons_count">Урокаў: %1$d</string>
     <string name="cal_quarter_last_day">Апошні дзень %1$d чвэрці</string>
+    <string name="new_year_title_upcoming">З надыходзячым Новым годам!</string>
+    <string name="new_year_title_arrived">З Новым годам!</string>
+    <string name="new_year_subtitle">Няхай новы год радуе выдатнымі адзнакамі і лёгкай вучобай.</string>
 </resources>

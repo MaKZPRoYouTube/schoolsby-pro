@@ -273,6 +273,12 @@ fun HomeScreen(
                 CalendarStatusCard(status = state.calendarStatus)
             }
 
+            if (by.schoolbypro.ui.components.isNewYearSeason()) {
+                item(key = "new_year_greeting") {
+                    by.schoolbypro.ui.components.NewYearGreetingCard()
+                }
+            }
+
             // Quarter GPA Card + Live Weekly Progress Indicator + Chart
             item(key = "gpa_card") {
                 GlassCard(

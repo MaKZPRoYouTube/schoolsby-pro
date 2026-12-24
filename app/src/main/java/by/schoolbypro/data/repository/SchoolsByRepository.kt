@@ -439,7 +439,7 @@ class SchoolsByRepositoryImpl(
 
     override fun getUpcomingTests(quarterId: String): Flow<List<Lesson>> {
         return diaryDao.getUpcomingTests(quarterId).map { entities ->
-            entities.map { it.toDomain() }
+            entities.map { it.toDomain() }.filterNot { it.isBlankSlot }
         }
     }
 

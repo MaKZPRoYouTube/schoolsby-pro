@@ -248,4 +248,7 @@
     <string name="error_unknown">Произошла ошибка. Попробуйте ещё раз.</string>
     <string name="diary_lessons_count">Уроков: %1$d</string>
     <string name="cal_quarter_last_day">Последний день %1$d четверти</string>
+    <string name="new_year_title_upcoming">С наступающим Новым годом!</string>
+    <string name="new_year_title_arrived">С Новым годом!</string>
+    <string name="new_year_subtitle">Пусть новый год радует отличными отметками и лёгкой учёбой.</string>
 </resources>
