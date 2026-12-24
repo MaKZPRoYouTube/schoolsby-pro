@@ -373,6 +373,7 @@ class SchoolsByRepositoryImpl(
                         val domainLessons = lessonsByDayId[dayEntity.id].orEmpty()
                             .sortedBy { NewMarkKeyBuilder.extractLessonIndex(it.id, it.dayId, it.number) }
                             .map { it.toDomain() }
+                            .filterNot { it.isBlankSlot }
                         DayWithLessons(
                             dayId = dayEntity.id,
                             label = dayEntity.label,
@@ -395,6 +396,7 @@ class SchoolsByRepositoryImpl(
                 val sortedLessons = lessonsByDayId[dayEntity.id].orEmpty()
                     .sortedBy { NewMarkKeyBuilder.extractLessonIndex(it.id, it.dayId, it.number) }
                     .map { it.toDomain() }
+                    .filterNot { it.isBlankSlot }
                 DayWithLessons(
                     dayId = dayEntity.id,
                     label = dayEntity.label,

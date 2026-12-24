@@ -379,8 +379,8 @@ fun LiquidGlassTopBar(
                         brush = Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.00f to bgColor.copy(alpha = scrimPeakAlpha.coerceIn(0f, 0.96f)),
-                                0.42f to bgColor.copy(alpha = (scrimPeakAlpha * (0.28f + 0.56f * animatedProgress)).coerceIn(0f, 0.92f)),
-                                0.74f to bgColor.copy(alpha = (scrimPeakAlpha * (0.04f + 0.34f * animatedProgress)).coerceIn(0f, 0.85f)),
+                                0.42f to bgColor.copy(alpha = (scrimPeakAlpha * (0.28f + 0.68f * animatedProgress)).coerceIn(0f, 0.92f)),
+                                0.74f to bgColor.copy(alpha = (scrimPeakAlpha * (0.04f + 0.66f * animatedProgress)).coerceIn(0f, 0.85f)),
                                 0.90f to bgColor.copy(alpha = (scrimPeakAlpha * 0.12f * animatedProgress).coerceIn(0f, 0.6f)),
                                 1.00f to Color.Transparent
                             ),

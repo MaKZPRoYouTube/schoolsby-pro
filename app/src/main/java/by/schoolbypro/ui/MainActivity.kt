@@ -559,7 +559,7 @@ internal fun MainAppContent(
                                 animationSpec = when {
                                     appearance.reduceMotion -> tween(0)
                                     isSelected -> by.schoolbypro.ui.components.AppleSprings.Transition
-                                    else -> tween(140)
+                                    else -> tween(0)
                                 },
                                 label = "tab_enter_${tab.name}"
                             )

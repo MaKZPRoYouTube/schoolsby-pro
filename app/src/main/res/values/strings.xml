@@ -247,4 +247,5 @@
     <string name="error_tls_certificate">Не удалось подтвердить подлинность SSL-сертификата schools.by. Проверьте дату на устройстве, настройки VPN или прокси.</string>
     <string name="error_unknown">Произошла ошибка. Попробуйте ещё раз.</string>
     <string name="diary_lessons_count">Уроков: %1$d</string>
+    <string name="cal_quarter_last_day">Последний день %1$d четверти</string>
 </resources>

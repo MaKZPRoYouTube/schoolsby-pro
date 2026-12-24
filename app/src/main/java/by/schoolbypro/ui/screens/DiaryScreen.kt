@@ -190,19 +190,26 @@ fun DiaryScreen(
     val ambientBackdrop = LocalAmbientBackdrop.current
 
     Box(modifier = Modifier.fillMaxSize()) {
+        var userRefresh by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        androidx.compose.runtime.LaunchedEffect(state.isSyncing) {
+            if (!state.isSyncing) userRefresh = false
+        }
+        val pulled = userRefresh && state.isSyncing
         val refreshShift by androidx.compose.animation.core.animateDpAsState(
-            targetValue = if (state.isSyncing) 56.dp else 0.dp,
+            targetValue = if (pulled) 56.dp else 0.dp,
             label = "refresh_shift"
         )
         PullToRefreshBox(
-            isRefreshing = state.isSyncing,
-            onRefresh = { viewModel.sync(force = true) },
+            isRefreshing = pulled,
+            onRefresh = { userRefresh = true; viewModel.sync(force = true) },
             modifier = Modifier.fillMaxSize(),
             state = pullRefreshState,
             indicator = {
                 LiquidGlassPullIndicator(
                     state = pullRefreshState,
-                    isRefreshing = state.isSyncing,
+                    isRefreshing = pulled,
                     backdrop = screenBackdrop
                 )
             }
@@ -768,7 +775,13 @@ private fun DaySectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = day.label ?: day.dateIso ?: stringResource(R.string.diary_title),
+            text = day.dateIso?.let { iso ->
+                runCatching {
+                    LocalDate.parse(iso).format(
+                        DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.getDefault())
+                    ).replaceFirstChar { it.uppercase() }
+                }.getOrNull()
+            } ?: day.label ?: stringResource(R.string.diary_title),
             style = MaterialTheme.typography.titleMedium,
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,

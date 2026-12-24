@@ -239,4 +239,5 @@
     <string name="error_tls_certificate">Could not verify the schools.by SSL certificate. Check the device date, VPN or proxy settings.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
     <string name="diary_lessons_count">Lessons: %1$d</string>
+    <string name="cal_quarter_last_day">Last day of quarter %1$d</string>
 </resources>
