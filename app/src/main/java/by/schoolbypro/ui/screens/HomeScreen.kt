@@ -252,6 +252,7 @@ fun HomeScreen(
             if (syncErrorText != null && !state.verificationNeeded) {
                 item(key = "sync_error") {
                     GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
@@ -259,7 +260,9 @@ fun HomeScreen(
                             text = syncErrorText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(14.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
                         )
                     }
                 }
@@ -301,28 +304,8 @@ fun HomeScreen(
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                AnimatedVisibility(
-                                    visible = state.isPrefetchingWeeks ||
-                                        (state.isSyncing && state.overallAverage == 0.0),
-                                    enter = if (appearance.reduceMotion) androidx.compose.animation.EnterTransition.None
-                                        else androidx.compose.animation.fadeIn(tween(150)),
-                                    exit = if (appearance.reduceMotion) androidx.compose.animation.ExitTransition.None
-                                        else androidx.compose.animation.fadeOut(tween(150))
-                                ) {
-                                    Column {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        AppleStatusPill(
-                                            text = stringResource(
-                                                if (state.isPrefetchingWeeks) {
-                                                    R.string.home_prefetching_weeks
-                                                } else {
-                                                    R.string.home_loading_marks
-                                                }
-                                            ),
-                                            isLoading = false
-                                        )
-                                    }
-                                }
+                                // Single sync indicator on Home lives in LiquidGlassTopBar
+                                // (thin loading bar) to avoid duplicate spinners/pills.
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -379,10 +362,15 @@ fun HomeScreen(
             if (state.atRiskSubjects.isNotEmpty()) {
                 item(key = "at_risk_card") {
                     GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = AppIcons.WarningAmber,
@@ -646,27 +634,29 @@ fun HomeScreen(
                         }
                     }
 
-                    items(
-                        items = otherMarks,
-                        key = { it.key }
-                    ) { markItem ->
-                        // One uniform fade for the whole expansion instead of a per-row
-                        // spring cascade; collapse fades and folds the list away.
+                    item(key = "other_marks_container") {
                         AnimatedVisibility(
                             visible = allMarksExpanded,
-                            enter = if (appearance.reduceMotion) EnterTransition.None else fadeIn(tween(150)),
-                            exit = if (appearance.reduceMotion) ExitTransition.None else
-                                fadeOut(tween(120)) + shrinkVertically(tween(180)),
-                            label = "other_mark_${markItem.key}"
+                            enter = if (appearance.reduceMotion) EnterTransition.None
+                            else fadeIn(tween(160)) + androidx.compose.animation.expandVertically(tween(220)),
+                            exit = if (appearance.reduceMotion) ExitTransition.None
+                            else fadeOut(tween(120)) + shrinkVertically(tween(180)),
+                            label = "other_marks_expand"
                         ) {
-                            QuarterMarkFeedRow(
-                                item = markItem,
-                                onClick = {
-                                    if (markItem.isNew) {
-                                        viewModel.markSingleMarkSeen(markItem.key)
-                                    }
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing * 0.7f)
+                            ) {
+                                otherMarks.forEach { markItem ->
+                                    QuarterMarkFeedRow(
+                                        item = markItem,
+                                        onClick = {
+                                            if (markItem.isNew) {
+                                                viewModel.markSingleMarkSeen(markItem.key)
+                                            }
+                                        }
+                                    )
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -1148,7 +1138,7 @@ private fun HomeLessonRow(
                 ) {
                     Text(
                         text = stringResource(R.string.diary_test_badge),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error
                     )

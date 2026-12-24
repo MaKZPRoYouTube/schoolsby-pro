@@ -1365,7 +1365,7 @@ fun AppleGlassSlider(
             }
             .then(
                 if (enabled) {
-                    Modifier.pointerInput(valueRange) {
+                    Modifier.pointerInput(valueRange, enabled) {
                         fun valueAt(x: Float): Float {
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val thumbPx = with(density) { thumbWidth.toPx() }
@@ -1373,28 +1373,24 @@ fun AppleGlassSlider(
                             val f = ((x - thumbPx / 2f) / usable).coerceIn(0f, 1f)
                             return min + f * (max - min)
                         }
-                        detectTapGestures { offset ->
-                            onValueChange(valueAt(offset.x))
-                        }
-                    }.pointerInput(valueRange) {
-                        fun valueAt(x: Float): Float {
-                            val w = size.width.toFloat().coerceAtLeast(1f)
-                            val thumbPx = with(density) { thumbWidth.toPx() }
-                            val usable = (w - thumbPx).coerceAtLeast(1f)
-                            val f = ((x - thumbPx / 2f) / usable).coerceIn(0f, 1f)
-                            return min + f * (max - min)
-                        }
-                        detectDragGestures(
-                            onDragStart = { offset ->
-                                dragging = true
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onValueChange(valueAt(offset.x))
-                            },
-                            onDragEnd = { dragging = false },
-                            onDragCancel = { dragging = false }
-                        ) { change, _ ->
-                            change.consume()
-                            onValueChange(valueAt(change.position.x))
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            dragging = true
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onValueChange(valueAt(down.position.x))
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val active = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                    if (active == null || !active.pressed) break
+                                    active.consume()
+                                    onValueChange(valueAt(active.position.x))
+                                }
+                            } finally {
+                                dragging = false
+                            }
                         }
                     }
                 } else Modifier

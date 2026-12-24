@@ -155,7 +155,7 @@ fun SubjectsForecastScreen(
     }
 
     val visibleAtRiskSubjects = remember(state.atRiskSubjects) {
-        state.atRiskSubjects.filter { !it.isAttested && it.grades.isNotEmpty() }
+        state.atRiskSubjects.filter { !it.isAttested }
     }
 
     val bottomClearance = rememberBottomBarClearance()
@@ -569,10 +569,18 @@ private fun SubjectForecastCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = formatGradeAverage(displayAverage),
+                    text = if (summary.grades.isEmpty() && displayAverage <= 0.0) {
+                        stringResource(R.string.mark_not_attested)
+                    } else {
+                        formatGradeAverage(displayAverage)
+                    },
                     style = MaterialTheme.typography.titleSmall.withTabularNumerals(),
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (summary.grades.isEmpty() && displayAverage <= 0.0) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
                 )
 
                 if (displayIsAttested) {
@@ -590,7 +598,7 @@ private fun SubjectForecastCard(
                             color = StatusPositive
                         )
                     }
-                } else if (summary.grades.isNotEmpty()) {
+                } else {
                     Text(
                         text = pluralStringResource(
                             R.plurals.subjects_need_marks,
@@ -612,7 +620,7 @@ private fun SubjectForecastCard(
                     ) {
                         Text(
                             text = stringResource(R.string.subjects_borderline),
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
@@ -1050,7 +1058,7 @@ private fun SimMarkAddButton(
                 }
             }
             .liquidGlassRim(shape = shape, isDark = isDark, intensity = rimIntensity)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, role = Role.Button),
         contentAlignment = Alignment.Center
     ) {
         Text(

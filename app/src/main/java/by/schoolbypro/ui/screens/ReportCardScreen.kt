@@ -491,7 +491,7 @@ private fun ReportCellChip(
     ) {
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = if (isForecast) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isForecast) {
                 MaterialTheme.colorScheme.primary

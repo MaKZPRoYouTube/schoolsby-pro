@@ -962,7 +962,7 @@ private fun AccentSwatchItem(
         )
         Text(
             text = palette.pantoneYear.toString(),
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
             fontWeight = if (palette == AccentPalette.PANTONE_AQUA_SPLASH) FontWeight.Bold else FontWeight.Normal,
             color = if (palette == AccentPalette.PANTONE_AQUA_SPLASH) {

@@ -552,17 +552,26 @@ internal fun MainAppContent(
                     Box(modifier = areaModifier.layerBackdrop(contentLayerBackdrop)) {
                         visitedTabs.forEach { tab ->
                             val isSelected = tab == currentTab
-                            // True crossfade: incoming springs in (alpha+scale), outgoing
-                            // fades out over 140ms underneath before leaving layout.
-                            val enterProgress by animateFloatAsState(
-                                targetValue = if (isSelected) 1f else 0f,
-                                animationSpec = when {
-                                    appearance.reduceMotion -> tween(0)
-                                    isSelected -> by.schoolbypro.ui.components.AppleSprings.Transition
-                                    else -> tween(0)
-                                },
-                                label = "tab_enter_${tab.name}"
-                            )
+                            // Start newly visited tabs at 0f so the very first visit smoothly
+                            // fades + micro-scales in instead of snapping at 1f.
+                            val enterAnim = remember(tab) {
+                                androidx.compose.animation.core.Animatable(
+                                    if (tab == NavigationTab.HOME && isSelected) 1f else 0f
+                                )
+                            }
+                            LaunchedEffect(isSelected, appearance.reduceMotion) {
+                                if (appearance.reduceMotion) {
+                                    enterAnim.snapTo(if (isSelected) 1f else 0f)
+                                } else if (isSelected) {
+                                    enterAnim.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = by.schoolbypro.ui.components.AppleSprings.Transition
+                                    )
+                                } else {
+                                    enterAnim.snapTo(0f)
+                                }
+                            }
+                            val enterProgress = enterAnim.value
                             val laidOut = isSelected || enterProgress > 0.01f
 
                             Box(
