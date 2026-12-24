@@ -17,6 +17,11 @@ data class Lesson(
     /** Best-effort guess from homework text keywords (RU + BE spellings). */
     val looksLikeUpcomingTest: Boolean,
 ) {
+    /** An empty numbered row from the site's timetable: no subject, task, mark or file. */
+    val isBlankSlot: Boolean
+        get() = subject.trim().trimEnd('.').all { it.isDigit() } && homework.isNullOrBlank() &&
+            mark.isNullOrBlank() && grade == null && homeworkLinks.isEmpty() && !hasAttachment
+
     val isAbsent: Boolean
         get() = mark?.equals("н", ignoreCase = true) == true || mark?.equals("n", ignoreCase = true) == true
 

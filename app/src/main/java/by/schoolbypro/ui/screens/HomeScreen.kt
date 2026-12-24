@@ -154,7 +154,7 @@ fun HomeScreen(
             else -> R.string.home_greeting_evening
         }
     }
-    val studentName = state.studentName?.takeIf { it.isNotBlank() }
+    val studentName = state.studentName?.replace(Regex("""\s*,\s*\d{1,2}\b.*$"""), "")?.takeIf { it.isNotBlank() }
     val greetingTitle = if (studentName != null) {
         "${stringResource(greetingRes)}, $studentName"
     } else {
@@ -192,19 +192,26 @@ fun HomeScreen(
     val screenBackdrop = rememberCombinedScreenBackdrop(listLayerBackdrop)
 
     Box(modifier = Modifier.fillMaxSize()) {
+        var userRefresh by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        androidx.compose.runtime.LaunchedEffect(state.isSyncing) {
+            if (!state.isSyncing) userRefresh = false
+        }
+        val pulled = userRefresh && state.isSyncing
         val refreshShift by androidx.compose.animation.core.animateDpAsState(
-            targetValue = if (state.isSyncing) 56.dp else 0.dp,
+            targetValue = if (pulled) 56.dp else 0.dp,
             label = "refresh_shift"
         )
         PullToRefreshBox(
-            isRefreshing = state.isSyncing,
-            onRefresh = { viewModel.refresh(force = true) },
+            isRefreshing = pulled,
+            onRefresh = { userRefresh = true; viewModel.refresh(force = true) },
             modifier = Modifier.fillMaxSize(),
             state = pullRefreshState,
             indicator = {
                 LiquidGlassPullIndicator(
                     state = pullRefreshState,
-                    isRefreshing = state.isSyncing,
+                    isRefreshing = pulled,
                     backdrop = screenBackdrop
                 )
             }
@@ -751,7 +758,9 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
 
     val subline = when (status.phase) {
         BelarusSchoolCalendar.AcademicPhase.QUARTER ->
-            pluralStringResource(
+            if (status.daysRemaining.toInt() == 0) {
+                stringResource(R.string.cal_quarter_last_day, status.quarterNumber ?: 1)
+            } else pluralStringResource(
                 R.plurals.cal_days_to_quarter_end,
                 status.daysRemaining.toInt(),
                 status.quarterNumber ?: 1,
