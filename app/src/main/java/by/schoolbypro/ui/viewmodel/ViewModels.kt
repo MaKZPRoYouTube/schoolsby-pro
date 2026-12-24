@@ -491,7 +491,7 @@ class HomeViewModel(
         val liveSummaries = computeLiveSubjectSummaries(allDays)
         val effectiveSummaries = if (liveSummaries.isNotEmpty()) liveSummaries else dbSummaries
         val overall = overallAverageOf(effectiveSummaries)
-        val atRisk = effectiveSummaries.filter { !it.isAttested && it.grades.isNotEmpty() }
+        val atRisk = effectiveSummaries.filter { !it.isAttested }
 
         return current.copy(
             studentName = repository.getStudentName(),
@@ -1221,7 +1221,7 @@ class AnalyticsViewModel(
                     else -> computeSummariesFromTermMarks(quarterId, currentTermMarks, currentQuarters)
                 }
                 val avg = overallAverageOf(resolved)
-                val risk = resolved.filter { !it.isAttested && it.grades.isNotEmpty() }
+                val risk = resolved.filter { !it.isAttested }
                 Triple(resolved, avg, risk)
             }
             _uiState.value = _uiState.value.copy(
@@ -1508,6 +1508,7 @@ internal fun computeLiveSubjectSummaries(allDays: List<DayWithLessons>): List<Su
 
     val lessonsBySubject = dedupedDays
         .flatMap { it.lessons }
+        .filterNot { it.isBlankSlot }
         .groupBy { it.subject }
 
     return lessonsBySubject.entries
@@ -1515,9 +1516,14 @@ internal fun computeLiveSubjectSummaries(allDays: List<DayWithLessons>): List<Su
         .mapNotNull { (subject, lessons) ->
             val rawTokens = mutableListOf<String>()
             val expandedGrades = mutableListOf<Int>()
+            var hasNonNumericPassOrExempt = false
             for (lesson in lessons) {
                 val markStr = lesson.mark?.takeIf { it.isNotBlank() } ?: lesson.grade?.toString()
                 if (markStr != null) {
+                    val lowerMark = markStr.trim().lowercase(java.util.Locale.ROOT)
+                    if (lowerMark == "з" || lowerMark.startsWith("зач") || lowerMark == "нз" || lowerMark.startsWith("осв")) {
+                        hasNonNumericPassOrExempt = true
+                    }
                     val parsed = GradeForecastCalculator.parseMarkString(markStr)
                     if (parsed.isNotEmpty()) {
                         rawTokens.add(markStr)
@@ -1525,8 +1531,15 @@ internal fun computeLiveSubjectSummaries(allDays: List<DayWithLessons>): List<Su
                     }
                 }
             }
-            if (expandedGrades.isEmpty()) return@mapNotNull null
-            val forecast = GradeForecastCalculator.predict(expandedGrades)
+            // Skip pass/fail or exempt subjects with zero numeric marks so they do not
+            // appear as false N/A risks. Real current-quarter subjects with 0 marks (e.g. PE)
+            // stay visible as N/A (0/3).
+            if (expandedGrades.isEmpty() && hasNonNumericPassOrExempt) return@mapNotNull null
+            val forecast = if (expandedGrades.isNotEmpty()) {
+                GradeForecastCalculator.predict(expandedGrades)
+            } else {
+                null
+            }
             SubjectSummary(
                 subject = subject,
                 grades = expandedGrades,

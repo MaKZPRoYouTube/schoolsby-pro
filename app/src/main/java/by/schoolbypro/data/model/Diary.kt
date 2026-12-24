@@ -17,10 +17,21 @@ data class Lesson(
     /** Best-effort guess from homework text keywords (RU + BE spellings). */
     val looksLikeUpcomingTest: Boolean,
 ) {
-    /** An empty numbered row from the site's timetable: no subject, task, mark or file. */
+    /**
+     * An empty numbered or placeholder row from the site's timetable:
+     * no real subject name, task, mark or file. Strips Unicode/non-breaking spaces
+     * (e.g. "&nbsp;" = \u00a0) that Kotlin's [trim] leaves intact.
+     */
     val isBlankSlot: Boolean
-        get() = subject.trim().trimEnd('.').all { it.isDigit() } && homework.isNullOrBlank() &&
-            mark.isNullOrBlank() && grade == null && homeworkLinks.isEmpty() && !hasAttachment
+        get() {
+            val cleaned = subject.filterNot {
+                it.isWhitespace() || it == '\u00a0' || it == '\u200b' || it == '\ufeff' ||
+                    it == '.' || it == '-' || it == '—' || it == '–' || it == '·'
+            }
+            val onlyDigitsOrEmpty = cleaned.isEmpty() || cleaned.all { it.isDigit() }
+            return onlyDigitsOrEmpty && homework.isNullOrBlank() &&
+                mark.isNullOrBlank() && grade == null && homeworkLinks.isEmpty() && !hasAttachment
+        }
 
     val isAbsent: Boolean
         get() = mark?.equals("н", ignoreCase = true) == true || mark?.equals("n", ignoreCase = true) == true

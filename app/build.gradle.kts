@@ -58,8 +58,8 @@ android {
         // features degrade gracefully (33+ lens, 31+ blur, else translucent veil).
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "1.0.0-beta30"
+        versionCode = 32
+        versionName = "1.0.0-beta31"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

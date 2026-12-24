@@ -11,7 +11,12 @@ class BlankSlotTest {
     @Test
     fun onlyEmptyNumberedRowsAreBlank() {
         assertTrue(lesson("7.").isBlankSlot)
+        assertTrue(lesson("7.\u00a0").isBlankSlot)
+        assertTrue(lesson("7. —").isBlankSlot)
+        assertTrue(lesson("-").isBlankSlot)
+        assertTrue(lesson("   \u200b").isBlankSlot)
         assertFalse(lesson("7.", "§ 1").isBlankSlot)
         assertFalse(lesson("Физика").isBlankSlot)
+        assertFalse(lesson("Физ-ра").isBlankSlot)
     }
 }

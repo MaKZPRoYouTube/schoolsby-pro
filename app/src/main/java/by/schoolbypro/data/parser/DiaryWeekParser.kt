@@ -183,7 +183,7 @@ object DiaryWeekParser {
             ?: parsedGrades.firstOrNull()
         val looksLikeUpcomingTest = homework != null && TEST_KEYWORDS.containsMatchIn(homework)
 
-        return Lesson(
+        val lesson = Lesson(
             number = number,
             subject = subject,
             homework = homework,
@@ -193,6 +193,7 @@ object DiaryWeekParser {
             mark = mark,
             looksLikeUpcomingTest = looksLikeUpcomingTest,
         )
+        return lesson.takeUnless { it.isBlankSlot }
     }
 
     private fun normalizeRawMark(raw: String): String {
