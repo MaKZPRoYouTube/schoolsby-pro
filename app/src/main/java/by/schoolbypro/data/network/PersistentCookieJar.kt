@@ -26,6 +26,22 @@ class PersistentCookieJar(
     @Volatile
     private var lastPersistedSnapshot: String? = null
 
+    /**
+     * Cookie intake gate. Blocking OkHttp `execute()` calls are not interrupted
+     * by coroutine cancellation, so a response that was already in flight when
+     * the user signed out (or the session expired) can still reach
+     * [saveFromResponse] afterwards. [clear]/[expire] close the gate first, so
+     * such a late response cannot resurrect a session cookie in the store or in
+     * encrypted storage. A fresh login re-opens it via
+     * [acceptCookiesForNewLogin]; the explicit captcha WebView sync in
+     * [updateCookiesFromWeb] re-opens it as a deliberate user-verified action.
+     * Residual window: a response from the previous account landing *after* a
+     * new login re-opened the gate — the login response itself is the last
+     * writer in every normal flow.
+     */
+    @Volatile
+    private var acceptingCookies = true
+
     init {
         restoreFromStorage()
     }
@@ -137,6 +153,7 @@ class PersistentCookieJar(
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (!acceptingCookies) return
         if (!url.isHttps || !isAllowedHost(url.host)) return
         val currentTime = System.currentTimeMillis()
         var newSessionId: String? = null
@@ -213,6 +230,10 @@ class PersistentCookieJar(
     fun updateCookiesFromWeb(url: String) {
         val parsed = url.toHttpUrlOrNull() ?: return
         if (!parsed.isHttps || !isAllowedHost(parsed.host)) return
+        // Explicit sync of the captcha WebView the user just verified: a
+        // deliberate re-authentication action, so cookie intake re-opens here
+        // even if expiry closed it earlier.
+        acceptingCookies = true
 
         val cookieManager = runCatching { android.webkit.CookieManager.getInstance() }.getOrNull() ?: return
         val urlsToRead = linkedSetOf(
@@ -309,13 +330,22 @@ class PersistentCookieJar(
         return sessionStorage.getCsrfToken()
     }
 
+    /** Re-opens cookie intake for a fresh credential login; see [acceptingCookies]. */
+    fun acceptCookiesForNewLogin() {
+        acceptingCookies = true
+    }
+
     fun clear() {
+        // Close the gate before touching storage so a response landing during
+        // the clear cannot write a cookie back after the wipe.
+        acceptingCookies = false
         sessionStorage.clearSession()
         expire()
     }
 
     /** Forgets cookies only; unlike [clear] it leaves the stored account untouched. */
     fun expire() {
+        acceptingCookies = false
         cookieStore.clear()
         lastPersistedSnapshot = null
         runCatching {

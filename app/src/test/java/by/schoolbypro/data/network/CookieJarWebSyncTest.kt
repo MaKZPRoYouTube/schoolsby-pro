@@ -144,6 +144,39 @@ class CookieJarWebSyncTest {
     }
 
     @Test
+    fun `late response after clear does not resurrect session cookie`() {
+        val storage = FakeSessionStorage()
+        val jar = PersistentCookieJar(storage)
+        val url = "https://schools.by/".toHttpUrl()
+        val cookie = Cookie.Builder()
+            .name("sessionid")
+            .value("late-session")
+            .domain("schools.by")
+            .path("/")
+            .secure()
+            .build()
+
+        // A response that was in flight during logout still reaches the jar
+        // (blocking execute() is not interrupted by cancellation): it must be
+        // dropped instead of writing the session cookie back to storage.
+        jar.clear()
+        jar.saveFromResponse(url, listOf(cookie))
+
+        assertNull(storage.getSessionCookie())
+        assertTrue(jar.loadForRequest(url).none { it.name == "sessionid" })
+
+        // A fresh login re-opens intake, and the same cookie is accepted again.
+        jar.acceptCookiesForNewLogin()
+        jar.saveFromResponse(url, listOf(cookie))
+        assertEquals("late-session", storage.getSessionCookie())
+        assertTrue(
+            jar.loadForRequest(url).any {
+                it.name == "sessionid" && it.value == "late-session"
+            }
+        )
+    }
+
+    @Test
     fun `failed cookie snapshot persistence is retried on the next save`() {
         val storage = FakeSessionStorage().apply { failNextPersist = true }
         val jar = PersistentCookieJar(storage)

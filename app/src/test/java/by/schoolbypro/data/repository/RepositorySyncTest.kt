@@ -75,6 +75,42 @@ class RepositorySyncTest {
         assertTrue(database.diaryDao().getQuarters("1000001").first().isNotEmpty())
     }
 
+    private fun loginResultFor(pupilId: String) = Result.success(
+        LoginResult(
+            subdomain = "gymn27minsk",
+            pupilId = pupilId,
+            pupilName = null,
+            schoolName = null,
+            className = null
+        )
+    )
+
+    @Test
+    fun `login after logout removes data left by the previous pupil`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        // Signed out, but the asynchronous wipe never ran: account gone, rows still there.
+        storage.clearSession()
+        remote.loginResult = loginResultFor("2000002")
+
+        assertTrue(repository.login("user", "password").isSuccess)
+
+        assertTrue(database.diaryDao().getAllDaysForQuarter("93").first().isEmpty())
+        assertTrue(database.diaryDao().getQuarters("1000001").first().isEmpty())
+    }
+
+    @Test
+    fun `same pupil signing in after session expiry keeps the cache`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        repository.expireSession()
+        remote.loginResult = loginResultFor("1000001")
+
+        assertTrue(repository.login("user", "password").isSuccess)
+
+        assertTrue(database.diaryDao().getAllDaysForQuarter("93").first().isNotEmpty())
+    }
+
     private fun week(
         weekDate: LocalDate,
         prevWeekDate: LocalDate?,
@@ -229,8 +265,10 @@ class RepositorySyncTest {
     private class FakeRemoteDataSource : SchoolsByRemoteDataSource {
         val weekResults = mutableMapOf<LocalDate?, Result<WeekEntry>>()
 
+        var loginResult: Result<LoginResult> = Result.failure(IOException("unused"))
+
         override suspend fun login(username: String, password: String): Result<LoginResult> =
-            Result.failure(IOException("unused"))
+            loginResult
 
         override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> =
             Result.failure(IOException("unused"))

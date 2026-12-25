@@ -171,6 +171,22 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     private fun readSecureStringSet(key: String): Set<String> =
         securePrefsOrNull()?.getStringSet(key, emptySet())?.toSet() ?: emptySet()
 
+    /**
+     * Current value of a string-set key. With encrypted storage available the
+     * persisted set is authoritative; in memory-only mode (encrypted store
+     * unavailable) the flow is the only source of truth, so mutations must
+     * accumulate on top of it instead of restarting from an empty set on
+     * every call — otherwise only the last added key would survive.
+     * Callers hold [setMutationLock]; the lazy check therefore needs no
+     * extra synchronisation against concurrent mutation.
+     */
+    private fun currentStringSet(key: String, memory: Lazy<MutableStateFlow<Set<String>>>): Set<String> =
+        when {
+            securePrefsOrNull() != null -> readSecureStringSet(key)
+            memory.isInitialized() -> memory.value.value
+            else -> emptySet()
+        }
+
     @Suppress("DEPRECATION") // EncryptedSharedPreferences is deprecated but still the supported 1.x API.
     private fun createEncryptedPrefs(context: Context): SharedPreferences? {
         return try {
@@ -443,12 +459,12 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     override fun getLanguageCode(): String = prefs.getString(KEY_LANGUAGE_CODE, DEFAULT_LANGUAGE) ?: DEFAULT_LANGUAGE
 
     override fun getCompletedHomeworkKeys(): Set<String> = synchronized(setMutationLock) {
-        readSecureStringSet(KEY_COMPLETED_HOMEWORK)
+        currentStringSet(KEY_COMPLETED_HOMEWORK, completedHomeworkKeysFlowLazy)
     }
 
     override fun setHomeworkCompleted(lessonKey: String, completed: Boolean) {
         synchronized(setMutationLock) {
-            val current = readSecureStringSet(KEY_COMPLETED_HOMEWORK).toMutableSet()
+            val current = currentStringSet(KEY_COMPLETED_HOMEWORK, completedHomeworkKeysFlowLazy).toMutableSet()
             if (completed) {
                 current.add(lessonKey)
             } else {
@@ -461,13 +477,13 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun getUnseenNewMarkKeys(): Set<String> = synchronized(setMutationLock) {
-        readSecureStringSet(KEY_UNSEEN_NEW_MARKS)
+        currentStringSet(KEY_UNSEEN_NEW_MARKS, unseenNewMarkKeysFlowLazy)
     }
 
     override fun addUnseenNewMarkKeys(keys: Collection<String>) {
         if (keys.isEmpty()) return
         synchronized(setMutationLock) {
-            val current = readSecureStringSet(KEY_UNSEEN_NEW_MARKS).toMutableSet()
+            val current = currentStringSet(KEY_UNSEEN_NEW_MARKS, unseenNewMarkKeysFlowLazy).toMutableSet()
             if (current.addAll(keys)) {
                 val frozen = current.toSet()
                 securePrefsOrNull()?.edit()?.putStringSet(KEY_UNSEEN_NEW_MARKS, frozen)?.apply()
@@ -485,7 +501,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
 
     override fun removeUnseenNewMarkKey(key: String) {
         synchronized(setMutationLock) {
-            val current = readSecureStringSet(KEY_UNSEEN_NEW_MARKS).toMutableSet()
+            val current = currentStringSet(KEY_UNSEEN_NEW_MARKS, unseenNewMarkKeysFlowLazy).toMutableSet()
             if (current.remove(key)) {
                 val frozen = current.toSet()
                 securePrefsOrNull()?.edit()?.putStringSet(KEY_UNSEEN_NEW_MARKS, frozen)?.apply()

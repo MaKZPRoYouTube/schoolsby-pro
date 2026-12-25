@@ -1,5 +1,6 @@
 package by.schoolbypro.data.repository
 
+import androidx.room.withTransaction
 import by.schoolbypro.data.db.AppDatabase
 import by.schoolbypro.data.db.DayEntryEntity
 import by.schoolbypro.data.db.LessonEntity
@@ -154,13 +155,24 @@ class SchoolsByRepositoryImpl(
 
     override suspend fun login(username: String, password: String): Result<LoginResult> {
         val previousPupilId = sessionStorage.getPupilId()
+        // Re-arm cookie intake before the portal login round-trip: logout/expiry
+        // disarmed it so late responses from the previous session cannot resurrect
+        // a session cookie, and the login response itself must be accepted.
+        cookieJar.acceptCookiesForNewLogin()
         val result = remoteDataSource.login(username, password)
         if (result.isSuccess) {
             // New session: invalidate any pending async clear from a previous logout.
             sessionGeneration.incrementAndGet()
             sessionStorage.setDemoMode(false)
             val loginResult = result.getOrThrow()
-            if (previousPupilId != null && previousPupilId != loginResult.pupilId) {
+            // A null previous id means "signed out": logout() wipes asynchronously
+            // and the generation bump above cancels a still-pending wipe, so the
+            // wipe has to happen here whenever the incoming pupil differs —
+            // including when the previous pupil id is already gone from storage
+            // but their rows are still in the database (process death before the
+            // async wipe, or a cancelled wipe). Same pupil after session expiry
+            // keeps the cache because expireSession() retains the pupil id.
+            if (previousPupilId != loginResult.pupilId) {
                 cancelActiveBackgroundWork()
                 lastDefaultDiarySyncAt = 0L
                 lastTermMarksSyncAt = 0L
@@ -1026,9 +1038,18 @@ class SchoolsByRepositoryImpl(
             prevDate = nextPrev
         }
 
-        diaryDao.replaceQuarterWeeks(effectiveQuarterId, emptyList(), emptyList())
-        fetchedWeeks.forEach { (key, week) ->
-            saveWeekData(effectiveQuarterId, key, week, subdomain, emptySet(), mutableListOf())
+        // One transaction: cancellation or process death between the delete and
+        // the inserts must not leave the cached quarter empty or half-written.
+        // saveWeekData joins this transaction (Room @Transaction methods nest);
+        // in this path it performs no session-storage side effects because
+        // reportNewMarks is false for an empty known-keys set. Summaries are
+        // recalculated afterwards: recalculateSummaries reads through a Flow,
+        // which must not run inside the transaction.
+        database.withTransaction {
+            diaryDao.replaceQuarterWeeks(effectiveQuarterId, emptyList(), emptyList())
+            fetchedWeeks.forEach { (key, week) ->
+                saveWeekData(effectiveQuarterId, key, week, subdomain, emptySet(), mutableListOf())
+            }
         }
         recalculateSummaries(pupilId, effectiveQuarterId)
         sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
