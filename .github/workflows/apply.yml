@@ -42,21 +42,21 @@ jobs:
           fi
       - name: Upload app changeset
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-changeset
           path: ${{ runner.temp }}/app-changes.patch
           retention-days: 1
       - name: Upload debug APK
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scholar-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - name: Upload failure log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: apply-build-log
           path: ${{ runner.temp }}/build.log
