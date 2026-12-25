@@ -60,8 +60,8 @@ android {
         // Android 16 (API 36) is the current Play target-SDK baseline; API 37
         // remains available for compile-time APIs and edge-to-edge behavior.
         targetSdk = 36
-        versionCode = 34
-        versionName = "1.0.0-beta33"
+        versionCode = 35
+        versionName = "1.0.0-beta34"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -436,6 +436,9 @@ class SchoolsByRepositoryImpl(
                     emptyList()
                 }
                 val recalculated = GradeForecastCalculator.predict(gradesList)
+                if (gradesList.isEmpty() && NonGradedSubjects.isNonGraded(entity.subject)) {
+                    return@mapNotNull null
+                }
                 SubjectSummary(
                     subject = entity.subject,
                     grades = gradesList,

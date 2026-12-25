@@ -473,7 +473,12 @@ fun SubjectsForecastScreen(
         ModalBottomSheet(
             onDismissRequest = { viewModel.closeSimulation() },
             sheetState = sheetState,
-            dragHandle = null,
+            // The grabber lives in the sheet chrome (dragHandle slot), not in the
+            // scrolling content: it stays pinned to the sheet top while the
+            // forecast scrolls and travels together with the sheet when it is
+            // dragged away or dismissed. Inside the scrollable column it used
+            // to scroll off and vanish.
+            dragHandle = { AppleSheetGrabber() },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = sheetShape,
             modifier = Modifier.liquidGlassRim(
@@ -709,8 +714,6 @@ private fun SubjectForecastSheet(
                 )
             )
     ) {
-        AppleSheetGrabber()
-
         Text(
             text = stringResource(R.string.sim_title, subject.subject),
             style = MaterialTheme.typography.titleLarge,
