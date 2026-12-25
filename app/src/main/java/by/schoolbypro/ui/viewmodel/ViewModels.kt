@@ -334,6 +334,7 @@ data class HomeUiState(
     val tomorrowDay: DayWithLessons? = null,
     val quarterMarksFeed: List<QuarterMarkFeedItem> = emptyList(),
     val gpaTrend: List<GpaTrendPoint> = emptyList(),
+    val isLoadingQuarter: Boolean = false,
     val unseenNewMarksCount: Int = 0,
     val overallAverage: Double = 0.0,
     val atRiskSubjects: List<SubjectSummary> = emptyList(),
