@@ -82,8 +82,8 @@ def tap_navigation_slot(slot):
     centers = (108, 324, 540, 756, 972)
     if slot not in range(len(centers)):
         return False
-    shell(f"input tap {centers[slot]} 2260")
-    log(f"tapped navigation slot {slot} at {centers[slot]},2260")
+    shell(f"input tap {centers[slot]} 2185")
+    log(f"tapped navigation slot {slot} at {centers[slot]},2185")
     time.sleep(4)
     return True
 
