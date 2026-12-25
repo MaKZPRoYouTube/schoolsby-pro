@@ -1613,6 +1613,10 @@ internal fun computeLiveSubjectSummaries(allDays: List<DayWithLessons>): List<Su
             // appear as false N/A risks. Real current-quarter subjects with 0 marks (e.g. PE)
             // stay visible as N/A (0/3).
             if (expandedGrades.isEmpty() && hasNonNumericPassOrExempt) return@mapNotNull null
+            // Homeroom hour ("Кл. час") is scheduled but never attested: drop it
+            // entirely so it never shows as an unfixable N/A subject or a
+            // forecast risk. If it somehow carries a numeric mark, keep it.
+            if (expandedGrades.isEmpty() && NonGradedSubjects.isNonGraded(subject)) return@mapNotNull null
             val forecast = if (expandedGrades.isNotEmpty()) {
                 GradeForecastCalculator.predict(expandedGrades)
             } else {

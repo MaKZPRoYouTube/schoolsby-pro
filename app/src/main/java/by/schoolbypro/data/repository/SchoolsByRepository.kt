@@ -21,6 +21,7 @@ import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.domain.NonGradedSubjects
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.NewMarkEvent
 import by.schoolbypro.domain.model.NewMarkKeyBuilder
