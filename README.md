@@ -25,7 +25,7 @@
 - Room + KSP, WorkManager
 - OkHttp + Jsoup для разбора HTML schools.by
 - EncryptedSharedPreferences для сессии
-- minSdk 26 (Android 8.0), targetSdk 35, compileSdk 37
+- minSdk 26 (Android 8.0), targetSdk 36, compileSdk 37
 - Gradle 9.5, AGP 9.1, JDK 21
 
 ## Сборка
