@@ -422,7 +422,7 @@ class SchoolsByRepositoryImpl(
     override fun getSubjectSummaries(quarterId: String): Flow<List<SubjectSummary>> {
         val pupilId = sessionStorage.getPupilId() ?: return flowOf(emptyList())
         return summaryDao.getSummaries(pupilId, quarterId).map { entities ->
-            entities.map { entity ->
+            entities.mapNotNull { entity ->
                 val rawMarks = if (entity.rawMarksJoined.isNotBlank()) {
                     entity.rawMarksJoined.split("|").filter { it.isNotBlank() }
                 } else {
