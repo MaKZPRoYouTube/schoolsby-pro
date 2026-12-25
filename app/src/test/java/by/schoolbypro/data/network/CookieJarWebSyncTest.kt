@@ -28,7 +28,7 @@ class CookieJarWebSyncTest {
         var failNextPersist = false
         var persistAttempts = 0
             private set
-        var persistedCookies: String? = null
+        var storedPersistedCookies: String? = null
             private set
 
         override val completedHomeworkKeysFlow: StateFlow<Set<String>> =
@@ -55,10 +55,10 @@ class CookieJarWebSyncTest {
                 failNextPersist = false
                 throw IllegalStateException("Simulated storage failure")
             }
-            persistedCookies = serialized
+            storedPersistedCookies = serialized
         }
 
-        override fun getPersistedCookies(): String? = persistedCookies
+        override fun getPersistedCookies(): String? = storedPersistedCookies
 
         override fun saveProfileDetails(pupilName: String?, schoolName: String?, className: String?) = Unit
         override fun getSubdomain(): String? = "gymn27minsk"
@@ -157,12 +157,12 @@ class CookieJarWebSyncTest {
             .build()
 
         jar.saveFromResponse(url, listOf(cookie))
-        assertNull(storage.persistedCookies)
+        assertNull(storage.storedPersistedCookies)
         assertEquals(1, storage.persistAttempts)
 
         jar.saveFromResponse(url, listOf(cookie))
 
         assertEquals(2, storage.persistAttempts)
-        assertTrue(storage.persistedCookies?.isNotBlank() == true)
+        assertTrue(storage.storedPersistedCookies?.isNotBlank() == true)
     }
 }
