@@ -1,5 +1,6 @@
 package by.schoolbypro.data.network
 
+import android.util.Log
 import by.schoolbypro.data.security.SessionStorage
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -57,7 +58,9 @@ class PersistentCookieJar(
                     .build()
                 saveCookie("schools.by", cookie, overwrite = false)
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to restore session cookies", e)
+        }
 
         restorePersistedCookies()
     }
@@ -104,7 +107,7 @@ class PersistentCookieJar(
      * each response because the snapshot is only written when it actually changed.
      */
     private fun persist() {
-        val snapshot = synchronized(persistLock) {
+        synchronized(persistLock) {
             val now = System.currentTimeMillis()
             val out = StringBuilder()
             var count = 0
@@ -122,11 +125,15 @@ class PersistentCookieJar(
                     count++
                 }
             }
-            out.toString()
+            val snapshot = out.toString()
+            if (snapshot == lastPersistedSnapshot) return
+            try {
+                sessionStorage.savePersistedCookies(snapshot.takeIf { it.isNotBlank() })
+                lastPersistedSnapshot = snapshot
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist portal cookies", e)
+            }
         }
-        if (snapshot == lastPersistedSnapshot) return
-        lastPersistedSnapshot = snapshot
-        runCatching { sessionStorage.savePersistedCookies(snapshot.takeIf { it.isNotBlank() }) }
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -318,6 +325,7 @@ class PersistentCookieJar(
     }
 
     private companion object {
+        const val TAG = "PersistentCookieJar"
         const val FIELD_SEPARATOR = '|'
         const val MAX_PERSISTED_COOKIES = 96
     }

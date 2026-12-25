@@ -78,11 +78,12 @@ def run(theme):
     time.sleep(8)
     shot(f"{theme}-0-login")
     if not tap(".*(Демо-режим|[Dd]emo).*\\(.*"):
-        tap(".*(Демо|Demo).*")
+        if not tap(".*(Демо|Demo).*"):
+            raise RuntimeError("Demo mode entry was not found.")
     time.sleep(5)
     for index, (name, pattern) in enumerate(TABS, 1):
         if not tap(pattern):
-            continue
+            raise RuntimeError(f"Tab was not found: {name}")
         shot(f"{theme}-{index}-{name}")
         shell("input swipe 540 1800 540 700 400")
         time.sleep(2)
@@ -92,17 +93,23 @@ def run(theme):
 
 
 os.makedirs(OUT, exist_ok=True)
-apk = glob.glob("app/build/outputs/apk/debug/*.apk")[0]
-adb("install", "-r", apk)
+apks = glob.glob("app/build/outputs/apk/debug/*.apk")
+if not apks:
+    raise SystemExit("Debug APK not found; run ./gradlew assembleDebug first.")
+adb("install", "-r", apks[0])
 # Static frames: the app honours "Remove animations", and uiautomator needs an idle UI.
 for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell(f"settings put global {key} 0")
 try:
+    failed_themes = []
     for theme in ("light", "dark"):
         try:
             run(theme)
         except Exception as error:
             log(f"{theme} failed: {error}")
+            failed_themes.append(theme)
 finally:
     with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
         f.write(adb("logcat", "-d", "-t", "1500", "AndroidRuntime:E", "*:S", check=False))
+if failed_themes:
+    raise SystemExit(f"Screenshot capture failed for: {', '.join(failed_themes)}")

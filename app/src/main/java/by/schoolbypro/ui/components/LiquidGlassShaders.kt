@@ -86,7 +86,7 @@ private const val LIQUID_GLASS_CAPSULE_AGSL = """
         float specCounter = pow(max(dot(grad, -toLight), 0.0), 3.0);
 
         // Top zenith refraction wash
-        float topWash = smoothstep(uSize.y * 0.65, 0.0, fragCoord.y);
+        float topWash = 1.0 - smoothstep(0.0, uSize.y * 0.65, fragCoord.y);
 
         // Touch-reactive specular sheen
         float distToTouch = distance(fragCoord, lightPos);
@@ -125,7 +125,7 @@ private const val AMBIENT_SILK_AGSL = """
         float2 center = float2(0.5, -0.05);
         float dist = length((uv - center) * float2(1.0, 1.45));
         float halo = exp(-dist * 3.1);
-        float topBand = smoothstep(0.45, 0.0, uv.y) * 0.45;
+        float topBand = (1.0 - smoothstep(0.0, 0.45, uv.y)) * 0.45;
         float strength = clamp(halo + topBand, 0.0, 1.0);
 
         half maxBlend = (uIsDark > 0.5) ? half(0.13) : half(0.075);
@@ -135,7 +135,7 @@ private const val AMBIENT_SILK_AGSL = """
 """
 
 @Composable
-fun rememberLiquidGlassShader(): RuntimeShader? {
+fun rememberLiquidGlassShader(): Shader? {
     return remember {
         // AGSL RuntimeShader needs API 33+; below that the surface falls back to a
         // flat fill with rim (see liquidGlassSurface). Never touch the class under 33.
@@ -145,7 +145,7 @@ fun rememberLiquidGlassShader(): RuntimeShader? {
 }
 
 @Composable
-fun rememberAmbientSilkShader(): RuntimeShader? {
+fun rememberAmbientSilkShader(): Shader? {
     return remember {
         if (android.os.Build.VERSION.SDK_INT < 33) null
         else runCatching { RuntimeShader(AMBIENT_SILK_AGSL) }.getOrNull()
@@ -162,7 +162,7 @@ fun Modifier.liquidGlassSurface(
     tintColor: Color,
     isDark: Boolean,
     powerSavingMode: Boolean,
-    shader: RuntimeShader?,
+    shader: Shader?,
     lightOriginProvider: () -> Offset = { Offset(0.24f, 0.08f) },
     pressProgressProvider: () -> Float = { 0f },
     outlineColor: Color = Color.Transparent
@@ -181,7 +181,13 @@ fun Modifier.liquidGlassSurface(
     }
 
     onDrawBehind {
-        if (!powerSavingMode && android.os.Build.VERSION.SDK_INT >= 33 && shader != null && shaderBrush != null && size.width > 1f && size.height > 1f) {
+        if (!powerSavingMode &&
+            android.os.Build.VERSION.SDK_INT >= 33 &&
+            shader is RuntimeShader &&
+            shaderBrush != null &&
+            size.width > 1f &&
+            size.height > 1f
+        ) {
             val origin = lightOriginProvider()
             val press = pressProgressProvider().coerceIn(0f, 1f)
             shader.setFloatUniform("uSize", size.width, size.height)

@@ -6,7 +6,21 @@ import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.network.TlsCertificateException
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
+
+/**
+ * Keeps unexpected repository exceptions on the same error path as explicit failures.
+ * Cancellation remains control flow and must not be converted into a user-facing error.
+ */
+internal suspend fun <T> captureResult(block: suspend () -> Result<T>): Result<T> =
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 
 /**
  * Maps a data-layer failure (including wrapped causes) to a localized UI category.

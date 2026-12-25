@@ -30,7 +30,7 @@
 
 ## Сборка
 
-Требования: JDK 21 и Android SDK с платформой 35. Путь к SDK задаётся через
+Требования: JDK 21 и Android SDK с платформой 37. Путь к SDK задаётся через
 `ANDROID_HOME`/`ANDROID_SDK_ROOT` или `local.properties` (`sdk.dir=...`).
 
 ```bash

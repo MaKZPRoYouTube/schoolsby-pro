@@ -78,7 +78,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.haze
 
-private data class MergedReportRow(
+internal data class MergedReportRow(
     val subject: String,
     val q1: String?,
     val q1Forecast: Boolean,
@@ -422,7 +422,7 @@ fun ReportCardScreen(
     }
 }
 
-private fun buildMergedReportRows(
+internal fun buildMergedReportRows(
     termMarks: List<TermMarkItem>,
     currentSummaries: List<SubjectSummary>,
     currentQuarterIndex: Int
@@ -445,10 +445,10 @@ private fun buildMergedReportRows(
         val q3Forecast = item.quarter3.isNullOrBlank() && qIdx == 2 && liveForecast != null
         val q4Forecast = item.quarter4.isNullOrBlank() && qIdx == 3 && liveForecast != null
 
-        val q1 = item.quarter1 ?: if (q1Forecast) liveForecast else null
-        val q2 = item.quarter2 ?: if (q2Forecast) liveForecast else null
-        val q3 = item.quarter3 ?: if (q3Forecast) liveForecast else null
-        val q4 = item.quarter4 ?: if (q4Forecast) liveForecast else null
+        val q1 = item.quarter1?.takeIf { it.isNotBlank() } ?: if (q1Forecast) liveForecast else null
+        val q2 = item.quarter2?.takeIf { it.isNotBlank() } ?: if (q2Forecast) liveForecast else null
+        val q3 = item.quarter3?.takeIf { it.isNotBlank() } ?: if (q3Forecast) liveForecast else null
+        val q4 = item.quarter4?.takeIf { it.isNotBlank() } ?: if (q4Forecast) liveForecast else null
 
         val numericQuarterValues = listOfNotNull(q1, q2, q3, q4).flatMap { raw ->
             GradeForecastCalculator.parseMarkString(raw.removePrefix("~"))
@@ -470,7 +470,7 @@ private fun buildMergedReportRows(
             q3Forecast = q3Forecast,
             q4 = q4,
             q4Forecast = q4Forecast,
-            year = item.yearMark ?: yearForecastValue,
+            year = item.yearMark?.takeIf { it.isNotBlank() } ?: yearForecastValue,
             yearForecast = item.yearMark.isNullOrBlank() && yearForecastValue != null,
             exam = item.examMark,
             finalMark = item.finalMark

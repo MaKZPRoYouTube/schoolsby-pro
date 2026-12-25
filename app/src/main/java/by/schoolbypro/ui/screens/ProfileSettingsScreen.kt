@@ -333,6 +333,15 @@ fun ProfileSettingsScreen(
                             }
                         }
 
+                        state.profileErrorRes?.let { errorRes ->
+                            Text(
+                                text = stringResource(errorRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
+
                         if (gradeLevel == 9 || gradeLevel == 11) {
                             Spacer(modifier = Modifier.height(10.dp))
                             InfoChipBanner(text = stringResource(R.string.cal_grad_25_may, gradeLevel))

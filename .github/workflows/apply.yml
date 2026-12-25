@@ -6,7 +6,7 @@ on:
     paths: ["changes/*.py"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apply:
@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,25 +30,89 @@ jobs:
             chmod +x gradlew
             ./gradlew testDebugUnitTest lintDebug assembleDebug --console=plain
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
-      - name: Commit result
+      - name: Prepare app changeset
+        if: success()
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A app changes
-          git commit -m "Apply Claude changes"
-          git push
-      - uses: actions/upload-artifact@v4
+          git reset --quiet
+          git add -A -- app changes
+          git diff --cached --binary HEAD > "$RUNNER_TEMP/app-changes.patch"
+          if [ ! -s "$RUNNER_TEMP/app-changes.patch" ]; then
+            echo "::error::No app changes were produced."
+            exit 1
+          fi
+      - name: Upload app changeset
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-changeset
+          path: ${{ runner.temp }}/app-changes.patch
+          retention-days: 1
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: scholar-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-      - name: Publish log on failure
-        if: failure()
+          if-no-files-found: error
+      - name: Upload failure log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apply-build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  commit:
+    needs: apply
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-changeset
+          path: ${{ runner.temp }}/app-changeset
+      - name: Commit result
         run: |
-          mkdir "$RUNNER_TEMP/log" && cd "$RUNNER_TEMP/log"
-          tail -n 300 ../build.log > build.log
+          git apply --index --binary "$RUNNER_TEMP/app-changeset/app-changes.patch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Apply Claude changes"
+          git push origin "HEAD:${GITHUB_REF}"
+
+  publish-log:
+    needs: apply
+    if: ${{ always() && needs.apply.result == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download failure log
+        if: always()
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: apply-build-log
+          path: ${{ runner.temp }}/apply-build-log
+      - name: Publish log on failure
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -s "$RUNNER_TEMP/apply-build-log/build.log" ]; then
+            echo "No build log was produced."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/log"
+          cd "$RUNNER_TEMP/log"
+          tail -n 300 "$RUNNER_TEMP/apply-build-log/build.log" > build.log
           git init -q -b ci-logs
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add build.log
           git commit -qm "Log for ${GITHUB_REF_NAME}"
-          git push -fq "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ci-logs
+          git push -fq "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs
