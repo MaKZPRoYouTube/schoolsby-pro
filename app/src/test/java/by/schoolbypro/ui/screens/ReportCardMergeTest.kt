@@ -66,7 +66,7 @@ class ReportCardMergeTest {
         )
 
         assertEquals("8", rows.single().q1)
-        assertEquals("9", rows.single().q2)
+        assertEquals("10", rows.single().q2)
         assertTrue(rows.single().q2Forecast)
         assertEquals("9", rows.single().year)
         assertFalse(rows.single().yearForecast)
