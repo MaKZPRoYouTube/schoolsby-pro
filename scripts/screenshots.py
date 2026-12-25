@@ -3,6 +3,7 @@
 import glob
 import os
 import re
+import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -63,6 +64,48 @@ def adb(*args, check=True, timeout=90):
 
 def shell(command, check=True):
     return adb("shell", command, check=check)
+
+
+def restart_emulator():
+    """Relaunch the CI emulator after it died mid-run (SwiftShader exits on runners)."""
+    avd_name = os.environ.get("ANDROID_AVD_NAME", "test")
+    avd_home = os.environ.get("ANDROID_AVD_HOME", os.path.expanduser("~/.android/avd"))
+    if not os.path.isdir(os.path.join(avd_home, avd_name + ".avd")):
+        log("restart_emulator: AVD not found, cannot restart")
+        return False
+    emulator = shutil.which("emulator")
+    if not emulator:
+        sdk = os.environ.get("ANDROID_HOME", "/usr/local/lib/android/sdk")
+        emulator = os.path.join(sdk, "emulator", "emulator")
+    log("restarting emulator")
+    try:
+        subprocess.run(["adb", "emu", "kill"], check=False, capture_output=True, timeout=10)
+    except Exception:
+        pass
+    proc = subprocess.Popen(
+        [emulator, "-avd", avd_name, "-no-window", "-gpu", "swiftshader",
+         "-noaudio", "-no-boot-anim", "-no-snapshot"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = min(DEADLINE, time.time() + 180)
+    while time.time() < deadline:
+        try:
+            out = subprocess.run(
+                ["adb", "shell", "getprop", "sys.boot_completed"],
+                capture_output=True, timeout=10,
+            ).stdout.strip()
+        except Exception:
+            out = b""
+        if out == b"1":
+            log("emulator restarted")
+            return True
+        if proc.poll() is not None:
+            log("emulator exited during restart")
+            return False
+        time.sleep(3)
+    log("emulator restart timed out")
+    return False
 
 
 def shot(name):
@@ -187,11 +230,16 @@ for key in ("window_animation_scale", "transition_animation_scale", "animator_du
 try:
     failed_themes = []
     for theme in ("light", "dark"):
-        try:
-            run(theme)
-        except Exception as error:
-            log(f"{theme} failed: {error}")
-            failed_themes.append(theme)
+        for attempt in range(1, 4):
+            try:
+                run(theme)
+                break
+            except Exception as error:
+                log(f"{theme} attempt {attempt} failed: {error}")
+                if attempt == 3 or not restart_emulator():
+                    failed_themes.append(theme)
+                    break
+                log(f"{theme}: retrying after emulator restart")
 finally:
     with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
         f.write(adb("logcat", "-d", "-t", "5000", check=False, timeout=30))

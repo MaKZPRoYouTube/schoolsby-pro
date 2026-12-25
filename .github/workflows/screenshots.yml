@@ -46,7 +46,7 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim
           script: python3 scripts/screenshots.py
 
       - name: Upload artifact
