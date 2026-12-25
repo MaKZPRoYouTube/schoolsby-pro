@@ -25,12 +25,12 @@
 - Room + KSP, WorkManager
 - OkHttp + Jsoup для разбора HTML schools.by
 - EncryptedSharedPreferences для сессии
-- minSdk 26 (Android 8.0), targetSdk 35, compileSdk 37
+- minSdk 26 (Android 8.0), targetSdk 36, compileSdk 37
 - Gradle 9.5, AGP 9.1, JDK 21
 
 ## Сборка
 
-Требования: JDK 21 и Android SDK с платформой 35. Путь к SDK задаётся через
+Требования: JDK 21 и Android SDK с платформой 37. Путь к SDK задаётся через
 `ANDROID_HOME`/`ANDROID_SDK_ROOT` или `local.properties` (`sdk.dir=...`).
 
 ```bash

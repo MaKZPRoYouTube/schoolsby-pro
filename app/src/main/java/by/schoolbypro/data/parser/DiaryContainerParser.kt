@@ -86,6 +86,12 @@ object DiaryContainerParser {
             } else if (activeAnchorId != null) {
                 // Anchor around the known active quarter ID so prior/future quarters stay aligned
                 var base = activeAnchorId - currentQuarterIndexByDate
+                if (numericIds.size == 2 && activeAnchorId == maxId) {
+                    // Incomplete menus may expose only quarters 1–2. The URL anchor
+                    // belongs to the second quarter; keep the reconstructed block
+                    // consecutive and numeric without calendar-derived shifting.
+                    base = maxId - 1
+                }
                 if (minId < base) base = minId
                 if (maxId > base + 3) base = maxId - 3
                 (0..3).map { (base + it).toString() }

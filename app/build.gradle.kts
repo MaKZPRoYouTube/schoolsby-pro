@@ -57,7 +57,9 @@ android {
         // tablets (API 26-32) that previously failed install with minSdk 33; glass
         // features degrade gracefully (33+ lens, 31+ blur, else translucent veil).
         minSdk = 26
-        targetSdk = 35
+        // Android 16 (API 36) is the current Play target-SDK baseline; API 37
+        // remains available for compile-time APIs and edge-to-edge behavior.
+        targetSdk = 36
         versionCode = 33
         versionName = "1.0.0-beta32"
 

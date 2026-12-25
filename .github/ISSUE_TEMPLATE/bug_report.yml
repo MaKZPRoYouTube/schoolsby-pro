@@ -27,7 +27,7 @@ body:
     id: version
     attributes:
       label: Версия приложения
-      description: Настройки → О приложении, например 1.0.0-beta17 (18)
+      description: Настройки → О приложении, например 1.0.0-beta32 (33)
     validations:
       required: true
   - type: input

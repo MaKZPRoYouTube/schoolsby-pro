@@ -4,6 +4,7 @@ import android.webkit.CookieManager
 import by.schoolbypro.data.security.SessionStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -24,6 +25,11 @@ class CookieJarWebSyncTest {
     private class FakeSessionStorage : SessionStorage {
         private var sessionCookie: String? = null
         private var csrfToken: String? = null
+        var failNextPersist = false
+        var persistAttempts = 0
+            private set
+        var storedPersistedCookies: String? = null
+            private set
 
         override val completedHomeworkKeysFlow: StateFlow<Set<String>> =
             MutableStateFlow(emptySet())
@@ -42,6 +48,17 @@ class CookieJarWebSyncTest {
             if (!sessionCookie.isNullOrBlank()) this.sessionCookie = sessionCookie
             if (!csrfToken.isNullOrBlank()) this.csrfToken = csrfToken
         }
+
+        override fun savePersistedCookies(serialized: String?) {
+            persistAttempts++
+            if (failNextPersist) {
+                failNextPersist = false
+                throw IllegalStateException("Simulated storage failure")
+            }
+            storedPersistedCookies = serialized
+        }
+
+        override fun getPersistedCookies(): String? = storedPersistedCookies
 
         override fun saveProfileDetails(pupilName: String?, schoolName: String?, className: String?) = Unit
         override fun getSubdomain(): String? = "gymn27minsk"
@@ -124,5 +141,28 @@ class CookieJarWebSyncTest {
         assertTrue(jar.loadForRequest("https://evil.com/".toHttpUrl()).isEmpty())
         // Nothing was imported at all: the jar stays empty for portal hosts too.
         assertTrue(jar.loadForRequest("https://gymn27minsk.schools.by/".toHttpUrl()).isEmpty())
+    }
+
+    @Test
+    fun `failed cookie snapshot persistence is retried on the next save`() {
+        val storage = FakeSessionStorage().apply { failNextPersist = true }
+        val jar = PersistentCookieJar(storage)
+        val url = "https://schools.by/".toHttpUrl()
+        val cookie = Cookie.Builder()
+            .name("clearance")
+            .value("token")
+            .domain("schools.by")
+            .path("/")
+            .secure()
+            .build()
+
+        jar.saveFromResponse(url, listOf(cookie))
+        assertNull(storage.storedPersistedCookies)
+        assertEquals(1, storage.persistAttempts)
+
+        jar.saveFromResponse(url, listOf(cookie))
+
+        assertEquals(2, storage.persistAttempts)
+        assertTrue(storage.storedPersistedCookies?.isNotBlank() == true)
     }
 }

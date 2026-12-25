@@ -6,7 +6,11 @@ import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.network.TlsCertificateException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 
@@ -28,5 +32,27 @@ class ErrorMappingTest {
         assertEquals(AppError.NETWORK, IOException("timeout").toAppError())
         assertEquals(AppError.NETWORK, RuntimeException(IOException("wrapped")).toAppError())
         assertEquals(AppError.UNKNOWN, IllegalStateException("boom").toAppError())
+    }
+
+    @Test
+    fun `unexpected repository exception becomes a mapped result failure`() = runTest {
+        val failure = IllegalStateException("database failure")
+
+        val result = captureResult<Int> { throw failure }
+
+        assertSame(failure, result.exceptionOrNull())
+        assertEquals(AppError.UNKNOWN, result.exceptionOrNull()?.toAppError())
+    }
+
+    @Test
+    fun `repository cancellation is not converted into a result failure`() = runTest {
+        val cancellation = CancellationException("cancelled")
+
+        try {
+            captureResult<Int> { throw cancellation }
+            fail("Cancellation must propagate")
+        } catch (actual: CancellationException) {
+            assertSame(cancellation, actual)
+        }
     }
 }

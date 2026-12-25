@@ -61,7 +61,8 @@ data class SettingsUiState(
     val pupilId: String? = null,
     val subdomain: String? = null,
     val isRefreshingProfile: Boolean = false,
-    val isDemoMode: Boolean = false
+    val isDemoMode: Boolean = false,
+    val profileErrorRes: Int? = null
 )
 
 class SettingsViewModel(
@@ -100,9 +101,12 @@ class SettingsViewModel(
 
     fun refreshProfileFromNetwork() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isRefreshingProfile = true)
-            repository.refreshProfile()
-            _uiState.value = loadFromStorage().copy(isRefreshingProfile = false)
+            _uiState.value = _uiState.value.copy(isRefreshingProfile = true, profileErrorRes = null)
+            val result = captureResult { repository.refreshProfile() }
+            _uiState.value = loadFromStorage().copy(
+                isRefreshingProfile = false,
+                profileErrorRes = result.exceptionOrNull()?.toAppError()?.messageRes
+            )
         }
     }
 
@@ -214,7 +218,7 @@ class AuthViewModel(
         pendingPassword = pass
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, errorRes = null)
-            val result = repository.login(username, pass)
+            val result = captureResult { repository.login(username, pass) }
             if (result.isSuccess) {
                 pendingUsername = null
                 pendingPassword = null
@@ -256,7 +260,7 @@ class AuthViewModel(
         pendingPassword = null
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.enterDemoMode()
+            val result = captureResult { repository.enterDemoMode() }
             if (result.isSuccess) {
                 val data = result.getOrThrow()
                 _uiState.value = AuthUiState(
@@ -516,32 +520,34 @@ class HomeViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncing = true, syncError = null, syncErrorRes = null)
             try {
-                if (repository.getClassName().isNullOrBlank()) {
-                    repository.refreshProfile()
-                }
+                val profileFailure = if (repository.getClassName().isNullOrBlank()) {
+                    captureResult { repository.refreshProfile() }.exceptionOrNull()
+                } else null
                 // Safety net: a stuck sync must never leave isSyncing (and the
                 // pull-to-refresh/loading pills) spinning forever.
-                val result = withTimeoutOrNull(90_000L) { repository.syncDiary(force = force) }
+                val result = withTimeoutOrNull(90_000L) {
+                    captureResult { repository.syncDiary(force = force) }
+                }
                     ?: Result.failure(java.io.IOException("Sync timed out"))
-            val ex = result.exceptionOrNull()
-            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
-            val needsVerification = ex is CaptchaRequiredException && captchaUrl != null
-            val isExpired = ex is SessionExpiredException
-            _uiState.value = _uiState.value.copy(
-                isSyncing = false,
-                syncError = null,
-                syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = needsVerification && !silent,
-                captchaUrl = captchaUrl,
-                verificationNeeded = needsVerification && silent,
-                sessionExpired = isExpired,
-                studentName = repository.getStudentName(),
-                className = repository.getClassName(),
-                schoolName = repository.getSchoolName(),
-                isDemoMode = repository.isDemoMode(),
-                calendarStatus = BelarusSchoolCalendar.getStatus(className = repository.getClassName()),
-                lastSyncTimestamp = repository.getLastSyncTimestamp()
-            )
+                val ex = result.exceptionOrNull() ?: profileFailure
+                val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+                val needsVerification = ex is CaptchaRequiredException && captchaUrl != null
+                val isExpired = ex is SessionExpiredException
+                _uiState.value = _uiState.value.copy(
+                    isSyncing = false,
+                    syncError = null,
+                    syncErrorRes = ex?.toAppError()?.messageRes,
+                    showCaptchaDialog = needsVerification && !silent,
+                    captchaUrl = captchaUrl,
+                    verificationNeeded = needsVerification && silent,
+                    sessionExpired = isExpired,
+                    studentName = repository.getStudentName(),
+                    className = repository.getClassName(),
+                    schoolName = repository.getSchoolName(),
+                    isDemoMode = repository.isDemoMode(),
+                    calendarStatus = BelarusSchoolCalendar.getStatus(className = repository.getClassName()),
+                    lastSyncTimestamp = repository.getLastSyncTimestamp()
+                )
             } finally {
                 if (_uiState.value.isSyncing) {
                     _uiState.value = _uiState.value.copy(isSyncing = false)
@@ -877,7 +883,9 @@ class DiaryViewModel(
                     selectedQuarterId = targetQuarterId
                 )
             }
-            val result = repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
+            val result = captureResult {
+                repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
+            }
             if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
                 val ex = result.exceptionOrNull()
@@ -1116,7 +1124,7 @@ class AnalyticsViewModel(
     fun syncTermMarks(silent: Boolean = true) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncingTermMarks = true, syncError = null, syncErrorRes = null)
-            val result = repository.syncTermMarks()
+            val result = captureResult { repository.syncTermMarks() }
             val ex = result.exceptionOrNull()
             val isCaptcha = ex is CaptchaRequiredException
             val captchaUrl = if (isCaptcha) {
@@ -1145,7 +1153,7 @@ class AnalyticsViewModel(
         val qId = _uiState.value.selectedQuarterId ?: return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncingWeeks = true, syncError = null, syncErrorRes = null)
-            val result = repository.syncAllWeeksForQuarter(qId)
+            val result = captureResult { repository.syncAllWeeksForQuarter(qId) }
             val ex = result.exceptionOrNull()
             val isCaptcha = ex is CaptchaRequiredException
             val captchaUrl = if (isCaptcha) {
@@ -1383,7 +1391,7 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isRefreshing = true, errorRes = null)
-            val result = repository.syncNews()
+            val result = captureResult { repository.syncNews() }
             val ex = result.exceptionOrNull()
             val isCaptcha = ex is CaptchaRequiredException
             val captchaUrl = if (isCaptcha) {

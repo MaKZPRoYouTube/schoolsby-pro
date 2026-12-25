@@ -76,7 +76,7 @@ base64 -w0 keystore/scholar-release.jks > keystore.b64
 2. Обновите `CHANGELOG.md`.
 3. Прогоните локально `./gradlew testDebugUnitTest lintDebug assembleRelease`.
 4. Убедитесь, что release-APK подписан правильным ключом.
-5. Запустите *Actions → Release APK → Run workflow* и укажите тег, например `v1.0.0-beta20`.
+5. Запустите *Actions → Release APK → Run workflow* и укажите тег, например `v1.0.0-beta32`.
 6. Проверьте опубликованный Release: APK, `mapping.txt`, заметки.
 7. Установите APK поверх предыдущей версии на тестовом устройстве — обновление должно пройти
    без удаления приложения.
