@@ -83,6 +83,7 @@ app/src/test/  unit-тесты и обезличенные HTML-фикстуры
 ## Документация
 
 - [docs/RELEASING.md](docs/RELEASING.md) — ключи, секреты CI, чек-лист релиза
+- [docs/APPLE_DESIGN_AUDIT.md](docs/APPLE_DESIGN_AUDIT.md) — соответствие Apple HIG / iOS 27 Liquid Glass, зимнее обновление, матрица устройств
 - [PRIVACY.md](PRIVACY.md) — какие данные обрабатывает приложение
 - [CHANGELOG.md](CHANGELOG.md) — история версий
 - [SECURITY.md](SECURITY.md) — как сообщить об уязвимости

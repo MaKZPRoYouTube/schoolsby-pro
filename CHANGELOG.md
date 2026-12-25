@@ -6,6 +6,38 @@
 
 ## [Unreleased]
 
+### Winter Holidays update + web app
+- Android winter card gets a garland, a New Year countdown with correct
+  ru/be/en plurals, and — during the official РБ winter break (Dec 25 – Jan 10)
+  — a "Winter Break!" state with days left (`SeasonalEffects`, new strings in
+  all locales, regression tests).
+- **Web app (`web/`)**: a static Liquid Glass (iOS 26/27 HIG) client for
+  iPhone/iPad/Mac/PC — Home, Diary by weeks with homework checkmarks, Report
+  Card, Subjects forecast, Profile with theme/language/motion/contrast
+  settings, live winter countdown and snowfall. Demo data only: schools.by has
+  no public CORS API, real sign-in stays in the Android app.
+- Apple design audit documented in `docs/APPLE_DESIGN_AUDIT.md` (Liquid Glass
+  navigation-only, 44pt targets, 17pt body/Dynamic Type, AA contrast,
+  Reduce Motion/Transparency, concentric corners, safe areas).
+
+### Audit fixes follow-up (997074b, independently verified)
+- Cross-account leak: signing in as a different pupil after logout now always
+  wipes the Room cache, even when the asynchronous logout wipe was cancelled by
+  the fast re-login (or never ran before process death). The same pupil signing
+  in after session expiry still keeps the cache.
+- Late network responses can no longer resurrect a session cookie after logout
+  or session expiry: cookie intake closes on clear/expire and re-opens only at
+  a fresh login or the explicit captcha WebView sync.
+- Memory-only session storage (encrypted store unavailable): completed-homework
+  and unseen-mark keys now accumulate instead of keeping only the last key.
+- Full-quarter diary replacement is atomic: delete + week inserts run in one
+  Room transaction, so cancellation cannot leave an empty/half-written cache.
+- Home screen: background snapshot computation no longer overwrites newer UI
+  state with a stale copy (stuck sync indicator) — results are CAS-published
+  and recomputed on contention.
+- Release workflow: the dispatched version must match `versionName` in
+  `app/build.gradle.kts`, otherwise the release fails before building.
+
 ### Ported fixes from GPT Astra snapshot (reviewed, adapted)
 - Forecast calculator is fail-closed: non-positive grades expand to empty, garbage
   digits poison the whole token, annual forecast filters to 1..10, impossible
