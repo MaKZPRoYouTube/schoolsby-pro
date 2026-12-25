@@ -77,8 +77,6 @@ import by.schoolbypro.domain.model.QuarterMarkFeedItem
 import by.schoolbypro.forecast.GradeForecastCalculator
 import by.schoolbypro.ui.components.AnimatedGpaValue
 import by.schoolbypro.ui.components.VerificationNeededBanner
-import by.schoolbypro.ui.components.GlassAction
-import by.schoolbypro.ui.components.LiquidGlassActionGroup
 import by.schoolbypro.ui.components.AppleChecklistButton
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.AppleLargeTitleHeader
@@ -700,21 +698,24 @@ fun HomeScreen(
                         )
                     }
 
-                    LiquidGlassActionGroup(
-                        actions = listOf(
-                            GlassAction(
-                                icon = AppIcons.Newspaper,
-                                contentDescription = stringResource(R.string.home_news_btn),
-                                onClick = onOpenNews,
-                                testTag = "home_news_button"
-                            ),
-                            GlassAction(
-                                icon = AppIcons.Refresh,
-                                contentDescription = stringResource(R.string.common_refresh),
-                                onClick = { viewModel.refresh(force = true) },
-                                testTag = "home_refresh_button"
-                            )
-                        )
+                    // Same standalone glass icon buttons as every other tab header
+                    // (Diary/Report/Subjects) so press physics and visuals are
+                    // identical across the whole app. The shared-pill action
+                    // group highlighted the entire capsule on press, which read
+                    // as a different control on Home.
+                    LiquidGlassIconButton(
+                        onClick = onOpenNews,
+                        icon = AppIcons.Newspaper,
+                        contentDescription = stringResource(R.string.home_news_btn),
+                        modifier = Modifier.testTag("home_news_button")
+                    )
+
+                    LiquidGlassIconButton(
+                        onClick = { viewModel.refresh(force = true) },
+                        icon = AppIcons.Refresh,
+                        contentDescription = stringResource(R.string.common_refresh),
+                        isLoading = state.isSyncing,
+                        modifier = Modifier.testTag("home_refresh_button")
                     )
                 }
             }

@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -167,6 +168,7 @@ fun InAppBrowserDialog(
     if (safeUrl == null) return
 
     val appearance = by.schoolbypro.ui.theme.LocalAppearance.current
+    val webViewBackgroundArgb = MaterialTheme.colorScheme.surface.toArgb()
     var dialogAppeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { dialogAppeared = true }
     val dialogProgress by androidx.compose.animation.core.animateFloatAsState(
@@ -297,6 +299,13 @@ fun InAppBrowserDialog(
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                // Render at device width: without a wide viewport the
+                                // page laid out wider than the screen on phones.
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                // Opaque theme-matched background so the first paint
+                                // never flashes black while the page loads.
+                                setBackgroundColor(webViewBackgroundArgb)
                                 if (isSchoolsByUrl(safeUrl)) {
                                     settings.userAgentString = SchoolsByRemoteDataSourceImpl.SCHOOLS_BY_USER_AGENT
                                 }

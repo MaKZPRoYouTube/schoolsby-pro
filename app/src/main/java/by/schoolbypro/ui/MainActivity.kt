@@ -24,6 +24,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -393,6 +394,7 @@ class MainActivity : ComponentActivity() {
                             LocalUiDensity provides uiDensity,
                             LocalUseNavigationRail provides useNavigationRail
                         ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
                             AnimatedContent(
                                 targetState = authState.isLoggedIn,
                                 transitionSpec = {
@@ -426,6 +428,35 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
+                            // Soft theme veil: switching light/dark used to cut
+                            // abruptly. A brief wash of the new background color
+                            // (inset over the whole app, below true dialogs which
+                            // live in their own window) reads as a gentle dissolve.
+                            // Skipped entirely for reduced-motion users.
+                            val themeVeil = remember { Animatable(0f) }
+                            var seenTheme by remember { mutableStateOf(appearance.isDark) }
+                            LaunchedEffect(appearance.isDark) {
+                                if (seenTheme != appearance.isDark) {
+                                    seenTheme = appearance.isDark
+                                    if (!appearance.reduceMotion) {
+                                        themeVeil.snapTo(1f)
+                                        themeVeil.animateTo(0f, tween(280))
+                                    }
+                                }
+                            }
+                            if (themeVeil.value > 0.001f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(10f)
+                                        .background(
+                                            MaterialTheme.colorScheme.background.copy(
+                                                alpha = 0.55f * themeVeil.value
+                                            )
+                                        )
+                                )
+                            }
+                        }
                         }
                     }
                 }
@@ -571,7 +602,14 @@ internal fun MainAppContent(
                                         animationSpec = by.schoolbypro.ui.components.AppleSprings.Transition
                                     )
                                 } else {
-                                    enterAnim.snapTo(0f)
+                                    // Crossfade out instead of snapping to 0: with an
+                                    // instant snap the outgoing tab vanished a frame
+                                    // before the incoming one became visible, leaving
+                                    // a blank frame between tabs.
+                                    enterAnim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = androidx.compose.animation.core.tween(120)
+                                    )
                                 }
                             }
                             val enterProgress = enterAnim.value

@@ -15,6 +15,7 @@ import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.BelarusSchoolCalendar
+import by.schoolbypro.domain.NonGradedSubjects
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.GpaTrendPoint
 import by.schoolbypro.domain.model.NewMarkKeyBuilder
@@ -333,6 +334,7 @@ data class HomeUiState(
     val tomorrowDay: DayWithLessons? = null,
     val quarterMarksFeed: List<QuarterMarkFeedItem> = emptyList(),
     val gpaTrend: List<GpaTrendPoint> = emptyList(),
+    val isLoadingQuarter: Boolean = false,
     val unseenNewMarksCount: Int = 0,
     val overallAverage: Double = 0.0,
     val atRiskSubjects: List<SubjectSummary> = emptyList(),
@@ -518,9 +520,21 @@ class HomeViewModel(
         val liveSummaries = computeLiveSubjectSummaries(allDays)
         val effectiveSummaries = if (liveSummaries.isNotEmpty()) liveSummaries else dbSummaries
         val overall = overallAverageOf(effectiveSummaries)
-        val atRisk = effectiveSummaries.filter { !it.isAttested }
+        // Homeroom lessons exist in the schedule but are never attested: keep them
+        // out of the at-risk list so "Классный час" does not show as a permanent
+        // N/A risk the user can never resolve.
+        val atRisk = effectiveSummaries.filter {
+            !it.isAttested && !NonGradedSubjects.isNonGraded(it.subject)
+        }
 
         return current.copy(
+            // While a full-quarter sync is in flight we are rebuilding cache
+            // week-by-week. Publishing intermediate values makes the GPA visibly
+            // strobe (6.10 -> 9.00 -> 9.68 -> 9.18). Keep the last settled
+            // headline numbers until the sync finishes; today/tomorrow/feed stay live.
+            isLoadingQuarter = current.isSyncing,
+            overallAverage = if (current.isSyncing) current.overallAverage else overall,
+            atRiskSubjects = if (current.isSyncing) current.atRiskSubjects else atRisk,
             studentName = repository.getStudentName(),
             className = repository.getClassName(),
             schoolName = repository.getSchoolName(),
@@ -528,9 +542,7 @@ class HomeViewModel(
             todayDay = todayDay,
             tomorrowDay = tomorrowDay,
             quarterMarksFeed = feedItems,
-            gpaTrend = trend,
-            overallAverage = overall,
-            atRiskSubjects = atRisk,
+            gpaTrend = if (current.isSyncing) current.gpaTrend else trend,
             unseenNewMarksCount = feedItems.count { it.isNew },
             calendarStatus = BelarusSchoolCalendar.getStatus(today = today, className = repository.getClassName()),
             completedHomeworkKeys = completedKeys,
@@ -571,6 +583,9 @@ class HomeViewModel(
                     calendarStatus = BelarusSchoolCalendar.getStatus(className = repository.getClassName()),
                     lastSyncTimestamp = repository.getLastSyncTimestamp()
                 )
+                // Force one settled snapshot now that isSyncing is false, so the
+                // held headline figures are released with the final values.
+                activeQuarterId?.let { observeQuarterData(it) }
             } finally {
                 if (_uiState.value.isSyncing) {
                     _uiState.value = _uiState.value.copy(isSyncing = false)
@@ -1037,6 +1052,7 @@ data class AnalyticsUiState(
     val summaries: List<SubjectSummary> = emptyList(),
     val currentQuarterSummaries: List<SubjectSummary> = emptyList(),
     val gpaTrend: List<GpaTrendPoint> = emptyList(),
+    val isLoadingQuarter: Boolean = false,
     val overallAverage: Double = 0.0,
     val atRiskSubjects: List<SubjectSummary> = emptyList(),
     val sortMode: SubjectSortMode = SubjectSortMode.ALPHABET,
@@ -1123,7 +1139,9 @@ class AnalyticsViewModel(
         daysTrendJob?.cancel()
         daysTrendJob = repository.getAllDaysWithLessons(quarterId).onEach { days ->
             val trend = withContext(Dispatchers.Default) { buildQuarterGpaTrend(days) }
-            _uiState.value = _uiState.value.copy(gpaTrend = trend)
+            _uiState.value = _uiState.value.copy(
+                gpaTrend = if (_uiState.value.isLoadingQuarter) _uiState.value.gpaTrend else trend
+            )
         }.launchIn(viewModelScope)
     }
 
@@ -1175,7 +1193,12 @@ class AnalyticsViewModel(
     fun syncAllWeeks(silent: Boolean = true) {
         val qId = _uiState.value.selectedQuarterId ?: return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncingWeeks = true, syncError = null, syncErrorRes = null)
+            _uiState.value = _uiState.value.copy(
+                isSyncingWeeks = true,
+                isLoadingQuarter = true,
+                syncError = null,
+                syncErrorRes = null
+            )
             val result = captureResult { repository.syncAllWeeksForQuarter(qId) }
             val ex = result.exceptionOrNull()
             val isCaptcha = ex is CaptchaRequiredException
@@ -1197,6 +1220,13 @@ class AnalyticsViewModel(
                 verificationNeeded = isCaptcha && captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException
             )
+            // Release the held headline with one settled snapshot for the
+            // currently selected quarter (the user may have switched quarters
+            // while this sync was running).
+            _uiState.value.selectedQuarterId?.let { selectedId ->
+                observeSummaries(selectedId)
+                observeDaysTrend(selectedId)
+            }
         }
     }
 
@@ -1229,7 +1259,14 @@ class AnalyticsViewModel(
     fun selectQuarter(quarterId: String) {
         userSelectedQuarterExplicitly = true
         observedSelectedQuarterId = quarterId
-        _uiState.value = _uiState.value.copy(selectedQuarterId = quarterId)
+        // Keep the previous quarter's headline figures until the new quarter's
+        // first settled snapshot arrives, instead of flashing partial values
+        // while its weeks stream in one by one. Lists keep showing the new
+        // quarter live; only the headline is held.
+        _uiState.value = _uiState.value.copy(
+            selectedQuarterId = quarterId,
+            isLoadingQuarter = true
+        )
         observeSummaries(quarterId)
         observeDaysTrend(quarterId)
     }
@@ -1244,6 +1281,7 @@ class AnalyticsViewModel(
         }.onEach { (allDays, rawList) ->
             val currentTermMarks = _uiState.value.termMarks
             val currentQuarters = _uiState.value.quarters
+            val isLoading = _uiState.value.isLoadingQuarter
             val (list, overall, atRisk) = withContext(Dispatchers.Default) {
                 val live = computeLiveSubjectSummaries(allDays)
                 val resolved = when {
@@ -1252,13 +1290,20 @@ class AnalyticsViewModel(
                     else -> computeSummariesFromTermMarks(quarterId, currentTermMarks, currentQuarters)
                 }
                 val avg = overallAverageOf(resolved)
-                val risk = resolved.filter { !it.isAttested }
+                val risk = resolved.filter {
+                    !it.isAttested && !NonGradedSubjects.isNonGraded(it.subject)
+                }
                 Triple(resolved, avg, risk)
             }
+            val settled = !_uiState.value.isSyncingWeeks
             _uiState.value = _uiState.value.copy(
                 summaries = list,
-                overallAverage = overall,
-                atRiskSubjects = atRisk
+                // Held while a quarter loads so the headline never strobes
+                // through partial values; the list above stays live. The flag
+                // is released by the first snapshot taken outside a week sync.
+                isLoadingQuarter = if (settled) false else _uiState.value.isLoadingQuarter,
+                overallAverage = if (isLoading && !settled) _uiState.value.overallAverage else overall,
+                atRiskSubjects = if (isLoading && !settled) _uiState.value.atRiskSubjects else atRisk
             )
         }.launchIn(viewModelScope)
     }
@@ -1478,7 +1523,9 @@ internal fun dedupeDaysByDate(
  * formula at every point so its last value always matches the headline number.
  */
 internal fun overallAverageOf(summaries: List<SubjectSummary>): Double {
-    val nonZero = summaries.filter { it.averageGrade > 0.0 }
+    val nonZero = summaries.filter {
+        it.averageGrade > 0.0 && !NonGradedSubjects.isNonGraded(it.subject)
+    }
     return if (nonZero.isNotEmpty()) nonZero.map { it.averageGrade }.average() else 0.0
 }
 
@@ -1566,6 +1613,10 @@ internal fun computeLiveSubjectSummaries(allDays: List<DayWithLessons>): List<Su
             // appear as false N/A risks. Real current-quarter subjects with 0 marks (e.g. PE)
             // stay visible as N/A (0/3).
             if (expandedGrades.isEmpty() && hasNonNumericPassOrExempt) return@mapNotNull null
+            // Homeroom hour ("Кл. час") is scheduled but never attested: drop it
+            // entirely so it never shows as an unfixable N/A subject or a
+            // forecast risk. If it somehow carries a numeric mark, keep it.
+            if (expandedGrades.isEmpty() && NonGradedSubjects.isNonGraded(subject)) return@mapNotNull null
             val forecast = if (expandedGrades.isNotEmpty()) {
                 GradeForecastCalculator.predict(expandedGrades)
             } else {

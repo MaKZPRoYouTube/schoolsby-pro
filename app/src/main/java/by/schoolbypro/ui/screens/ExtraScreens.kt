@@ -42,8 +42,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -129,13 +127,10 @@ fun NewsScreen(
                     )
                 )
             }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() }
-                    }
-                }
-            }
+            // NOTE: no input consumption on the root. A previous consume-all
+            // pointerInput made every button in this screen dead and the list
+            // stick at its edges (the consuming layer sat in Main pass above
+            // buttons and the scrollable, eating taps and edge overscroll).
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (news.isEmpty()) {

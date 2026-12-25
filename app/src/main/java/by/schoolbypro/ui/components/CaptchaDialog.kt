@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -125,6 +126,7 @@ fun CaptchaDialog(
 
     // Materialize entrance: glass scales/fades in from the tapped action area.
     val appearance = by.schoolbypro.ui.theme.LocalAppearance.current
+    val webViewBackgroundArgb = MaterialTheme.colorScheme.surface.toArgb()
     var dialogAppeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { dialogAppeared = true }
     val dialogProgress by androidx.compose.animation.core.animateFloatAsState(
@@ -292,6 +294,9 @@ fun CaptchaDialog(
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                setBackgroundColor(webViewBackgroundArgb)
                                 settings.userAgentString = SchoolsByRemoteDataSourceImpl.SCHOOLS_BY_USER_AGENT
 
                                 webChromeClient = object : WebChromeClient() {

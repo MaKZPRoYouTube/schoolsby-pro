@@ -6,6 +6,46 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta34] - 2026-12-25
+
+### Deep video-QA fixes + unified tab headers (beta33 re-check)
+- **News screen was unusable**: a consume-all `pointerInput` on the root Box
+  ate every Main-pass event, so header buttons (Close/Refresh), news cards and
+  pull-to-refresh were dead and the list stuck at its edges. Removed; the only
+  way out of News used to be the system Back button.
+- **Sheet grabber pinned to chrome**: in the grade-forecast sheet the drag
+  handle lived inside the scrollable content column, so it scrolled away,
+  vanished and covered data while dragging the sheet. Both sheets (forecast
+  and password reset) now use the `dragHandle` slot — the pill stays glued to
+  the sheet top and travels with it on drag/dismiss.
+- **Unified tab headers**: Home used a shared two-button glass capsule whose
+  press effect highlighted the whole pill, while every other tab used a
+  standalone round glass button — visibly different controls. Home now uses
+  two standalone `LiquidGlassIconButton`s (News + Refresh), identical physics
+  and visuals on all tabs.
+- **GPA strobe during sync**: live summaries from a week-by-week cache rebuild
+  were published instantly, so the headline flashed partial values
+  (6.10 → 9.00 → 9.68 → 9.18). Headline GPA/at-risk/trend are now held at the
+  last settled values while a quarter loads and released atomically on the
+  final snapshot; lists stay live.
+- **"Классный час" no longer shows as N/A**: homeroom lessons exist in the
+  schedule but are never attested. They are filtered from live/DB summaries,
+  at-risk lists and the overall average (`NonGradedSubjects`, with tests), so
+  they no longer appear as a permanent unfixable risk. If a homeroom ever
+  carries a real numeric mark it is kept.
+- **Blank frame between tabs**: the outgoing tab snapped to alpha 0 while the
+  incoming one faded in, leaving an empty frame. Outgoing tabs now fade out
+  over 120 ms (crossfade).
+- **WebView viewport & flash**: in-app browser and captcha WebViews now use
+  wide viewport + overview scaling (pages no longer render wider than the
+  screen) and a theme-matched opaque background (no black flash on load).
+- **Header scrim**: the floating top bar's gradient is more opaque mid-collapse
+  so scrolling card text no longer ghosts through the pill row.
+- **Theme switch dissolve**: light/dark changes now wash through a short
+  background-colored veil instead of cutting abruptly (disabled under Reduce
+  Motion).
+
+
 ## [1.0.0-beta33] - 2026-12-25
 
 ### Winter Holidays update + web app

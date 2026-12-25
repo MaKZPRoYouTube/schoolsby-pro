@@ -21,6 +21,7 @@ import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.domain.NonGradedSubjects
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.NewMarkEvent
 import by.schoolbypro.domain.model.NewMarkKeyBuilder
@@ -422,7 +423,7 @@ class SchoolsByRepositoryImpl(
     override fun getSubjectSummaries(quarterId: String): Flow<List<SubjectSummary>> {
         val pupilId = sessionStorage.getPupilId() ?: return flowOf(emptyList())
         return summaryDao.getSummaries(pupilId, quarterId).map { entities ->
-            entities.map { entity ->
+            entities.mapNotNull { entity ->
                 val rawMarks = if (entity.rawMarksJoined.isNotBlank()) {
                     entity.rawMarksJoined.split("|").filter { it.isNotBlank() }
                 } else {
@@ -436,6 +437,9 @@ class SchoolsByRepositoryImpl(
                     emptyList()
                 }
                 val recalculated = GradeForecastCalculator.predict(gradesList)
+                if (gradesList.isEmpty() && NonGradedSubjects.isNonGraded(entity.subject)) {
+                    return@mapNotNull null
+                }
                 SubjectSummary(
                     subject = entity.subject,
                     grades = gradesList,

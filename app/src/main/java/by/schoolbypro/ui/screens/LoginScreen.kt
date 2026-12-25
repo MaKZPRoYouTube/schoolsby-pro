@@ -174,7 +174,10 @@ fun LoginScreen(
         ModalBottomSheet(
             onDismissRequest = { showForgotSheet = false },
             sheetState = sheetState,
-            dragHandle = null,
+            // Grabber in the sheet chrome so it is pinned to the sheet and
+            // moves with it during drag/dismiss (same pattern as the
+            // forecast sheet), instead of floating inside the content.
+            dragHandle = { AppleSheetGrabber() },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = sheetShape,
             modifier = Modifier.liquidGlassRim(
@@ -190,8 +193,6 @@ fun LoginScreen(
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AppleSheetGrabber()
-
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier

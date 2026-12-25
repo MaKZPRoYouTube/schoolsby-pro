@@ -360,9 +360,9 @@ fun LiquidGlassTopBar(
         reduceMotion = appearance.reduceMotion
     )
     val restStatusAlpha = when {
-        appearance.increaseContrast -> 0.72f
-        appearance.isDark -> 0.42f
-        else -> 0.50f
+        appearance.increaseContrast -> 0.76f
+        appearance.isDark -> 0.50f
+        else -> 0.58f
     }
     val scrimPeakAlpha = restStatusAlpha + (maxScrolledAlpha.coerceAtLeast(0.76f) - restStatusAlpha) * animatedProgress
 
@@ -379,8 +379,11 @@ fun LiquidGlassTopBar(
                         brush = Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.00f to bgColor.copy(alpha = scrimPeakAlpha.coerceIn(0f, 0.96f)),
-                                0.42f to bgColor.copy(alpha = (scrimPeakAlpha * (0.28f + 0.68f * animatedProgress)).coerceIn(0f, 0.92f)),
-                                0.74f to bgColor.copy(alpha = (scrimPeakAlpha * (0.04f + 0.66f * animatedProgress)).coerceIn(0f, 0.85f)),
+                                // Mid-band opacity rises faster with scroll progress so
+                                // card text never ghosts through the floating pill row
+                                // while the header is collapsing.
+                                0.42f to bgColor.copy(alpha = (scrimPeakAlpha * (0.45f + 0.51f * animatedProgress)).coerceIn(0f, 0.94f)),
+                                0.74f to bgColor.copy(alpha = (scrimPeakAlpha * (0.12f + 0.58f * animatedProgress)).coerceIn(0f, 0.88f)),
                                 0.90f to bgColor.copy(alpha = (scrimPeakAlpha * 0.12f * animatedProgress).coerceIn(0f, 0.6f)),
                                 1.00f to Color.Transparent
                             ),
