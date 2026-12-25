@@ -60,9 +60,12 @@ def tap(pattern, attempts=4):
         except ET.ParseError:
             nodes = []
         for node in nodes:
+            if node.get("package") != PACKAGE:
+                continue
             if any(regex.fullmatch(node.get(k, "")) for k in ("text", "content-desc")):
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                log(f"tapped {pattern} at {(x1 + x2) // 2},{(y1 + y2) // 2}")
                 time.sleep(3)
                 return True
         time.sleep(2)
@@ -81,6 +84,13 @@ def run(theme):
         if not tap(".*(Демо|Demo).*"):
             raise RuntimeError("Demo mode entry was not found.")
     time.sleep(5)
+    resumed = shell(
+        "dumpsys activity activities | grep -m1 mResumedActivity",
+        check=False
+    ).decode(errors="replace").strip()
+    log("resumed activity: " + resumed)
+    if PACKAGE not in resumed:
+        raise RuntimeError("App left foreground after entering demo mode.")
     for index, (name, pattern) in enumerate(TABS, 1):
         if not tap(pattern):
             raise RuntimeError(f"Tab was not found: {name}")
@@ -110,6 +120,6 @@ try:
             failed_themes.append(theme)
 finally:
     with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
-        f.write(adb("logcat", "-d", "-t", "1500", "AndroidRuntime:E", "*:S", check=False))
+        f.write(adb("logcat", "-d", "-t", "5000", check=False))
 if failed_themes:
     raise SystemExit(f"Screenshot capture failed for: {', '.join(failed_themes)}")
