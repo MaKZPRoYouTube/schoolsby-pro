@@ -243,4 +243,13 @@
     <string name="new_year_title_upcoming">Happy Holidays!</string>
     <string name="new_year_title_arrived">Happy New Year!</string>
     <string name="new_year_subtitle">Wishing you great marks and an inspiring new year.</string>
+    <string name="winter_break_title">Winter Break!</string>
+    <plurals name="new_year_countdown">
+        <item quantity="one">%d day until New Year</item>
+        <item quantity="other">%d days until New Year</item>
+    </plurals>
+    <plurals name="winter_break_remaining">
+        <item quantity="one">%d day left of winter break</item>
+        <item quantity="other">%d days left of winter break</item>
+    </plurals>
 </resources>

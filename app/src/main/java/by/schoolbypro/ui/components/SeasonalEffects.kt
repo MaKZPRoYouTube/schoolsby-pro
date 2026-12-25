@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import by.schoolbypro.R
+import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import java.time.LocalDate
@@ -50,6 +51,18 @@ internal fun isNewYearSeason(today: LocalDate = LocalDate.now()): Boolean {
 /** True on January 1–10 when the greeting switches to "Happy New Year!". */
 internal fun isNewYearArrived(today: LocalDate = LocalDate.now()): Boolean =
     today.monthValue == 1 && today.dayOfMonth <= 10
+
+/** Days from [today] until the next January 1 (0 on New Year's Day itself). */
+internal fun daysUntilNextNewYear(today: LocalDate = LocalDate.now()): Int {
+    val thisYear = LocalDate.of(today.year, 1, 1)
+    val target = if (today.isAfter(thisYear)) thisYear.plusYears(1) else thisYear
+    return ChronoUnit.DAYS.between(today, target).toInt()
+}
+
+/** True while the official winter school break runs (per the РБ academic calendar). */
+internal fun isWinterSchoolBreak(today: LocalDate = LocalDate.now()): Boolean =
+    BelarusSchoolCalendar.getStatus(today).holidayType ==
+        BelarusSchoolCalendar.HolidayType.WINTER
 
 private data class SnowflakeParticle(
     val xSeed: Float,
@@ -172,8 +185,40 @@ private fun CrispSnowflakeGlyph(
 }
 
 /**
- * Refined, Apple-HIG-compliant New Year greeting card shown on Home
- * only during Dec 20 – Jan 10.
+ * Static festive garland (decorative, no semantics, no animation): HIG motion
+ * guidance is purposeful motion only, so the bulbs never twinkle on their own.
+ */
+@Composable
+private fun WinterGarlandLights(modifier: Modifier = Modifier) {
+    val bulbColors = listOf(
+        Color(0xFFE5534B),
+        Color(0xFFF2C14E),
+        Color(0xFF4CB782),
+        Color(0xFF5B8DEF),
+        Color(0xFFE56BC1)
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(14) { index ->
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(bulbColors[index % bulbColors.size].copy(alpha = 0.9f))
+            )
+        }
+    }
+}
+
+/**
+ * Winter-holiday greeting card shown on Home during Dec 20 – Jan 10: garland,
+ * New Year countdown before January 1, and — while the official winter school
+ * break runs — the days left of the break per the РБ academic calendar.
  */
 @Composable
 fun NewYearGreetingCard(
@@ -184,45 +229,70 @@ fun NewYearGreetingCard(
 
     val density = LocalUiDensity.current
     val arrived = isNewYearArrived(today)
+    val calendarStatus = remember(today) { BelarusSchoolCalendar.getStatus(today) }
+    val onWinterBreak =
+        calendarStatus.holidayType == BelarusSchoolCalendar.HolidayType.WINTER
+    val daysToNewYear = daysUntilNextNewYear(today)
 
     GlassCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.rowHorizontalPadding, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            WinterGarlandLights(
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+            )
+            Row(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = density.rowHorizontalPadding, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                CrispSnowflakeGlyph(
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(
-                        if (arrived) R.string.new_year_title_arrived else R.string.new_year_title_upcoming
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Text(
-                    text = stringResource(R.string.new_year_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CrispSnowflakeGlyph(
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(
+                            when {
+                                arrived -> R.string.new_year_title_arrived
+                                onWinterBreak -> R.string.winter_break_title
+                                else -> R.string.new_year_title_upcoming
+                            }
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = when {
+                            onWinterBreak -> pluralStringResource(
+                                R.plurals.winter_break_remaining,
+                                calendarStatus.daysRemaining.toInt(),
+                                calendarStatus.daysRemaining.toInt()
+                            )
+                            !arrived && daysToNewYear in 1..31 -> pluralStringResource(
+                                R.plurals.new_year_countdown,
+                                daysToNewYear,
+                                daysToNewYear
+                            )
+                            else -> stringResource(R.string.new_year_subtitle)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                    )
+                }
             }
         }
     }
