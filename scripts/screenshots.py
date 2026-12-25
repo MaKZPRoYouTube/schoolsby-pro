@@ -21,6 +21,8 @@ TABS = [
 
 DEADLINE = time.time() + 20 * 60
 SHOTS = []
+SERIAL = "emulator-5554"
+APK_PATH = None
 
 
 def log(message):
@@ -79,20 +81,24 @@ def restart_emulator():
         emulator = os.path.join(sdk, "emulator", "emulator")
     log("restarting emulator")
     try:
-        subprocess.run(["adb", "emu", "kill"], check=False, capture_output=True, timeout=10)
+        subprocess.run(["adb", "-s", SERIAL, "emu", "kill"], check=False, capture_output=True, timeout=10)
     except Exception:
         pass
+    time.sleep(2)
     proc = subprocess.Popen(
-        [emulator, "-avd", avd_name, "-no-window", "-gpu", "swiftshader",
+        [emulator, "-avd", avd_name, "-no-window", "-gpu", "swiftshader_indirect",
          "-noaudio", "-no-boot-anim", "-no-snapshot"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
     deadline = min(DEADLINE, time.time() + 180)
     while time.time() < deadline:
+        if proc.poll() is not None:
+            log("emulator exited during restart")
+            return False
         try:
             out = subprocess.run(
-                ["adb", "shell", "getprop", "sys.boot_completed"],
+                ["adb", "-s", SERIAL, "shell", "getprop", "sys.boot_completed"],
                 capture_output=True, timeout=10,
             ).stdout.strip()
         except Exception:
@@ -100,11 +106,29 @@ def restart_emulator():
         if out == b"1":
             log("emulator restarted")
             return True
-        if proc.poll() is not None:
-            log("emulator exited during restart")
-            return False
         time.sleep(3)
     log("emulator restart timed out")
+    return False
+
+
+def reinstall_apk():
+    """Wait until PackageManager sees our package after a restart; reinstall if missing."""
+    deadline = min(DEADLINE, time.time() + 90)
+    while time.time() < deadline:
+        try:
+            out = subprocess.run(
+                ["adb", "-s", SERIAL, "shell", "pm", "path", PACKAGE],
+                capture_output=True, timeout=10,
+            ).stdout.strip()
+        except Exception:
+            out = b""
+        if out:
+            return True
+        time.sleep(2)
+    if APK_PATH:
+        log("package missing after restart, reinstalling")
+        adb("install", "-r", APK_PATH)
+        return True
     return False
 
 
@@ -162,8 +186,7 @@ def tap_navigation_slot(slot):
     return True
 
 
-def run(theme):
-    SHOTS.clear()
+def enter_demo(theme):
     shell("cmd uimode night " + ("yes" if theme == "dark" else "no"))
     shell("pm clear " + PACKAGE)
     shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
@@ -195,25 +218,41 @@ def run(theme):
             break
     if not app_visible:
         raise RuntimeError("Demo mode did not reach the app navigation UI.")
+
+
+def capture_tab(theme, index, name, slot):
+    if not tap_navigation_slot(slot):
+        raise RuntimeError(f"Tab was not found: {name}")
+    time.sleep(2)
+    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
+    raw = shell("cat /sdcard/ui.xml", check=False)
+    try:
+        nodes = list(ET.fromstring(raw).iter("node"))
+        app_nodes = [node for node in nodes if node.get("package") == PACKAGE]
+    except ET.ParseError:
+        app_nodes = []
+    if not app_nodes:
+        raise RuntimeError(f"App UI was not visible after tab: {name}")
+    shot(f"{theme}-{index}-{name}")
+    shell("input swipe 540 1800 540 700 400", check=False)
+    time.sleep(2)
+    shot(f"{theme}-{index}-{name}-scrolled")
+    shell("input swipe 540 700 540 1800 200", check=False)
+    time.sleep(2)
+
+
+def run(theme):
+    SHOTS.clear()
+    enter_demo(theme)
     for index, (name, slot) in enumerate(TABS, 1):
-        if not tap_navigation_slot(slot):
-            raise RuntimeError(f"Tab was not found: {name}")
-        time.sleep(2)
-        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
-        raw = shell("cat /sdcard/ui.xml", check=False)
         try:
-            nodes = list(ET.fromstring(raw).iter("node"))
-            app_nodes = [node for node in nodes if node.get("package") == PACKAGE]
-        except ET.ParseError:
-            app_nodes = []
-        if not app_nodes:
-            raise RuntimeError(f"App UI was not visible after tab: {name}")
-        shot(f"{theme}-{index}-{name}")
-        shell("input swipe 540 1800 540 700 400", check=False)
-        time.sleep(2)
-        shot(f"{theme}-{index}-{name}-scrolled")
-        shell("input swipe 540 700 540 1800 200", check=False)
-        time.sleep(2)
+            capture_tab(theme, index, name, slot)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as error:
+            log(f"{theme}-{name}: device lost ({error}); restarting emulator and resuming")
+            if not restart_emulator() or not reinstall_apk():
+                raise
+            enter_demo(theme)
+            capture_tab(theme, index, name, slot)
     if not SHOTS:
         raise RuntimeError("No screenshots were captured.")
     log(f"{theme}: captured {len(SHOTS)} shots")
@@ -223,7 +262,8 @@ os.makedirs(OUT, exist_ok=True)
 apks = glob.glob("app/build/outputs/apk/debug/*.apk")
 if not apks:
     raise SystemExit("Debug APK not found; run ./gradlew assembleDebug first.")
-adb("install", "-r", apks[0])
+APK_PATH = apks[0]
+adb("install", "-r", APK_PATH)
 # Static frames: the app honours "Remove animations", and uiautomator needs an idle UI.
 for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell(f"settings put global {key} 0")
