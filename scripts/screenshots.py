@@ -10,11 +10,11 @@ import xml.etree.ElementTree as ET
 PACKAGE = "by.schoolbypro.debug"
 OUT = "screenshots"
 TABS = [
-    ("home", "Главная|Home|Today"),
-    ("diary", "Дневник|Diary|nav_diary"),
-    ("report", "Табель|Report.*"),
-    ("subjects", "Предметы|Subjects"),
-    ("profile", "Профиль|Profile"),
+    ("home", 0),
+    ("diary", 1),
+    ("report", 2),
+    ("subjects", 3),
+    ("profile", 4),
 ]
 
 
@@ -78,6 +78,16 @@ def tap(pattern, attempts=4):
     return False
 
 
+def tap_navigation_slot(slot):
+    centers = (108, 324, 540, 756, 972)
+    if slot not in range(len(centers)):
+        return False
+    shell(f"input tap {centers[slot]} 2376")
+    log(f"tapped navigation slot {slot} at {centers[slot]},2376")
+    time.sleep(4)
+    return True
+
+
 def run(theme):
     shell("cmd uimode night " + ("yes" if theme == "dark" else "no"))
     shell("pm clear " + PACKAGE)
@@ -99,9 +109,18 @@ def run(theme):
     if not app_nodes:
         raise RuntimeError("App UI was not visible after entering demo mode.")
     log(f"app UI visible with {len(app_nodes)} nodes")
-    for index, (name, pattern) in enumerate(TABS, 1):
-        if not tap(pattern):
+    for index, (name, slot) in enumerate(TABS, 1):
+        if not tap_navigation_slot(slot):
             raise RuntimeError(f"Tab was not found: {name}")
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
+        raw = shell("cat /sdcard/ui.xml", check=False)
+        try:
+            nodes = list(ET.fromstring(raw).iter("node"))
+            app_nodes = [node for node in nodes if node.get("package") == PACKAGE]
+        except ET.ParseError:
+            app_nodes = []
+        if not app_nodes:
+            raise RuntimeError(f"App left foreground after tab: {name}")
         shot(f"{theme}-{index}-{name}")
         shell("input swipe 540 1800 540 700 400")
         time.sleep(2)
