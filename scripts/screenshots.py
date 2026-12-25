@@ -19,6 +19,7 @@ TABS = [
 
 
 DEADLINE = time.time() + 20 * 60
+SHOTS = []
 
 
 def log(message):
@@ -28,16 +29,36 @@ def log(message):
         f.write(line + "\n")
 
 
+def _reconnect():
+    for args in (("reconnect",), ("wait-for-device",)):
+        try:
+            subprocess.run(["adb", *args], check=False, capture_output=True, timeout=15)
+        except Exception:
+            pass
+
+
 def adb(*args, check=True, timeout=90):
     if time.time() > DEADLINE:
         raise SystemExit("Out of time")
-    try:
-        return subprocess.run(["adb", *args], check=check, capture_output=True, timeout=timeout).stdout
-    except subprocess.TimeoutExpired:
-        log("adb timed out: " + " ".join(args))
-        if check:
-            raise
-        return b""
+    attempts = 3 if check else 1
+    error = None
+    for attempt in range(attempts):
+        try:
+            return subprocess.run(
+                ["adb", *args], check=check, capture_output=True, timeout=timeout
+            ).stdout
+        except subprocess.TimeoutExpired as exc:
+            log("adb timed out: " + " ".join(args))
+            error = exc
+        except subprocess.CalledProcessError as exc:
+            log(f"adb failed ({exc.returncode}): " + " ".join(args))
+            error = exc
+        if attempt + 1 < attempts:
+            time.sleep(2)
+            _reconnect()
+    if check:
+        raise error
+    return b""
 
 
 def shell(command, check=True):
@@ -46,8 +67,18 @@ def shell(command, check=True):
 
 def shot(name):
     log("shot " + name)
+    try:
+        data = adb("exec-out", "screencap", "-p")
+    except Exception as error:
+        log(f"shot {name} failed: {error}")
+        return False
+    if not data:
+        log(f"shot {name} failed: empty screencap")
+        return False
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
-        f.write(adb("exec-out", "screencap", "-p"))
+        f.write(data)
+    SHOTS.append(name)
+    return True
 
 
 def tap(pattern, attempts=4):
@@ -89,6 +120,7 @@ def tap_navigation_slot(slot):
 
 
 def run(theme):
+    SHOTS.clear()
     shell("cmd uimode night " + ("yes" if theme == "dark" else "no"))
     shell("pm clear " + PACKAGE)
     shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
@@ -134,11 +166,14 @@ def run(theme):
         if not app_nodes:
             raise RuntimeError(f"App UI was not visible after tab: {name}")
         shot(f"{theme}-{index}-{name}")
-        shell("input swipe 540 1800 540 700 400")
+        shell("input swipe 540 1800 540 700 400", check=False)
         time.sleep(2)
         shot(f"{theme}-{index}-{name}-scrolled")
-        shell("input swipe 540 700 540 1800 200")
+        shell("input swipe 540 700 540 1800 200", check=False)
         time.sleep(2)
+    if not SHOTS:
+        raise RuntimeError("No screenshots were captured.")
+    log(f"{theme}: captured {len(SHOTS)} shots")
 
 
 os.makedirs(OUT, exist_ok=True)
@@ -159,6 +194,6 @@ try:
             failed_themes.append(theme)
 finally:
     with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
-        f.write(adb("logcat", "-d", "-t", "5000", check=False))
+        f.write(adb("logcat", "-d", "-t", "5000", check=False, timeout=30))
 if failed_themes:
     raise SystemExit(f"Screenshot capture failed for: {', '.join(failed_themes)}")
