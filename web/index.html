@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+  <meta name="description" content="Scholar — электронный дневник для iPhone, iPad, Mac и ПК: расписание, отметки, прогноз и календарь учебного года Беларуси. Зимнее праздничное обновление.">
+  <title>Scholar — дневник</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Перейти к содержимому</a>
+  <canvas id="snow" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.6-9.3-9A5.4 5.4 0 0 1 12 6.2 5.4 5.4 0 0 1 21.3 12C19 16.4 12 21 12 21Z"/><path d="M12 3v4M12 17v4M5 12H2M22 12h-3"/></svg>
+      </span>
+      <span class="brand-name">Scholar</span>
+      <span class="demo-pill" data-i18n="demo">Демо-режим</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar glass" data-i18n-aria="nav_label" aria-label="Навигация">
+      <button type="button" class="nav-item" data-tab="home" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+        <span data-i18n="tab_home">Главная</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="diary">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        <span data-i18n="tab_diary">Дневник</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="report">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9.5h18M3 15h18M9.5 9.5V21M15.5 9.5V21"/></svg>
+        <span data-i18n="tab_report">Табель</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="subjects">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span data-i18n="tab_subjects">Предметы</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="profile">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.4 4-5 7.5-5s6.3 1.6 7.5 5"/></svg>
+        <span data-i18n="tab_profile">Профиль</span>
+      </button>
+      <p class="sidebar-foot" data-i18n="sidebar_foot">Зимнее обновление · iOS 27 Liquid Glass</p>
+    </nav>
+
+    <main id="main" class="main" tabindex="-1">
+      <!-- HOME -->
+      <section class="view" id="view-home" aria-labelledby="home-title">
+        <h1 id="home-title" class="large-title" data-i18n="tab_home">Главная</h1>
+        <p class="subtitle" id="home-subtitle"></p>
+
+        <article class="card winter-card" id="winter-card" hidden>
+          <div class="garland" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="winter-row">
+            <span class="winter-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2v20M4 6l16 12M20 6L4 18"/><path d="M12 2l-2.5 3M12 2l2.5 3M12 22l-2.5-3M12 22l2.5-3"/></svg>
+            </span>
+            <div>
+              <h2 id="winter-title"></h2>
+              <p id="winter-text"></p>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2 data-i18n="today">Сегодня</h2>
+          <ul class="lesson-list" id="today-lessons"></ul>
+        </article>
+
+        <article class="card">
+          <h2 data-i18n="quarter_gpa">Средний балл четверти</h2>
+          <p class="gpa" id="home-gpa">—</p>
+          <p class="muted" id="home-calendar-status"></p>
+        </article>
+
+        <article class="card">
+          <h2 data-i18n="marks_feed">Последние отметки</h2>
+          <ul class="feed-list" id="marks-feed"></ul>
+        </article>
+      </section>
+
+      <!-- DIARY -->
+      <section class="view" id="view-diary" aria-labelledby="diary-title" hidden>
+        <h1 id="diary-title" class="large-title" data-i18n="tab_diary">Дневник</h1>
+        <div class="week-controls" role="group" aria-label="Неделя">
+          <button type="button" class="glass-btn" id="week-prev" data-i18n-aria="prev_week" aria-label="Предыдущая неделя">‹</button>
+          <button type="button" class="glass-btn wide" id="week-today" data-i18n="this_week">Эта неделя</button>
+          <button type="button" class="glass-btn" id="week-next" data-i18n-aria="next_week" aria-label="Следующая неделя">›</button>
+        </div>
+        <p class="week-label" id="week-label"></p>
+        <div id="diary-days"></div>
+      </section>
+
+      <!-- REPORT -->
+      <section class="view" id="view-report" aria-labelledby="report-title" hidden>
+        <h1 id="report-title" class="large-title" data-i18n="tab_report">Табель</h1>
+        <div class="card table-wrap">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="subject">Предмет</th>
+                <th scope="col">I</th><th scope="col">II</th><th scope="col">III</th><th scope="col">IV</th>
+                <th scope="col" data-i18n="year">Год</th>
+              </tr>
+            </thead>
+            <tbody id="report-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SUBJECTS -->
+      <section class="view" id="view-subjects" aria-labelledby="subjects-title" hidden>
+        <h1 id="subjects-title" class="large-title" data-i18n="tab_subjects">Предметы</h1>
+        <div class="card">
+          <h2 data-i18n="forecast_target">Цель четверти</h2>
+          <div class="segmented" role="group" id="target-segment" data-i18n-aria="forecast_target" aria-label="Цель четверти">
+            <button type="button" data-target="8">8</button>
+            <button type="button" data-target="9" aria-pressed="true">9</button>
+            <button type="button" data-target="10">10</button>
+          </div>
+          <p class="muted" data-i18n="forecast_hint">Сколько десяток понадобится, чтобы достичь цели.</p>
+        </div>
+        <div id="subject-cards" class="subject-grid"></div>
+      </section>
+
+      <!-- PROFILE -->
+      <section class="view" id="view-profile" aria-labelledby="profile-title" hidden>
+        <h1 id="profile-title" class="large-title" data-i18n="tab_profile">Профиль</h1>
+        <article class="card profile-head">
+          <span class="avatar" aria-hidden="true">АС</span>
+          <div>
+            <h2>Аня Соколова</h2>
+            <p class="muted" data-i18n="profile_demo_note">Демо-ученица · 9 «Б» класс</p>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2 data-i18n="appearance">Оформление</h2>
+          <div class="setting-row">
+            <span data-i18n="theme">Тема</span>
+            <div class="segmented small" role="group" id="theme-segment" aria-label="Тема">
+              <button type="button" data-theme-value="system" data-i18n="theme_system">Авто</button>
+              <button type="button" data-theme-value="light" data-i18n="theme_light">Светлая</button>
+              <button type="button" data-theme-value="dark" data-i18n="theme_dark">Тёмная</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span data-i18n="language">Язык</span>
+            <div class="segmented small" role="group" id="lang-segment" aria-label="Язык / Language">
+              <button type="button" data-lang-value="ru">Русский</button>
+              <button type="button" data-lang-value="be">Беларуская</button>
+              <button type="button" data-lang-value="en">English</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span id="snow-label" data-i18n="snowfall">Снегопад</span>
+            <button type="button" class="switch" id="snow-switch" role="switch" aria-checked="true" aria-labelledby="snow-label"></button>
+          </div>
+          <div class="setting-row">
+            <span id="motion-label" data-i18n="reduce_motion">Уменьшить движение</span>
+            <button type="button" class="switch" id="motion-switch" role="switch" aria-checked="false" aria-labelledby="motion-label"></button>
+          </div>
+          <div class="setting-row last">
+            <span id="contrast-label" data-i18n="high_contrast">Высокий контраст</span>
+            <button type="button" class="switch" id="contrast-switch" role="switch" aria-checked="false" aria-labelledby="contrast-label"></button>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2 data-i18n="about_web">О веб-версии</h2>
+          <p class="muted" data-i18n="about_web_text">Веб-приложение работает на iPhone, iPad, Mac и ПК. Оно показывает демо-данные: портал schools.by не предоставляет публичный CORS API, поэтому настоящий вход выполняется в Android-приложении Scholar.</p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <nav class="tabbar glass" data-i18n-aria="nav_label" aria-label="Навигация">
+    <button type="button" class="tab-item" data-tab="home" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+      <span data-i18n="tab_home">Главная</span>
+    </button>
+    <button type="button" class="tab-item" data-tab="diary">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      <span data-i18n="tab_diary">Дневник</span>
+    </button>
+    <button type="button" class="tab-item" data-tab="report">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9.5h18M3 15h18M9.5 9.5V21M15.5 9.5V21"/></svg>
+      <span data-i18n="tab_report">Табель</span>
+    </button>
+    <button type="button" class="tab-item" data-tab="subjects">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <span data-i18n="tab_subjects">Предметы</span>
+    </button>
+    <button type="button" class="tab-item" data-tab="profile">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.4 4-5 7.5-5s6.3 1.6 7.5 5"/></svg>
+      <span data-i18n="tab_profile">Профиль</span>
+    </button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>

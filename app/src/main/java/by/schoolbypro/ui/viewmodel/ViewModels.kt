@@ -361,6 +361,27 @@ private data class HomeCombinedInput(
     val completedKeys: Set<String>
 )
 
+/**
+ * Applies [compute] to the current value of this flow and publishes the result
+ * without ever overwriting a newer state with a stale snapshot.
+ *
+ * [compute] may suspend (e.g. run on a background dispatcher) while other
+ * writers update this flow based on the *fresh* value. A plain
+ * `value = compute(snapshot)` assignment would then revert those newer
+ * updates — on the home screen that surfaced as a sync indicator stuck on
+ * (`isSyncing` restored from the pre-sync snapshot). Instead the result is
+ * published with [compareAndSet]; on contention [compute] retry-runs against
+ * the newer snapshot, preserving the intervening fields.
+ */
+internal suspend fun <T> MutableStateFlow<T>.updateWithRecompute(
+    compute: suspend (current: T) -> T
+) {
+    do {
+        val snapshot = value
+        val updated = compute(snapshot)
+    } while (!compareAndSet(snapshot, updated))
+}
+
 class HomeViewModel(
     private val repository: SchoolsByRepository
 ) : ViewModel() {
@@ -425,17 +446,19 @@ class HomeViewModel(
         ) { allDays, dbSummaries, unseenKeys, completedKeys ->
             HomeCombinedInput(allDays, dbSummaries, unseenKeys, completedKeys)
         }.onEach { input ->
-            val currentSnapshot = _uiState.value
-            val updated = withContext(Dispatchers.Default) {
-                computeHomeSnapshot(
-                    current = currentSnapshot,
-                    allDays = input.allDays,
-                    dbSummaries = input.dbSummaries,
-                    unseenKeys = input.unseenKeys,
-                    completedKeys = input.completedKeys
-                )
+            // Recompute if the state changed while we were off the main thread;
+            // a plain assignment would revert e.g. isSyncing back to true.
+            _uiState.updateWithRecompute { currentSnapshot ->
+                withContext(Dispatchers.Default) {
+                    computeHomeSnapshot(
+                        current = currentSnapshot,
+                        allDays = input.allDays,
+                        dbSummaries = input.dbSummaries,
+                        unseenKeys = input.unseenKeys,
+                        completedKeys = input.completedKeys
+                    )
+                }
             }
-            _uiState.value = updated
         }.launchIn(viewModelScope)
     }
 

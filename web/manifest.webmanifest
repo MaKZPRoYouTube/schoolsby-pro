@@ -1,0 +1,18 @@
+{
+  "name": "Scholar — электронный дневник",
+  "short_name": "Scholar",
+  "description": "Дневник, отметки, прогноз и календарь учебного года Беларуси для iPhone, iPad, Mac и ПК.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#007aff",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 import glob
 import os
 import re
+import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -19,6 +20,9 @@ TABS = [
 
 
 DEADLINE = time.time() + 20 * 60
+SHOTS = []
+SERIAL = "emulator-5554"
+APK_PATH = None
 
 
 def log(message):
@@ -28,26 +32,120 @@ def log(message):
         f.write(line + "\n")
 
 
+def _reconnect():
+    for args in (("reconnect",), ("wait-for-device",)):
+        try:
+            subprocess.run(["adb", *args], check=False, capture_output=True, timeout=15)
+        except Exception:
+            pass
+
+
 def adb(*args, check=True, timeout=90):
     if time.time() > DEADLINE:
         raise SystemExit("Out of time")
-    try:
-        return subprocess.run(["adb", *args], check=check, capture_output=True, timeout=timeout).stdout
-    except subprocess.TimeoutExpired:
-        log("adb timed out: " + " ".join(args))
-        if check:
-            raise
-        return b""
+    attempts = 3 if check else 1
+    error = None
+    for attempt in range(attempts):
+        try:
+            return subprocess.run(
+                ["adb", *args], check=check, capture_output=True, timeout=timeout
+            ).stdout
+        except subprocess.TimeoutExpired as exc:
+            log("adb timed out: " + " ".join(args))
+            error = exc
+        except subprocess.CalledProcessError as exc:
+            log(f"adb failed ({exc.returncode}): " + " ".join(args))
+            error = exc
+        if attempt + 1 < attempts:
+            time.sleep(2)
+            _reconnect()
+    if check:
+        raise error
+    return b""
 
 
 def shell(command, check=True):
     return adb("shell", command, check=check)
 
 
+def restart_emulator():
+    """Relaunch the CI emulator after it died mid-run (SwiftShader exits on runners)."""
+    avd_name = os.environ.get("ANDROID_AVD_NAME", "test")
+    avd_home = os.environ.get("ANDROID_AVD_HOME", os.path.expanduser("~/.android/avd"))
+    if not os.path.isdir(os.path.join(avd_home, avd_name + ".avd")):
+        log("restart_emulator: AVD not found, cannot restart")
+        return False
+    emulator = shutil.which("emulator")
+    if not emulator:
+        sdk = os.environ.get("ANDROID_HOME", "/usr/local/lib/android/sdk")
+        emulator = os.path.join(sdk, "emulator", "emulator")
+    log("restarting emulator")
+    try:
+        subprocess.run(["adb", "-s", SERIAL, "emu", "kill"], check=False, capture_output=True, timeout=10)
+    except Exception:
+        pass
+    time.sleep(2)
+    proc = subprocess.Popen(
+        [emulator, "-avd", avd_name, "-no-window", "-gpu", "swiftshader_indirect",
+         "-noaudio", "-no-boot-anim", "-no-snapshot"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = min(DEADLINE, time.time() + 180)
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            log("emulator exited during restart")
+            return False
+        try:
+            out = subprocess.run(
+                ["adb", "-s", SERIAL, "shell", "getprop", "sys.boot_completed"],
+                capture_output=True, timeout=10,
+            ).stdout.strip()
+        except Exception:
+            out = b""
+        if out == b"1":
+            log("emulator restarted")
+            return True
+        time.sleep(3)
+    log("emulator restart timed out")
+    return False
+
+
+def reinstall_apk():
+    """Wait until PackageManager sees our package after a restart; reinstall if missing."""
+    deadline = min(DEADLINE, time.time() + 90)
+    while time.time() < deadline:
+        try:
+            out = subprocess.run(
+                ["adb", "-s", SERIAL, "shell", "pm", "path", PACKAGE],
+                capture_output=True, timeout=10,
+            ).stdout.strip()
+        except Exception:
+            out = b""
+        if out:
+            return True
+        time.sleep(2)
+    if APK_PATH:
+        log("package missing after restart, reinstalling")
+        adb("install", "-r", APK_PATH)
+        return True
+    return False
+
+
 def shot(name):
     log("shot " + name)
+    try:
+        data = adb("exec-out", "screencap", "-p")
+    except Exception as error:
+        log(f"shot {name} failed: {error}")
+        return False
+    if not data:
+        log(f"shot {name} failed: empty screencap")
+        return False
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
-        f.write(adb("exec-out", "screencap", "-p"))
+        f.write(data)
+    SHOTS.append(name)
+    return True
 
 
 def tap(pattern, attempts=4):
@@ -88,7 +186,7 @@ def tap_navigation_slot(slot):
     return True
 
 
-def run(theme):
+def enter_demo(theme):
     shell("cmd uimode night " + ("yes" if theme == "dark" else "no"))
     shell("pm clear " + PACKAGE)
     shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
@@ -120,45 +218,70 @@ def run(theme):
             break
     if not app_visible:
         raise RuntimeError("Demo mode did not reach the app navigation UI.")
+
+
+def capture_tab(theme, index, name, slot):
+    if not tap_navigation_slot(slot):
+        raise RuntimeError(f"Tab was not found: {name}")
+    time.sleep(2)
+    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
+    raw = shell("cat /sdcard/ui.xml", check=False)
+    try:
+        nodes = list(ET.fromstring(raw).iter("node"))
+        app_nodes = [node for node in nodes if node.get("package") == PACKAGE]
+    except ET.ParseError:
+        app_nodes = []
+    if not app_nodes:
+        raise RuntimeError(f"App UI was not visible after tab: {name}")
+    shot(f"{theme}-{index}-{name}")
+    shell("input swipe 540 1800 540 700 400", check=False)
+    time.sleep(2)
+    shot(f"{theme}-{index}-{name}-scrolled")
+    shell("input swipe 540 700 540 1800 200", check=False)
+    time.sleep(2)
+
+
+def run(theme):
+    SHOTS.clear()
+    enter_demo(theme)
     for index, (name, slot) in enumerate(TABS, 1):
-        if not tap_navigation_slot(slot):
-            raise RuntimeError(f"Tab was not found: {name}")
-        time.sleep(2)
-        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
-        raw = shell("cat /sdcard/ui.xml", check=False)
         try:
-            nodes = list(ET.fromstring(raw).iter("node"))
-            app_nodes = [node for node in nodes if node.get("package") == PACKAGE]
-        except ET.ParseError:
-            app_nodes = []
-        if not app_nodes:
-            raise RuntimeError(f"App UI was not visible after tab: {name}")
-        shot(f"{theme}-{index}-{name}")
-        shell("input swipe 540 1800 540 700 400")
-        time.sleep(2)
-        shot(f"{theme}-{index}-{name}-scrolled")
-        shell("input swipe 540 700 540 1800 200")
-        time.sleep(2)
+            capture_tab(theme, index, name, slot)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as error:
+            log(f"{theme}-{name}: device lost ({error}); restarting emulator and resuming")
+            if not restart_emulator() or not reinstall_apk():
+                raise
+            enter_demo(theme)
+            capture_tab(theme, index, name, slot)
+    if not SHOTS:
+        raise RuntimeError("No screenshots were captured.")
+    log(f"{theme}: captured {len(SHOTS)} shots")
 
 
 os.makedirs(OUT, exist_ok=True)
 apks = glob.glob("app/build/outputs/apk/debug/*.apk")
 if not apks:
     raise SystemExit("Debug APK not found; run ./gradlew assembleDebug first.")
-adb("install", "-r", apks[0])
+APK_PATH = apks[0]
+adb("install", "-r", APK_PATH)
 # Static frames: the app honours "Remove animations", and uiautomator needs an idle UI.
 for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell(f"settings put global {key} 0")
 try:
     failed_themes = []
     for theme in ("light", "dark"):
-        try:
-            run(theme)
-        except Exception as error:
-            log(f"{theme} failed: {error}")
-            failed_themes.append(theme)
+        for attempt in range(1, 4):
+            try:
+                run(theme)
+                break
+            except Exception as error:
+                log(f"{theme} attempt {attempt} failed: {error}")
+                if attempt == 3 or not restart_emulator():
+                    failed_themes.append(theme)
+                    break
+                log(f"{theme}: retrying after emulator restart")
 finally:
     with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
-        f.write(adb("logcat", "-d", "-t", "5000", check=False))
+        f.write(adb("logcat", "-d", "-t", "5000", check=False, timeout=30))
 if failed_themes:
     raise SystemExit(f"Screenshot capture failed for: {', '.join(failed_themes)}")

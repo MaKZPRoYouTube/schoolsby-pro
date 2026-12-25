@@ -251,4 +251,17 @@
     <string name="new_year_title_upcoming">З надыходзячым Новым годам!</string>
     <string name="new_year_title_arrived">З Новым годам!</string>
     <string name="new_year_subtitle">Няхай новы год радуе выдатнымі адзнакамі і лёгкай вучобай.</string>
+    <string name="winter_break_title">Зімовыя канікулы!</string>
+    <plurals name="new_year_countdown">
+        <item quantity="one">Да Новага года %d дзень</item>
+        <item quantity="few">Да Новага года %d дні</item>
+        <item quantity="many">Да Новага года %d дзён</item>
+        <item quantity="other">Да Новага года %d дзён</item>
+    </plurals>
+    <plurals name="winter_break_remaining">
+        <item quantity="one">Да канца зімовых канікул %d дзень</item>
+        <item quantity="few">Да канца зімовых канікул %d дні</item>
+        <item quantity="many">Да канца зімовых канікул %d дзён</item>
+        <item quantity="other">Да канца зімовых канікул %d дзён</item>
+    </plurals>
 </resources>
