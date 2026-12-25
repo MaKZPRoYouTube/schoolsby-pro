@@ -89,13 +89,16 @@ def run(theme):
         if not tap(".*(Демо|Demo).*"):
             raise RuntimeError("Demo mode entry was not found.")
     time.sleep(5)
-    resumed = shell(
-        "dumpsys activity activities | grep -m1 mResumedActivity",
-        check=False
-    ).decode(errors="replace").strip()
-    log("resumed activity: " + resumed)
-    if PACKAGE not in resumed:
-        raise RuntimeError("App left foreground after entering demo mode.")
+    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
+    raw = shell("cat /sdcard/ui.xml", check=False)
+    try:
+        nodes = list(ET.fromstring(raw).iter("node"))
+        app_nodes = [node for node in nodes if node.get("package") == PACKAGE]
+    except ET.ParseError:
+        app_nodes = []
+    if not app_nodes:
+        raise RuntimeError("App UI was not visible after entering demo mode.")
+    log(f"app UI visible with {len(app_nodes)} nodes")
     for index, (name, pattern) in enumerate(TABS, 1):
         if not tap(pattern):
             raise RuntimeError(f"Tab was not found: {name}")
