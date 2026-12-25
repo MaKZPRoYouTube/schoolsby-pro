@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [1.0.0-beta33] - 2026-12-25
+
 ### Winter Holidays update + web app
 - Android winter card gets a garland, a New Year countdown with correct
   ru/be/en plurals, and — during the official РБ winter break (Dec 25 – Jan 10)
