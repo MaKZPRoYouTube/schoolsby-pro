@@ -11,7 +11,7 @@ PACKAGE = "by.schoolbypro.debug"
 OUT = "screenshots"
 TABS = [
     ("home", "Главная|Home|Today"),
-    ("diary", "Дневник|Diary"),
+    ("diary", "Дневник|Diary|nav_diary"),
     ("report", "Табель|Report.*"),
     ("subjects", "Предметы|Subjects"),
     ("profile", "Профиль|Profile"),
@@ -60,9 +60,14 @@ def tap(pattern, attempts=4):
         except ET.ParseError:
             nodes = []
         for node in nodes:
-            if node.get("package") != PACKAGE:
-                continue
-            if any(regex.fullmatch(node.get(k, "")) for k in ("text", "content-desc")):
+            text_values = (
+                node.get("text", ""),
+                node.get("content-desc", ""),
+                node.get("resource-id", ""),
+            )
+            if any(regex.search(value) for value in text_values):
+                if node.get("package") not in ("", PACKAGE):
+                    continue
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
                 log(f"tapped {pattern} at {(x1 + x2) // 2},{(y1 + y2) // 2}")
