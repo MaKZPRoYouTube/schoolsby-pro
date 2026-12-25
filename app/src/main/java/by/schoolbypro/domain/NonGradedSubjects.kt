@@ -27,6 +27,8 @@ object NonGradedSubjects {
         if (normalized.isEmpty()) return false
         return normalized in exactNormalizedNames ||
             normalized.contains("классныйчас") ||
-            normalized.contains("класнычас")
+            normalized.contains("класнычас") ||
+            normalized.startsWith("homeroom") ||
+            normalized.contains("classhour")
     }
 }
