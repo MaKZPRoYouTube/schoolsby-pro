@@ -5,7 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Спасибо за отчёт! Не прикладывайте логин, пароль, cookies и персональные данные ребёнка.
+        Отчёт будет виден всем. Не указывайте логин, пароль, cookies, адрес страницы ученика и данные ребёнка.
+        О проблемах безопасности сообщайте [приватно](https://github.com/MaKZPRoYouTube/schoolsby-pro/blob/main/SECURITY.md).
   - type: textarea
     id: description
     attributes:
@@ -27,7 +28,7 @@ body:
     id: version
     attributes:
       label: Версия приложения
-      description: Настройки → О приложении, например 1.0.0-beta32 (33)
+      description: Укажите номер версии и тип сборки, например 1.0.0-beta34 или 1.0.0-rc1-debug.
     validations:
       required: true
   - type: input
@@ -41,6 +42,6 @@ body:
     id: extra
     attributes:
       label: Дополнительно
-      description: Скриншоты, логи, другие детали.
+      description: Укажите, повторяется ли ошибка в демо-режиме. Для скриншотов используйте демо-данные.
     validations:
       required: false
