@@ -35,22 +35,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -142,8 +142,7 @@ fun LoginScreen(
     var showForgotSheet by rememberSaveable { mutableStateOf(false) }
     var showResetWebDialog by rememberSaveable { mutableStateOf(false) }
 
-    val emptyMsg = stringResource(R.string.login_empty_fields)
-    val submit = { viewModel.login(username.text.toString(), password.text.toString(), emptyMsg) }
+    val submit = { viewModel.login(username.text.toString(), password.text.toString()) }
 
     LaunchedEffect(state.isLoggedIn) {
         if (state.isLoggedIn) {
@@ -170,7 +169,10 @@ fun LoginScreen(
     }
 
     if (showForgotSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
         val rimIntensity = resolveRimIntensity(
             increaseContrast = appearance.increaseContrast,
@@ -195,6 +197,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -312,9 +315,9 @@ fun LoginScreen(
                         AppleSegmentedControl(
                             options = listOf("ru", "be", "en"),
                             selected = settingsState.languageCode.takeIf { it != LANGUAGE_SYSTEM }
-                                ?: java.util.Locale.getDefault().language
+                                ?: LocalConfiguration.current.locales[0].language
                                     .takeIf { it in setOf("ru", "be", "en") }
-                                ?: "en",
+                                ?: "ru",
                             onSelect = { settingsViewModel.setLanguageCode(it) },
                             labelProvider = { it.uppercase() },
                             optionTagProvider = { "login_lang_$it" }
@@ -670,7 +673,7 @@ fun LoginScreen(
                                 )
                             }
 
-                            val authError = state.errorRes?.let { stringResource(it) } ?: state.errorMessage
+                            val authError = state.errorRes?.let { stringResource(it) }
                             AnimatedVisibility(
                                 visible = authError != null,
                                 enter = if (appearance.reduceMotion) EnterTransition.None else expandVertically(tween(180)) + fadeIn(tween(180)),

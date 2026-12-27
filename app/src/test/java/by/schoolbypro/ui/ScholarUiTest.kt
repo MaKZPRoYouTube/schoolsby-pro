@@ -123,8 +123,8 @@ class ScholarUiTest {
     }
 
     @Test
-    @Config(qualifiers = "be-w800dp-h600dp-land-night")
-    fun `tablet navigation responds to touch on all five tabs`() {
+    @Config(qualifiers = "be-w320dp-h568dp-port-night")
+    fun `compact bottom navigation responds to touch on all five tabs`() {
         val selection = mutableIntStateOf(0)
         compose.setContent {
             SchoolByTheme(reduceMotion = true, reduceTransparency = true) {

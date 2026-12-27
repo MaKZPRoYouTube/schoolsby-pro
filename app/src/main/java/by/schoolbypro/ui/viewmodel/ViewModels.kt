@@ -1,8 +1,10 @@
 package by.schoolbypro.ui.viewmodel
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import by.schoolbypro.R
 import by.schoolbypro.data.model.AppError
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.NewsItem
@@ -179,8 +181,7 @@ class SettingsViewModel(
 data class AuthUiState(
     val isLoggedIn: Boolean = false,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
-    val errorRes: Int? = null,
+    @get:StringRes val errorRes: Int? = null,
     val studentName: String? = null,
     val schoolName: String? = null,
     val className: String? = null,
@@ -210,15 +211,16 @@ class AuthViewModel(
     private var pendingUsername: String? = null
     private var pendingPassword: String? = null
 
-    fun login(username: String, pass: String, emptyFieldsMessage: String = "") {
+    fun login(username: String, pass: String) {
+        if (_uiState.value.isLoading) return
         if (username.isBlank() || pass.isBlank()) {
-            _uiState.value = _uiState.value.copy(errorMessage = emptyFieldsMessage, errorRes = null)
+            _uiState.value = _uiState.value.copy(errorRes = R.string.login_empty_fields)
             return
         }
         pendingUsername = username
         pendingPassword = pass
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, errorRes = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, errorRes = null)
             val result = captureResult { repository.login(username, pass) }
             if (result.isSuccess) {
                 pendingUsername = null
@@ -247,7 +249,6 @@ class AuthViewModel(
                 }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = null,
                     errorRes = ex?.toAppError()?.messageRes,
                     showCaptchaDialog = isCaptcha && captchaUrl != null,
                     captchaUrl = captchaUrl
@@ -257,10 +258,11 @@ class AuthViewModel(
     }
 
     fun enterDemoMode() {
+        if (_uiState.value.isLoading) return
         pendingUsername = null
         pendingPassword = null
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, errorRes = null)
             val result = captureResult { repository.enterDemoMode() }
             if (result.isSuccess) {
                 val data = result.getOrThrow()
@@ -277,7 +279,6 @@ class AuthViewModel(
             } else {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = null,
                     errorRes = AppError.DEMO_FAILED.messageRes
                 )
             }
@@ -288,7 +289,6 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(
             showCaptchaDialog = false,
             captchaUrl = null,
-            errorMessage = null,
             errorRes = null
         )
         val user = pendingUsername
