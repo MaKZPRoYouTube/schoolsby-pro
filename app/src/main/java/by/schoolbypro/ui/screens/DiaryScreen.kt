@@ -120,7 +120,7 @@ import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 
 @Composable
 internal fun localizedQuarterTabLabel(quarter: QuarterTab, index: Int): String {
@@ -221,7 +221,7 @@ fun DiaryScreen(
             modifier = Modifier
                 .layerBackdrop(listLayerBackdrop)
                 .graphicsLayer { translationY = refreshShift.toPx() }
-                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
@@ -855,7 +855,7 @@ private fun DiaryLessonRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = lesson.homework ?: "",
+                        text = lesson.homework,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
                             alpha = if (isCompleted) 0.5f else 0.9f

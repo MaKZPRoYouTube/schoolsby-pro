@@ -88,7 +88,7 @@ object UpdateChecker {
             .build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
-            val body = response.body?.string() ?: return@use null
+            val body = response.body.string()
             JSONObject(body).optString("tag_name").takeIf { it.isNotBlank() }
         }
     }

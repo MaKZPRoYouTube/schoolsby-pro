@@ -244,7 +244,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Cache-only database: known migrations preserve data, while anything older
                     // is rebuilt from the portal instead of crashing startup with a
                     // missing-migration IllegalStateException.
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = false)
                     .build()
                 INSTANCE = instance
                 instance

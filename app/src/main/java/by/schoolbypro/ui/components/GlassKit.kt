@@ -49,7 +49,7 @@ import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeChild
+import dev.chrisbanes.haze.hazeEffect
 
 /**
  * Shared geometry and optics for the Liquid Glass language.
@@ -330,7 +330,7 @@ fun rememberGlassHazeStyle(
  *
  * 1. API 31+ (`io.github.kyant0:backdrop`): live `drawBackdrop` with `vibrancy()`, clarity-calibrated
  *    `blur()`, and `lens()` refraction (AGSL shader on API 33+, RenderEffect blur/vibrancy on API 31–32).
- * 2. Fallback (`dev.chrisbanes.haze`): live `hazeChild` blur when [hazeState] is provided.
+ * 2. Fallback (`dev.chrisbanes.haze`): live `hazeEffect` blur when [hazeState] is provided.
  * 3. Reduced motion / contrast / legacy fallback: calibrated translucent or solid surface fill.
  */
 @OptIn(ExperimentalHazeApi::class)
@@ -440,7 +440,7 @@ fun Modifier.liquidGlassBackdrop(
                         }
                     }
                 )
-                blurHazeState != null -> Modifier.hazeChild(blurHazeState, hazeStyle) {
+                blurHazeState != null -> Modifier.hazeEffect(blurHazeState, hazeStyle) {
                     inputScale = HazeInputScale.Fixed(0.5f)
                 }
                 else -> Modifier

@@ -76,7 +76,7 @@ import by.schoolbypro.ui.components.LocalAmbientBackdrop
 import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -197,7 +197,7 @@ fun NewsScreen(
                     state = listState,
                     modifier = Modifier
                         .layerBackdrop(newsLayerBackdrop)
-                        .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                        .hazeSource(topBarHaze)
                         .fillMaxSize()
                         .widthIn(max = 640.dp)
                         .align(Alignment.TopCenter),

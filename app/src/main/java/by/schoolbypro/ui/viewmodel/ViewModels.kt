@@ -11,7 +11,6 @@ import by.schoolbypro.data.model.NewsItem
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.network.CaptchaRequiredException
-import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
@@ -238,19 +237,15 @@ class AuthViewModel(
                 runCatching { repository.syncNews() }
             } else {
                 val ex = result.exceptionOrNull()
-                val isCaptcha = ex is CaptchaRequiredException
-                val captchaUrl = if (isCaptcha) {
-                    (ex as? CaptchaRequiredException)?.captchaUrl
-                        ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-                } else {
+                val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+                if (captchaUrl == null) {
                     pendingUsername = null
                     pendingPassword = null
-                    null
                 }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     errorRes = ex?.toAppError()?.messageRes,
-                    showCaptchaDialog = isCaptcha && captchaUrl != null,
+                    showCaptchaDialog = captchaUrl != null,
                     captchaUrl = captchaUrl
                 )
             }
@@ -566,15 +561,14 @@ class HomeViewModel(
                     ?: Result.failure(java.io.IOException("Sync timed out"))
                 val ex = result.exceptionOrNull() ?: profileFailure
                 val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
-                val needsVerification = ex is CaptchaRequiredException && captchaUrl != null
                 val isExpired = ex is SessionExpiredException
                 _uiState.value = _uiState.value.copy(
                     isSyncing = false,
                     syncError = null,
                     syncErrorRes = ex?.toAppError()?.messageRes,
-                    showCaptchaDialog = needsVerification && !silent,
+                    showCaptchaDialog = captchaUrl != null && !silent,
                     captchaUrl = captchaUrl,
-                    verificationNeeded = needsVerification && silent,
+                    verificationNeeded = captchaUrl != null && silent,
                     sessionExpired = isExpired,
                     studentName = repository.getStudentName(),
                     className = repository.getClassName(),
@@ -927,22 +921,16 @@ class DiaryViewModel(
             if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
                 val ex = result.exceptionOrNull()
-                val isCaptcha = ex is CaptchaRequiredException
-                val captchaUrl = if (isCaptcha) {
-                    (ex as? CaptchaRequiredException)?.captchaUrl
-                        ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-                } else {
-                    null
-                }
+                val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
                 val isExpired = ex is SessionExpiredException
                 updateState {
                     it.copy(
                         isSyncing = false,
                         syncError = null,
                         syncErrorRes = ex?.toAppError()?.messageRes,
-                        showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                        showCaptchaDialog = captchaUrl != null && !silent,
                         captchaUrl = captchaUrl,
-                        verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                        verificationNeeded = captchaUrl != null && silent,
                         sessionExpired = isExpired
                     )
                 }
@@ -1167,12 +1155,8 @@ class AnalyticsViewModel(
             _uiState.value = _uiState.value.copy(isSyncingTermMarks = true, syncError = null, syncErrorRes = null)
             val result = captureResult { repository.syncTermMarks() }
             val ex = result.exceptionOrNull()
-            val isCaptcha = ex is CaptchaRequiredException
-            val captchaUrl = if (isCaptcha) {
-                (ex as CaptchaRequiredException).captchaUrl
-                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-            } else null
-            if (isCaptcha) {
+            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+            if (captchaUrl != null) {
                 pendingCaptchaAction = { syncTermMarks(silent) }
             } else if (ex == null) {
                 pendingCaptchaAction = null
@@ -1181,9 +1165,9 @@ class AnalyticsViewModel(
                 isSyncingTermMarks = false,
                 syncError = null,
                 syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                showCaptchaDialog = captchaUrl != null && !silent,
                 captchaUrl = captchaUrl,
-                verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                verificationNeeded = captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException,
                 gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
             )
@@ -1201,12 +1185,8 @@ class AnalyticsViewModel(
             )
             val result = captureResult { repository.syncAllWeeksForQuarter(qId) }
             val ex = result.exceptionOrNull()
-            val isCaptcha = ex is CaptchaRequiredException
-            val captchaUrl = if (isCaptcha) {
-                (ex as CaptchaRequiredException).captchaUrl
-                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-            } else null
-            if (isCaptcha) {
+            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+            if (captchaUrl != null) {
                 pendingCaptchaAction = { syncAllWeeks(silent) }
             } else if (ex == null) {
                 pendingCaptchaAction = null
@@ -1215,9 +1195,9 @@ class AnalyticsViewModel(
                 isSyncingWeeks = false,
                 syncError = null,
                 syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                showCaptchaDialog = captchaUrl != null && !silent,
                 captchaUrl = captchaUrl,
-                verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                verificationNeeded = captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException
             )
             // Release the held headline with one settled snapshot for the
@@ -1461,17 +1441,13 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
             _uiState.value = _uiState.value.copy(isRefreshing = true, errorRes = null)
             val result = captureResult { repository.syncNews() }
             val ex = result.exceptionOrNull()
-            val isCaptcha = ex is CaptchaRequiredException
-            val captchaUrl = if (isCaptcha) {
-                (ex as CaptchaRequiredException).captchaUrl
-                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-            } else null
+            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
             _uiState.value = _uiState.value.copy(
                 isRefreshing = false,
                 errorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                showCaptchaDialog = captchaUrl != null && !silent,
                 captchaUrl = captchaUrl,
-                verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                verificationNeeded = captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException
             )
         }

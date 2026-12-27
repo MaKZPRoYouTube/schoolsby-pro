@@ -118,7 +118,7 @@ import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 
 private const val TELEGRAM_CHANNEL_URL = "https://t.me/ScholarBy"
 private const val SUPPORT_ISSUES_URL =
@@ -219,7 +219,7 @@ fun ProfileSettingsScreen(
             modifier = Modifier
                 .testTag("profile_list")
                 .layerBackdrop(listLayerBackdrop)
-                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)

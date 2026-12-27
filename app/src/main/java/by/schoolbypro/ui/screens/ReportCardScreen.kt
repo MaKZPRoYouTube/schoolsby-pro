@@ -76,7 +76,7 @@ import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 
 internal data class MergedReportRow(
     val subject: String,
@@ -150,7 +150,7 @@ fun ReportCardScreen(
             state = listState,
             modifier = Modifier
                 .layerBackdrop(listLayerBackdrop)
-                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)

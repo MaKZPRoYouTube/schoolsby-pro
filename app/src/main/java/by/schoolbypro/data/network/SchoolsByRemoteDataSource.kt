@@ -201,7 +201,7 @@ class SchoolsByRemoteDataSourceImpl(
                 .build()
             runCatching {
                 client.newCall(request).execute().use { response ->
-                    response.body?.string()
+                    response.body.string()
                 }
             }
         }
@@ -218,7 +218,7 @@ class SchoolsByRemoteDataSourceImpl(
         for (attempt in 0..1) {
             client.newCall(requestBuilder()).execute().use { response ->
                 val finalUrl = response.request.url.toString()
-                val html = response.body?.string().orEmpty()
+                val html = response.body.string()
 
                 if (isCaptchaChallenge(finalUrl, html)) {
                     if (attempt == 0) {
@@ -261,7 +261,7 @@ class SchoolsByRemoteDataSourceImpl(
                     var loginPageUrl = "$BASE_URL/login"
                     val loginHtml = client.newCall(getLoginRequest).execute().use { resp ->
                         loginPageUrl = resp.request.url.toString()
-                        val body = resp.body?.string().orEmpty()
+                        val body = resp.body.string()
                         if (!resp.isSuccessful && resp.code >= 400) {
                             return@withContext Result.failure(IOException("HTTP error ${resp.code} loading login page"))
                         }
@@ -319,7 +319,7 @@ class SchoolsByRemoteDataSourceImpl(
                     client.newCall(postRequest).execute().use { response ->
                         responseUrl = response.request.url.toString()
                         responseHost = response.request.url.host
-                        responseBody = response.body?.string().orEmpty()
+                        responseBody = response.body.string()
                         statusCode = response.code
                     }
 
@@ -634,7 +634,7 @@ class SchoolsByRemoteDataSourceImpl(
                         return@withContext Result.success(emptyList())
                     }
                     val finalUrl = response.request.url.toString()
-                    val html = response.body?.string().orEmpty()
+                    val html = response.body.string()
                     if (isCaptchaChallenge(finalUrl, html)) {
                         if (attempt == 0) {
                             warmUpClearanceCookies("https://$safeSub.schools.by/")
