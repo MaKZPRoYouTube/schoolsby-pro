@@ -2,8 +2,10 @@ package by.schoolbypro.data.parser
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 
 class DiaryWeekParserTest {
@@ -31,6 +33,30 @@ class DiaryWeekParserTest {
     fun `reads prev-next week navigation dates`() {
         assertEquals(LocalDate.of(2026, 9, 21), week.prevWeekDate)
         assertEquals(LocalDate.of(2026, 10, 5), week.nextWeekDate)
+        val padded = DiaryWeekParser.parse("""<a prev_week_id=" 2026-09-21 " next_week_id=" 2026-10-05 "></a>""")
+        assertEquals(week.prevWeekDate, padded.prevWeekDate)
+        assertEquals(week.nextWeekDate, padded.nextWeekDate)
+    }
+
+    @Test
+    fun `a numeric day and month take precedence over the weekday when table ids are absent`() {
+        val monday = LocalDate.of(2026, 9, 7)
+        assertEquals(monday.plusWeeks(1), DiaryWeekParser.parseDayDate(null, "Понедельник, 14.09", monday))
+        assertEquals(monday.plusDays(1), DiaryWeekParser.parseDayDate(null, "Аўторак, 8", monday))
+        val december = LocalDate.of(2026, 12, 28)
+        assertEquals(LocalDate.of(2027, 1, 1), DiaryWeekParser.parseDayDate(null, "Пятніца, 01.01", december))
+    }
+
+    @Test
+    fun `invalid dates cannot turn a broken link into the end of history or a bad date into a weekday`() {
+        val page = loadFixture("dnevnik_quarter_response.html")
+        for ((valid, invalid) in listOf(
+            "2026-09-21" to "2026-09-31",
+            "2026-09-28" to "2026-13-28",
+            "db_table_28.09.26" to "db_table_31.09.26"
+        )) {
+            assertThrows(IOException::class.java) { DiaryWeekParser.parse(page.replace(valid, invalid)) }
+        }
     }
 
     @Test

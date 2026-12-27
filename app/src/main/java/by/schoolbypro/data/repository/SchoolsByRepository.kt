@@ -52,7 +52,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import java.util.concurrent.atomic.AtomicLong
 
 /** Week metadata and the exact Room keys it describes, published together after a successful write. */
@@ -624,7 +626,28 @@ class SchoolsByRepositoryImpl(
         if (!weekBelongsToQuarter(week.weekId, quarterId, pupilId)) {
             return Result.failure(IOException("Diary week does not match the requested pupil and quarter"))
         }
-        return result
+        // A redirect may return another week of the same quarter, even with a
+        // valid-looking table. Compare calendar weeks, not just the first day:
+        // the first actual lesson can be on a Tuesday after an August Monday.
+        val dates = try {
+            week.days.mapNotNull { it.dateIso?.let(LocalDate::parse) }
+        } catch (e: DateTimeParseException) {
+            return Result.failure(IOException("Invalid diary date", e))
+        }
+        val monday = (week.weekDate ?: dates.firstOrNull())?.with(DayOfWeek.MONDAY)
+            ?: return Result.failure(IOException("Diary response has no identifiable week"))
+        if ((weekDate != null && weekDate.with(DayOfWeek.MONDAY) != monday) ||
+            dates.any { it.with(DayOfWeek.MONDAY) != monday }) {
+            return Result.failure(IOException("Diary dates do not match the requested week"))
+        }
+        // Check even the first page, before a backward walk can replace the
+        // quarter with a response that starts by following a forward link.
+        val previous = week.prevWeekDate?.with(DayOfWeek.MONDAY)
+        val next = week.nextWeekDate?.with(DayOfWeek.MONDAY)
+        if ((previous != null && previous >= monday) || (next != null && next <= monday)) {
+            return Result.failure(IOException("Invalid diary week navigation"))
+        }
+        return Result.success(week.copy(weekDate = monday, prevWeekDate = previous, nextWeekDate = next))
     }
 
     override suspend fun syncDiary(
@@ -750,7 +773,6 @@ class SchoolsByRepositoryImpl(
                     if (!sessionStorage.isLoggedIn()) return@startWeekPrefetch
                     fetchDiaryWeek(subdomain, pupilId, effectiveQuarterId, nextDate).onSuccess { nextWeek ->
                         val nextKey = extractCanonicalWeekKey(nextWeek, nextDate)
-                        if (nextKey == currentWeekKey) return@onSuccess
                         syncMutex.withLock {
                             if (!sessionStorage.isLoggedIn()) return@startWeekPrefetch
                             val newKeys = saveWeekData(effectiveQuarterId, nextKey, nextWeek, subdomain, knownGradeKeysForPrefetch, mutableListOf())
@@ -760,7 +782,7 @@ class SchoolsByRepositoryImpl(
                     }
                 }
                 week.prevWeekDate?.let { prevDate ->
-                    syncPastWeeksOfQuarter(subdomain, pupilId, effectiveQuarterId, prevDate, currentWeekKey)
+                    syncPastWeeksOfQuarter(subdomain, pupilId, effectiveQuarterId, prevDate)
                 }
             }
         }
@@ -1009,7 +1031,6 @@ class SchoolsByRepositoryImpl(
         // previously destroyed the cached quarter (cleared before syncing past weeks).
         val currentCanonicalKey = extractCanonicalWeekKey(currentWeek, null)
         val fetchedWeeks = mutableListOf(currentCanonicalKey to currentWeek)
-        val visitedKeys = mutableSetOf(currentCanonicalKey)
         var prevDate = currentWeek.prevWeekDate
         while (prevDate != null) {
             if (fetchedWeeks.size >= 13) {
@@ -1023,13 +1044,8 @@ class SchoolsByRepositoryImpl(
             val pastWeek = fetchDiaryWeek(subdomain, pupilId, effectiveQuarterId, requestedDate)
                 .getOrElse { return@withLock Result.failure(it) }
             val canonicalKey = extractCanonicalWeekKey(pastWeek, requestedDate)
-            val nextPrev = pastWeek.prevWeekDate
-            if (!visitedKeys.add(canonicalKey) || (nextPrev != null &&
-                    (nextPrev >= requestedDate || (pastWeek.weekDate != null && nextPrev >= pastWeek.weekDate)))) {
-                return@withLock Result.failure(IOException("Diary week navigation repeats"))
-            }
             fetchedWeeks.add(canonicalKey to pastWeek)
-            prevDate = nextPrev
+            prevDate = pastWeek.prevWeekDate
         }
 
         replaceQuarterData(effectiveQuarterId, subdomain, fetchedWeeks)
@@ -1056,16 +1072,15 @@ class SchoolsByRepositoryImpl(
         subdomain: String,
         pupilId: String,
         quarterId: String,
-        initialPrevDate: LocalDate,
-        currentCanonicalKey: String
+        initialPrevDate: LocalDate
     ) {
         var prevDate = initialPrevDate
-        val loadedWeekIds = diaryDao.getLoadedWeekIds(quarterId).toMutableSet()
-        val visitedKeys = mutableSetOf(currentCanonicalKey)
+        // fetchDiaryWeek validates both the requested Monday and the direction
+        // of each link, so the walk always moves to a strictly earlier week.
+        val loadedWeekIds = diaryDao.getLoadedWeekIds(quarterId).toSet()
         repeat(12) {
             if (!sessionStorage.isLoggedIn()) return
-            val weekDateStr = prevDate.toString()
-            if (weekDateStr in loadedWeekIds) {
+            if (prevDate.toString() in loadedWeekIds) {
                 prevDate = prevDate.minusWeeks(1)
                 return@repeat
             }
@@ -1073,18 +1088,12 @@ class SchoolsByRepositoryImpl(
             if (!sessionStorage.isLoggedIn()) return
             val pastWeek = fetchDiaryWeek(subdomain, pupilId, quarterId, prevDate).getOrNull() ?: return
             val canonicalKey = extractCanonicalWeekKey(pastWeek, prevDate)
-            if (!visitedKeys.add(canonicalKey)) return
-            loadedWeekIds.add(canonicalKey)
-            loadedWeekIds.add(weekDateStr)
-
             syncMutex.withLock {
                 if (!sessionStorage.isLoggedIn()) return
                 saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
                 recalculateSummaries(pupilId, quarterId)
             }
-            val earlier = pastWeek.prevWeekDate ?: return
-            if (earlier >= prevDate || (pastWeek.weekDate != null && earlier >= pastWeek.weekDate)) return
-            prevDate = earlier
+            prevDate = pastWeek.prevWeekDate ?: return
         }
     }
 

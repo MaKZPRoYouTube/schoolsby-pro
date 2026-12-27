@@ -1048,7 +1048,6 @@ class AnalyticsViewModel(
     val uiState: StateFlow<AnalyticsUiState> = _uiState.asStateFlow()
 
     private var summaryJob: Job? = null
-    private var daysTrendJob: Job? = null
     private var currentQuarterJob: Job? = null
     private var observedCurrentQuarterId: String? = null
     private var observedSelectedQuarterId: String? = null
@@ -1078,6 +1077,7 @@ class AnalyticsViewModel(
                 quarters = quarters,
                 currentQuarterIndex = currentIdx,
                 selectedQuarterId = selected,
+                isLoadingQuarter = selected != null && (selected != previous || _uiState.value.isLoadingQuarter),
                 gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
             )
             if (currentId != null && currentId != observedCurrentQuarterId) {
@@ -1087,18 +1087,7 @@ class AnalyticsViewModel(
             if (selected != null && selected != observedSelectedQuarterId) {
                 observedSelectedQuarterId = selected
                 observeSummaries(selected)
-                observeDaysTrend(selected)
             }
-        }.launchIn(viewModelScope)
-    }
-
-    private fun observeDaysTrend(quarterId: String) {
-        daysTrendJob?.cancel()
-        daysTrendJob = repository.getAllDaysWithLessons(quarterId).onEach { days ->
-            val trend = withContext(Dispatchers.Default) { buildQuarterGpaTrend(days) }
-            _uiState.value = _uiState.value.copy(
-                gpaTrend = if (_uiState.value.isLoadingQuarter) _uiState.value.gpaTrend else trend
-            )
         }.launchIn(viewModelScope)
     }
 
@@ -1172,10 +1161,7 @@ class AnalyticsViewModel(
             // Release the held headline with one settled snapshot for the
             // currently selected quarter (the user may have switched quarters
             // while this sync was running).
-            _uiState.value.selectedQuarterId?.let { selectedId ->
-                observeSummaries(selectedId)
-                observeDaysTrend(selectedId)
-            }
+            _uiState.value.selectedQuarterId?.let(::observeSummaries)
         }
     }
 
@@ -1217,21 +1203,31 @@ class AnalyticsViewModel(
             isLoadingQuarter = true
         )
         observeSummaries(quarterId)
-        observeDaysTrend(quarterId)
     }
+
+    private data class QuarterSnapshot(
+        val summaries: List<SubjectSummary>,
+        val overallAverage: Double,
+        val atRisk: List<SubjectSummary>,
+        val trend: List<GpaTrendPoint>
+    )
 
     private fun observeSummaries(quarterId: String) {
         summaryJob?.cancel()
+        // The chart used to arrive on a separate subscription. Its first (and
+        // sometimes only) value could be discarded while the headline loaded.
+        val lessons = repository.getAllDaysWithLessons(quarterId).map { days ->
+            withContext(Dispatchers.Default) {
+                computeLiveSubjectSummaries(days) to buildQuarterGpaTrend(days)
+            }
+        }
         // The report can arrive after the lessons or be cleared at rollover.
         // Only changes to its rows or column order should trigger a recalculation.
         val report = uiState.map { it.termMarks to it.quarters }.distinctUntilChanged()
         summaryJob = combine(
-            repository.getAllDaysWithLessons(quarterId),
-            repository.getSubjectSummaries(quarterId),
-            report
-        ) { allDays, rawList, (currentTermMarks, currentQuarters) ->
+            lessons, repository.getSubjectSummaries(quarterId), report
+        ) { (live, trend), rawList, (currentTermMarks, currentQuarters) ->
             withContext(Dispatchers.Default) {
-                val live = computeLiveSubjectSummaries(allDays)
                 val resolved = when {
                     live.isNotEmpty() -> live
                     rawList.isNotEmpty() -> rawList
@@ -1241,20 +1237,22 @@ class AnalyticsViewModel(
                 val risk = resolved.filter {
                     !it.isAttested && !NonGradedSubjects.isNonGraded(it.subject)
                 }
-                Triple(resolved, avg, risk)
+                QuarterSnapshot(resolved, avg, risk, trend)
             }
-        }.onEach { (list, overall, atRisk) ->
-            val isLoading = _uiState.value.isLoadingQuarter
-            val settled = !_uiState.value.isSyncingWeeks
-            _uiState.value = _uiState.value.copy(
-                summaries = list,
-                // Held while a quarter loads so the headline never strobes
-                // through partial values; the list above stays live. The flag
-                // is released by the first snapshot taken outside a week sync.
-                isLoadingQuarter = if (settled) false else _uiState.value.isLoadingQuarter,
-                overallAverage = if (isLoading && !settled) _uiState.value.overallAverage else overall,
-                atRiskSubjects = if (isLoading && !settled) _uiState.value.atRiskSubjects else atRisk
-            )
+        }.onEach { snapshot ->
+            val current = _uiState.value
+            // Update the headline, chart and risks together after a full refresh.
+            _uiState.value = if (current.isSyncingWeeks) {
+                current.copy(summaries = snapshot.summaries)
+            } else {
+                current.copy(
+                    summaries = snapshot.summaries,
+                    isLoadingQuarter = false,
+                    overallAverage = snapshot.overallAverage,
+                    atRiskSubjects = snapshot.atRisk,
+                    gpaTrend = snapshot.trend
+                )
+            }
         }.launchIn(viewModelScope)
     }
 

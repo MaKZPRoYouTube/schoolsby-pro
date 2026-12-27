@@ -6,6 +6,9 @@ import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.forecast.GradeForecastCalculator
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import java.io.IOException
+import java.time.DateTimeException
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.Locale
 
@@ -26,9 +29,10 @@ object DiaryWeekParser {
         "(?iu)(?<!\\p{L})(контрольн|провероч|самостоятельн|кантрольн|праверачн|самастойн)",
     )
     private val LESSON_NUMBER = Regex("^(\\d+)\\.\\s*(.*)$", RegexOption.DOT_MATCHES_ALL)
-    private val TABLE_ID_DATE_REGEX = Regex("(\\d{2})\\.(\\d{2})\\.(\\d{2,4})")
+    private val FULL_DATE = Regex("""(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)""")
+    private val DAY_MONTH = Regex("""(?<!\d)(\d{1,2})\.(\d{1,2})(?!\d|\.\d)""")
 
-    fun parse(html: String): WeekEntry {
+    fun parse(html: String): WeekEntry = try {
         val doc = Jsoup.parse(html)
 
         val hasExtendedPackage = doc.selectFirst("div.db_limited_message") == null
@@ -43,12 +47,12 @@ object DiaryWeekParser {
         val isSigned = signedText != null && !signedText.lowercase(Locale.ROOT).contains("не подписано")
 
         val prevWeek = doc.selectFirst("a[prev_week_id]")
-            ?.attr("prev_week_id")?.takeIf { it.isNotBlank() }
+            ?.attr("prev_week_id")?.trim()?.takeIf { it.isNotEmpty() }
         val nextWeek = doc.selectFirst("a[next_week_id]")
-            ?.attr("next_week_id")?.takeIf { it.isNotBlank() }
+            ?.attr("next_week_id")?.trim()?.takeIf { it.isNotEmpty() }
 
         val dateMatch = Regex("\\d{4}-\\d{2}-\\d{2}").find(weekId.orEmpty())
-        val parsedWeekDate = dateMatch?.let { runCatching { LocalDate.parse(it.value) }.getOrNull() }
+        val parsedWeekDate = dateMatch?.let { LocalDate.parse(it.value).with(DayOfWeek.MONDAY) }
 
         val dayBlocks = doc.select("div.db_days")
         val visibleBlocks = dayBlocks.filterNot {
@@ -58,17 +62,21 @@ object DiaryWeekParser {
 
         val days = dedupedDays(chosenBlock, parsedWeekDate)
 
-        return WeekEntry(
+        WeekEntry(
             weekId = weekId,
             weekDate = parsedWeekDate,
             hasExtendedPackage = hasExtendedPackage,
             missedLessons = missedLessons,
             missedUnexcused = missedUnexcused,
             isSigned = isSigned,
-            prevWeekDate = prevWeek?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-            nextWeekDate = nextWeek?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            prevWeekDate = prevWeek?.let(LocalDate::parse),
+            nextWeekDate = nextWeek?.let(LocalDate::parse),
             days = days,
         )
+    } catch (e: DateTimeException) {
+        // An invalid previous link must not look like the end of a quarter:
+        // that would let a partial refresh replace the entire cached history.
+        throw IOException("Invalid date in diary response", e)
     }
 
     private fun dedupedDays(block: Element?, weekMonday: LocalDate?): List<DayEntry> {
@@ -90,51 +98,32 @@ object DiaryWeekParser {
     }
 
     internal fun parseDayDate(tableId: String?, dayLabel: String?, weekMonday: LocalDate?): LocalDate? {
-        // 1. Parse from table id (e.g. db_table_28.09.26 or db_table_10.12.2026)
-        if (!tableId.isNullOrBlank()) {
-            val match = TABLE_ID_DATE_REGEX.find(tableId)
-            if (match != null) {
-                val day = match.groupValues[1].toIntOrNull()
-                val month = match.groupValues[2].toIntOrNull()
-                val rawYear = match.groupValues[3].toIntOrNull()
-                if (day != null && month != null && rawYear != null) {
-                    val year = if (rawYear < 100) 2000 + rawYear else rawYear
-                    runCatching { return LocalDate.of(year, month, day) }
-                }
-            }
+        // Prefer the explicit date. Inferring a date from the weekday alone
+        // would silently move a redirected Monday into the requested week.
+        val fullDate = FULL_DATE.find(tableId.orEmpty()) ?: FULL_DATE.find(dayLabel.orEmpty())
+        if (fullDate != null) {
+            val (day, month, year) = fullDate.destructured
+            val fullYear = if (year.length == 2) 2000 + year.toInt() else year.toInt()
+            return LocalDate.of(fullYear, month.toInt(), day.toInt())
         }
-
-        // 2. Parse from numeric DD.MM[.YYYY] inside dayLabel
-        if (!dayLabel.isNullOrBlank()) {
-            val fullMatch = TABLE_ID_DATE_REGEX.find(dayLabel)
-            if (fullMatch != null) {
-                val day = fullMatch.groupValues[1].toIntOrNull()
-                val month = fullMatch.groupValues[2].toIntOrNull()
-                val rawYear = fullMatch.groupValues[3].toIntOrNull()
-                if (day != null && month != null && rawYear != null) {
-                    val year = if (rawYear < 100) 2000 + rawYear else rawYear
-                    runCatching { return LocalDate.of(year, month, day) }
-                }
-            }
-
-            // 3. Parse weekday offset from weekMonday
-            if (weekMonday != null) {
-                val lower = dayLabel.lowercase(Locale.ROOT)
-                val offset = when {
-                    lower.contains("понедельник") || lower.contains("панядзелак") -> 0L
-                    lower.contains("вторник") || lower.contains("аўторак") -> 1L
-                    lower.contains("среда") || lower.contains("серада") -> 2L
-                    lower.contains("четверг") || lower.contains("чацвер") -> 3L
-                    lower.contains("пятница") || lower.contains("пятніца") -> 4L
-                    lower.contains("суббота") || lower.contains("субота") -> 5L
-                    lower.contains("воскресенье") || lower.contains("нядзеля") -> 6L
-                    else -> null
-                }
-                if (offset != null) return weekMonday.plusDays(offset)
-            }
+        if (weekMonday == null || dayLabel.isNullOrBlank()) return null
+        DAY_MONTH.find(dayLabel)?.let { match ->
+            val (day, month) = match.destructured
+            val year = if (weekMonday.monthValue == 12 && month.toInt() == 1) weekMonday.year + 1 else weekMonday.year
+            return LocalDate.of(year, month.toInt(), day.toInt())
         }
-
-        return null
+        val lower = dayLabel.lowercase(Locale.ROOT)
+        val offset = when {
+            lower.contains("понедельник") || lower.contains("панядзелак") -> 0L
+            lower.contains("вторник") || lower.contains("аўторак") -> 1L
+            lower.contains("среда") || lower.contains("серада") -> 2L
+            lower.contains("четверг") || lower.contains("чацвер") -> 3L
+            lower.contains("пятница") || lower.contains("пятніца") -> 4L
+            lower.contains("суббота") || lower.contains("субота") -> 5L
+            lower.contains("воскресенье") || lower.contains("нядзеля") -> 6L
+            else -> return null
+        }
+        return weekMonday.plusDays(offset)
     }
 
     private fun parseLesson(row: Element): Lesson? {

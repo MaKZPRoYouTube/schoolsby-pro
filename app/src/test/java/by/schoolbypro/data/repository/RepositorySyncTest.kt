@@ -356,6 +356,26 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `prefetch cannot replace a cached week when the portal skips ahead`() = runTest(timeout = 15.seconds) {
+        seedQuarter()
+        val monday = LocalDate.of(2020, 9, 14)
+        val skippedTo = monday.plusWeeks(2)
+        seedCachedDay(skippedTo.toString())
+        remote.weekResults[null] = Result.success(week(monday, null))
+        remote.weekResults[monday.plusWeeks(1)] = Result.success(week(skippedTo, null))
+        val prefetch = CompletableDeferred<Job>()
+        remote.onProfileRequest = { prefetch.complete(currentCoroutineContext().job) }
+
+        repository.syncDiary(force = true).getOrThrow()
+        prefetch.await().join()
+        val cached = repository.getDaysWithLessons("93", skippedTo.toString()).first().single()
+        assertEquals("Понедельник", cached.label)
+        assertTrue(cached.lessons.isEmpty())
+        assertEquals(monday, repository.currentWeek.value?.entry?.weekDate)
+        assertEquals(listOf(9), repository.getSubjectSummaries("93").first().single().grades)
+    }
+
+    @Test
     fun `a failed demo quarter refresh preserves the previous timetable`() = runTest {
         storage.setDemoMode(true)
         val quarter = "demo_q1"
@@ -480,12 +500,107 @@ class RepositorySyncTest {
         val previous = monday.minusWeeks(1)
         val current = week(monday, previous)
         remote.weekResults[null] = Result.success(current)
-        for (invalid in listOf(current, week(previous, null, "92"), week(previous, previous))) {
+        val invalidWeeks = listOf(
+            current, week(previous, null, "92"), week(previous, previous), week(previous.minusWeeks(1), null)
+        )
+        for (invalid in invalidWeeks) {
             remote.weekResults[previous] = Result.success(invalid)
             assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
             assertEquals("Понедельник", repository.getAllDaysWithLessons("93").first().single().label)
             assertEquals(0L, storage.storedLastSync)
         }
+    }
+
+    @Test
+    fun `a previous link pointing forward from the first page cannot replace the quarter`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val monday = LocalDate.of(2026, 9, 14)
+        val future = monday.plusWeeks(1)
+        remote.weekResults[null] = Result.success(week(monday, future))
+        remote.weekResults[future] = Result.success(week(future, null))
+        assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
+        assertEquals("2026-09-07", repository.getAllDaysWithLessons("93").first().single().dateIso)
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
+    fun `a next link into the displayed week cannot start a navigation loop`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 9, 14)
+        seedCachedDay(monday.toString())
+        remote.weekResults[null] = Result.success(week(monday, null).copy(nextWeekDate = monday.plusDays(1)))
+        assertTrue(repository.syncDiary().isFailure)
+        assertEquals("Понедельник", repository.getAllDaysWithLessons("93").first().single().label)
+        assertEquals(null, repository.currentWeek.value)
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
+    fun `a redirected week must not overwrite another date or replace the displayed week`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 9, 14)
+        val active = week(monday, null).copy(nextWeekDate = null)
+        remote.weekResults[null] = Result.success(active)
+        repository.syncDiary().getOrThrow()
+        val loaded = repository.currentWeek.value
+        storage.setLastSyncTimestamp(1234L)
+        val previous = monday.minusWeeks(1)
+        val repeated = active.copy(days = listOf(DayEntry("Повтор", emptyList(), monday.toString())))
+        val inconsistent = listOf(
+            repeated,
+            repeated.copy(weekId = null, weekDate = null),
+            week(previous, null).copy(days = repeated.days),
+            week(previous, null).copy(days = week(previous, null).days + repeated.days),
+            week(previous, null).copy(days = listOf(DayEntry("Сбой", emptyList(), "2026-09-31")))
+        )
+        for (response in inconsistent) {
+            remote.weekResults[previous] = Result.success(response)
+            assertTrue(repository.syncDiary("93", weekDate = previous).isFailure)
+            assertEquals(loaded, repository.currentWeek.value)
+            assertEquals("9", repository.getAllDaysWithLessons("93").first().single().lessons.single().mark)
+            assertEquals(1234L, storage.storedLastSync)
+        }
+    }
+
+    @Test
+    fun `a page without any identifiable date cannot overwrite a known week`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 9, 7)
+        seedCachedDay(monday.toString())
+        val page = DiaryWeekParser.parse("""
+            <div class="db_days"><div class="db_day">
+                <table class="db_table" id="placeholder"></table>
+            </div></div>
+        """.trimIndent())
+        remote.weekResults[monday] = Result.success(page)
+        remote.weekResults[null] = Result.success(page)
+        assertTrue(repository.syncDiary("93", weekDate = monday).isFailure)
+        assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
+        assertEquals("Понедельник", repository.getAllDaysWithLessons("93").first().single().label)
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
+    fun `a partial school week can start on Tuesday when the requested Monday is in August`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 8, 31)
+        val day = DayEntry("Вторник", emptyList(), "2026-09-01")
+        remote.weekResults[monday] = Result.success(week(monday, null).copy(days = listOf(day)))
+        repository.syncDiary("93", weekDate = monday).getOrThrow()
+        assertEquals("2026-09-01", repository.getDaysWithLessons("93", monday.toString()).first().single().dateIso)
+    }
+
+    @Test
+    fun `the date of the first known day can identify a week without a portal id`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 8, 31)
+        val tuesday = DayEntry("Вторник", emptyList(), "2026-09-01")
+        val partial = week(monday, null).copy(weekDate = null, weekId = null, days = listOf(tuesday), nextWeekDate = null)
+        remote.weekResults[null] = Result.success(partial)
+        repository.syncDiary().getOrThrow()
+        assertEquals(monday, repository.currentWeek.value?.entry?.weekDate)
+        assertEquals(tuesday.dateIso, repository.getDaysWithLessons("93", monday.toString()).first().single().dateIso)
     }
 
     @Test
@@ -683,6 +798,38 @@ class RepositorySyncTest {
             database.termMarkDao().clearTermMarks("1000001")
             val cleared = analytics.uiState.first { it.termMarks.isEmpty() && it.summaries.isEmpty() }
             assertEquals(0.0, cleared.overallAverage, 0.0)
+        } finally {
+            analytics.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `a settled forecast and its chart always describe the same selected quarter`() = runTest(timeout = 15.seconds) {
+        database.diaryDao().insertQuarters((93..96).map { QuarterEntity("$it", "1000001", "${it - 92}", it == 93) })
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null))
+        repository.syncAllWeeksForQuarter("93").getOrThrow()
+        remote.termResult = Result.success(listOf(TermMarkItem("Математика", quarter1 = "6", quarter2 = "8")))
+        repository.syncTermMarks().getOrThrow()
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val analytics = AnalyticsViewModel(repository)
+        try {
+            val first = analytics.uiState.first { it.overallAverage == 9.0 && it.termMarks.isNotEmpty() }
+            assertEquals(9.0, first.gpaTrend.single().average, 0.0)
+            // A change in the portal's current quarter can also switch the forecast.
+            database.diaryDao().insertQuarters((93..96).map { QuarterEntity("$it", "1000001", "${it - 92}", it == 94) })
+            val second = analytics.uiState.first { it.selectedQuarterId == "94" && !it.isLoadingQuarter }
+            assertEquals(8.0, second.overallAverage, 0.0)
+            assertTrue(second.gpaTrend.isEmpty())
+            analytics.selectQuarter("93")
+            val restored = analytics.uiState.first { it.selectedQuarterId == "93" && !it.isLoadingQuarter }
+            assertEquals(9.0, restored.overallAverage, 0.0)
+            assertEquals(restored.overallAverage, restored.gpaTrend.single().average, 0.0)
+            analytics.selectQuarter("94")
+            val manual = analytics.uiState.first { it.selectedQuarterId == "94" && !it.isLoadingQuarter }
+            assertEquals(8.0, manual.overallAverage, 0.0)
+            assertTrue(manual.gpaTrend.isEmpty())
         } finally {
             analytics.viewModelScope.cancel()
             Dispatchers.resetMain()
