@@ -309,7 +309,7 @@ private data class AmbientOrb(
 
 @Composable
 private fun rememberAmbientPhase(enabled: Boolean): androidx.compose.runtime.State<Float> {
-    if (!enabled) return remember { androidx.compose.runtime.mutableStateOf(0.31f) }
+    if (!enabled) return remember { androidx.compose.runtime.mutableFloatStateOf(0.31f) }
     val transition = rememberInfiniteTransition(label = "ambient_mesh")
     return transition.animateFloat(
         initialValue = 0f,

@@ -19,6 +19,30 @@ import org.robolectric.annotation.Config
 class SessionStorageFallbackTest {
 
     @Test
+    fun `logout resets diary state but keeps appearance and sync preferences`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val storage = EncryptedSessionStorage(context)
+        storage.setLanguageCode("be")
+        storage.setGlassClarity(1.5f)
+        storage.setAutoSyncEnabled(false)
+        storage.setSyncIntervalMinutes(60)
+        storage.setDemoMode(true)
+        storage.setHomeworkCompleted("demo", true)
+        storage.addUnseenNewMarkKeys(listOf("mark"))
+        storage.setLastSyncTimestamp(1234L)
+        storage.clearSession()
+        assertEquals(emptySet<String>(), storage.completedHomeworkKeysFlow.value)
+        assertEquals(emptySet<String>(), storage.unseenNewMarkKeysFlow.value)
+        val reopened = EncryptedSessionStorage(context)
+        assertEquals(false, reopened.isDemoMode())
+        assertEquals(0L, reopened.getLastSyncTimestamp())
+        assertEquals("be", reopened.getLanguageCode())
+        assertEquals(1f, reopened.getGlassClarity(), 0f)
+        assertEquals(false, reopened.isAutoSyncEnabled())
+        assertEquals(60, reopened.getSyncIntervalMinutes())
+    }
+
+    @Test
     fun `memory only mode accumulates homework and new mark keys`() {
         val storage = EncryptedSessionStorage(
             ApplicationProvider.getApplicationContext<android.content.Context>()

@@ -17,6 +17,7 @@ import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.worker.DiarySyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -60,6 +61,32 @@ class RepositorySyncTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun `only active non-demo accounts can use periodic sync`() {
+        assertTrue(DiarySyncWorker.canSync(storage))
+        storage.setDemoMode(true)
+        assertTrue(!DiarySyncWorker.canSync(storage))
+        storage.setDemoMode(false)
+        storage.setAutoSyncEnabled(false)
+        assertTrue(!DiarySyncWorker.canSync(storage))
+        storage.setAutoSyncEnabled(true)
+        storage.expireSession()
+        assertTrue(!DiarySyncWorker.canSync(storage))
+    }
+
+    @Test
+    fun `offline refresh keeps the cached diary and previous sync time`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        storage.setLastSyncTimestamp(1234L)
+        remote.weekResults[null] = Result.failure(IOException("offline"))
+        val result = repository.syncDiary(force = true)
+        assertTrue(result.isFailure)
+        val days = database.diaryDao().getAllDaysForQuarter("93").first()
+        assertEquals(listOf("2026-09-07"), days.map { it.dateIso })
+        assertEquals(1234L, storage.storedLastSync)
     }
 
     @Test
@@ -337,8 +364,9 @@ class RepositorySyncTest {
         }
         override fun expireSession() { loggedIn = false }
         override fun clearCompletedHomework() { _completed.value = emptySet() }
-        override fun setAutoSyncEnabled(enabled: Boolean) = Unit
-        override fun isAutoSyncEnabled(): Boolean = true
+        private var autoSync = true
+        override fun setAutoSyncEnabled(enabled: Boolean) { autoSync = enabled }
+        override fun isAutoSyncEnabled(): Boolean = autoSync
         override fun setSyncIntervalMinutes(minutes: Int) = Unit
         override fun getSyncIntervalMinutes(): Int = 30
         override fun setLastSyncTimestamp(timestamp: Long) { storedLastSync = timestamp }

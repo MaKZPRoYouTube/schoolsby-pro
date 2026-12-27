@@ -19,6 +19,7 @@ import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.repository.SchoolsByRepositoryImpl
 import by.schoolbypro.data.security.EncryptedSessionStorage
+import by.schoolbypro.data.security.SessionStorage
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -36,7 +37,7 @@ class DiarySyncWorker(
             val sessionStorage = app?.sessionStorage ?: EncryptedSessionStorage(applicationContext)
             sessionStorageOrNull = sessionStorage
 
-            if (!sessionStorage.isLoggedIn() || sessionStorage.isDemoMode() || !sessionStorage.isAutoSyncEnabled()) {
+            if (!canSync(sessionStorage)) {
                 return Result.success()
             }
 
@@ -116,9 +117,16 @@ class DiarySyncWorker(
         private const val VERIFICATION_PAUSE_MS = 6L * 60L * 60L * 1000L
         private const val KEY_SYNC_ERROR = "sync_error"
 
+        internal fun canSync(storage: SessionStorage): Boolean =
+            storage.isAutoSyncEnabled() && !storage.isDemoMode() && storage.isLoggedIn()
+
         fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 30) {
             val storage = (context.applicationContext as? SchoolByApplication)?.sessionStorage
                 ?: EncryptedSessionStorage(context)
+            if (!canSync(storage)) {
+                cancelPeriodicSync(context)
+                return
+            }
             val effectiveInterval = if (storage.isPowerSavingEnabled()) {
                 maxOf(60L, intervalMinutes)
             } else {

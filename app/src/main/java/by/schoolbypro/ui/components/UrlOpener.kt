@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -15,6 +14,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,7 +112,7 @@ fun openExternalUrl(
     val normalized = sanitizeHttpUrl(rawUrl, requireHttps = false) ?: return
 
     val activity = context.findActivity()
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
+    val intent = Intent(Intent.ACTION_VIEW, normalized.toUri()).apply {
         addCategory(Intent.CATEGORY_BROWSABLE)
         if (activity == null) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

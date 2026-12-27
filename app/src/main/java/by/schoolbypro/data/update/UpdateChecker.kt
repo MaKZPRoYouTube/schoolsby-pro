@@ -1,6 +1,7 @@
 package by.schoolbypro.data.update
 
 import android.content.Context
+import androidx.core.content.edit
 import by.schoolbypro.util.getPackageInfoCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -53,12 +54,12 @@ object UpdateChecker {
                 return@withContext null
             }
             // Record the attempt up front so offline launches do not hammer the API.
-            prefs.edit().putLong(KEY_LAST_CHECK_MS, now).apply()
+            prefs.edit { putLong(KEY_LAST_CHECK_MS, now) }
 
             val localVersion = localVersionName(context) ?: return@withContext null
             val remoteTag = fetchLatestTag() ?: return@withContext null
+            if (!isNewer(remoteTag, localVersion)) return@withContext null
             val remoteVersion = remoteTag.trim().removePrefix("v").removePrefix("V")
-            if (!isNewer(remoteVersion, localVersion)) return@withContext null
             if (prefs.getString(KEY_DISMISSED_VERSION, null) == remoteVersion) return@withContext null
 
             UpdateInfo(versionName = remoteVersion, releaseUrl = RELEASES_PAGE)
@@ -70,10 +71,9 @@ object UpdateChecker {
     }
 
     fun dismiss(context: Context, versionName: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_DISMISSED_VERSION, versionName)
-            .apply()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_DISMISSED_VERSION, versionName)
+        }
     }
 
     private fun localVersionName(context: Context): String? =
