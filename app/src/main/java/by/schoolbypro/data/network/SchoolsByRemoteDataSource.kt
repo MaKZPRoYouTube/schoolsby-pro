@@ -9,6 +9,7 @@ import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
+import by.schoolbypro.data.parser.NewsParser
 import by.schoolbypro.data.parser.TermMarksParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -602,39 +603,8 @@ class SchoolsByRemoteDataSourceImpl(
                             .withBrowserHeaders(referer = "https://$safeSub.schools.by/")
                             .build()
                     }
-                ) { _, html ->
-                    val doc = Jsoup.parse(html)
-                    val parsedItems = mutableListOf<NewsItem>()
-                    val baseUrl = url.toHttpUrlOrNull()
-
-                    doc.select(".sch_news_item, .news_item, article.news, div.news_block, .b-news-item").forEachIndexed { index, el ->
-                        val titleEl = el.selectFirst(".title a, h2 a, h3 a, .news_title") ?: el.selectFirst("a[href*='/news/']")
-                        val title = titleEl?.text()?.trim() ?: el.selectFirst("h2, h3")?.text()?.trim().orEmpty()
-                        // Resolve relative hrefs against the news page; upgrade http to https;
-                        // drop embedded credentials. External https links are kept deliberately
-                        // (school news may link out), non-http(s) schemes resolve to null.
-                        val link = titleEl?.attr("href")?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
-                            val resolved = when {
-                                href.startsWith("https://", ignoreCase = true) ||
-                                    href.startsWith("http://", ignoreCase = true) -> href
-                                else -> baseUrl?.resolve(href)?.toString()
-                            }
-                            resolved?.toHttpUrlOrNull()?.let { parsed ->
-                                when {
-                                    parsed.username.isNotEmpty() || parsed.password.isNotEmpty() -> null
-                                    parsed.scheme.equals("http", ignoreCase = true) ->
-                                        parsed.newBuilder().scheme("https").build().toString()
-                                    else -> parsed.toString()
-                                }
-                            }
-                        }
-                        val date = el.selectFirst(".line_small small, .date, .news_date, time")?.text()?.trim()
-                        val snippet = el.selectFirst(".text p, .text, .content, .news_text, p")?.text()?.trim().orEmpty()
-                        val id = el.id().takeIf { it.isNotBlank() } ?: link?.substringAfterLast("/")?.takeIf { it.isNotBlank() } ?: "news_$index"
-
-                        parsedItems.add(NewsItem(id = id, title = title, date = date, snippet = snippet, url = link))
-                    }
-                    parsedItems
+                ) { finalUrl, html ->
+                    NewsParser.parse(html, finalUrl)
                 }
                 Result.success(items)
             } catch (e: Exception) {

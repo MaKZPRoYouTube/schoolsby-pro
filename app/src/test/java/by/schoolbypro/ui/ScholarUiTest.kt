@@ -23,10 +23,13 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.demo.DemoSchoolData
+import by.schoolbypro.data.model.NewsItem
+import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.formatDiaryDay
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
@@ -38,12 +41,16 @@ import by.schoolbypro.ui.util.formatGradeAverage
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -178,6 +185,60 @@ class ScholarUiTest {
         compose.onNodeWithText(news.news.value.first().title).assertIsDisplayed()
         compose.onNodeWithTag("news_close_button").assertIsDisplayed().performTouchInput { click() }
         compose.runOnIdle { check(closed) }
+    }
+
+    @Test
+    @Config(sdk = [26, 35], qualifiers = "ru-w640dp-h320dp-land")
+    fun `empty news lets the user scroll to retry offline and reach the refreshed article`() {
+        val app = ApplicationProvider.getApplicationContext<SchoolByApplication>()
+        val feed = MutableStateFlow(emptyList<NewsItem>())
+        var calls = 0
+        val article = NewsItem("one", "Library", null, "Opening hours", null)
+        val news = NewsViewModel(object : SchoolsByRepository by app.repository {
+            override fun getNews() = feed
+            override suspend fun syncNews(): Result<Unit> {
+                if (++calls == 1) return Result.failure(IOException("offline"))
+                feed.value = listOf(article)
+                return Result.success(Unit)
+            }
+        })
+        try {
+            compose.setContent {
+                SchoolByTheme(reduceMotion = true, reduceTransparency = true) {
+                    NewsScreen(news, app.sessionStorage, {}, {})
+                }
+            }
+            compose.onNodeWithText(app.getString(R.string.error_network)).assertIsDisplayed()
+            compose.onNodeWithText(app.getString(R.string.common_refresh)).performScrollTo()
+                .assertIsDisplayed().performTouchInput { click() }
+            compose.runOnIdle { assertEquals(2, calls) }
+            compose.onNodeWithText(app.getString(R.string.error_network)).assertDoesNotExist()
+            compose.onNodeWithText(article.title).assertIsDisplayed()
+        } finally {
+            news.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h568dp-port")
+    fun `news shows the destination that opens in the browser`() {
+        val app = ApplicationProvider.getApplicationContext<SchoolByApplication>()
+        val article = NewsItem("one", "Library", null, "Opening hours", "https://library.example.test/books/")
+        val news = NewsViewModel(object : SchoolsByRepository by app.repository {
+            override fun getNews() = MutableStateFlow(listOf(article))
+            override suspend fun syncNews() = Result.success(Unit)
+        })
+        try {
+            compose.setContent {
+                SchoolByTheme(reduceMotion = true, reduceTransparency = true) {
+                    NewsScreen(news, app.sessionStorage, {}, {})
+                }
+            }
+            compose.onNodeWithText("library.example.test").assertIsDisplayed().performTouchInput { click() }
+            compose.runOnIdle { assertEquals(article.url, shadowOf(app).nextStartedActivity?.dataString) }
+        } finally {
+            news.viewModelScope.cancel()
+        }
     }
 
     @Test

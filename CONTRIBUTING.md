@@ -37,7 +37,7 @@ python3 -B -m unittest discover -s scripts
   --tests '*SessionStorageFallbackTest' --tests '*CookieJarWebSyncTest' \
   --tests '*SecurityValidationTest' --tests '*ErrorMappingTest' \
   --tests '*DiaryContainerParserTest' --tests '*DiaryWeekParserTest' \
-  --tests '*TermMarksParserTest' --tests '*ReportCardMergeTest'
+  --tests '*TermMarksParserTest' --tests '*ReportCardMergeTest' --tests '*NewsParserTest'
 ```
 
 `RepositorySyncTest` проверяет, какая неделя открыта на экране и какие уроки записаны в базу. Даты в ответе сайта должны относиться к запрошенной календарной неделе. Например, на неделе с 31 августа занятия могут начаться во вторник, 1 сентября. Если в ответ попали дни соседней недели, сохранённые уроки должны остаться на месте.

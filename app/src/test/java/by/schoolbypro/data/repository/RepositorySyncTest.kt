@@ -23,6 +23,7 @@ import by.schoolbypro.data.network.AuthenticationException
 import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
+import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
@@ -51,6 +52,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -567,6 +572,33 @@ class RepositorySyncTest {
         remote.termResult = Result.success(listOf(TermMarkItem("History", quarter1 = "10")))
         repository.syncTermMarks().getOrThrow()
         assertEquals(remote.termResult.getOrThrow(), repository.getTermMarks().first())
+    }
+
+    @Test
+    fun `news links identify distinct articles and resolve against the final page address`() = runTest {
+        val html = """
+            <div class="news_item"><h2><a href="first/12">First</a></h2></div>
+            <div class="news_item"><h2><a href="/news/other/12">Other</a></h2></div>
+            <article class="news"><h3><a href="/news/first/12/#details">First again</a></h3></article>
+            <div class="sch_news_item"><div class="news_title"><a href="/news/13/">Third</a></div></div>
+            <div class="news_item"><h2><a href="/news/13/">Third again</a></h2></div>
+            <div class="news_item"><p>Announcement</p></div>
+        """.trimIndent()
+        val url = "https://gymn27minsk.schools.by/news/"
+        // Model the portal redirecting /news to /news/ without using a network connection.
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val finalRequest = chain.request().newBuilder().url(url).build()
+            Response.Builder().request(finalRequest).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(html.toResponseBody()).build()
+        }.build()
+        val jar = PersistentCookieJar(storage)
+        val portal = SchoolsByRemoteDataSourceImpl(jar, client = client)
+        val repo = SchoolsByRepositoryImpl(portal, database, storage, jar)
+        repo.syncNews().getOrThrow()
+        val feed = repo.getNews().first()
+        assertEquals(listOf("First", "Other", "Third", ""), feed.map { it.title })
+        assertEquals(listOf("${url}first/12", "${url}other/12", "${url}13/", null), feed.map { it.url })
+        assertEquals("Announcement", feed.last().snippet)
     }
 
     @Test
