@@ -12,7 +12,8 @@
 ## Проверка
 
 - [ ] `./gradlew testDebugUnitTest`
-- [ ] `./gradlew lintDebug`
+- [ ] `python3 -B -m unittest discover -s scripts`
+- [ ] `./gradlew lintDebug lintRelease`
 - [ ] `./gradlew assembleDebug`
 - [ ] проверено на устройстве/эмуляторе (если применимо)
 

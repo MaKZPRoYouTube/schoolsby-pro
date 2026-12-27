@@ -18,10 +18,11 @@
 Не добавляйте исходные видео в Git. Для проверки интерфейса доступен workflow `UI screenshots`.
 
 ```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug
+python3 -B -m unittest discover -s scripts
+./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug
 ```
 
-`testDebugUnitTest` включает тесты Compose и уведомлений на Robolectric (Android 8 и 15). При первом запуске нужен доступ к Maven Central для загрузки библиотек Android. Эмулятор и учётная запись школы не требуются. Для выборочной проверки входа, навигации, языков и уведомлений выполните:
+Для тестов проверки APK достаточно стандартной библиотеки Python 3. `testDebugUnitTest` включает тесты Compose и уведомлений на Robolectric (Android 8 и 15). При первом запуске нужен доступ к Maven Central для загрузки библиотек Android. Эмулятор и учётная запись школы не требуются. Для выборочной проверки входа, навигации, языков и уведомлений выполните:
 
 ```bash
 ./gradlew testDebugUnitTest --tests '*ScholarUiTest' --tests '*MainActivityTest' \

@@ -7,12 +7,22 @@ on:
         description: "Release tag, e.g. v1.0.0-rc1 or v1.0.0"
         required: true
         type: string
+      mode:
+        description: "Signed files: draft release, Actions artifacts only, or publish now"
+        required: true
+        type: choice
+        default: draft
+        options:
+          - draft
+          - artifacts
+          - publish
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ inputs.version }}
+  # Serialize release builds so they see the latest published APK.
+  group: scholar-release
   cancel-in-progress: false
 
 jobs:
@@ -22,14 +32,19 @@ jobs:
     timeout-minutes: 40
     env:
       RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_MODE: ${{ inputs.mode }}
 
     steps:
-      - name: Require trusted release branch
+      - name: Require trusted release branch and a known mode
         run: |
           if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
             echo "::error::Release builds must be dispatched from main."
             exit 1
           fi
+          case "$RELEASE_MODE" in
+            draft|artifacts|publish) ;;
+            *) echo "::error::Unknown release mode."; exit 1 ;;
+          esac
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -62,8 +77,30 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Get the previous published APK, including pre-releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_VERSION" --jq '.[].ref')"
+          if grep -Fxq "refs/tags/$RELEASE_VERSION" <<< "$refs"; then
+            echo "::error::Tag $RELEASE_VERSION already exists. Choose a new version."
+            exit 1
+          fi
+          previous_tag="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 \
+            --json tagName,publishedAt --jq 'max_by(.publishedAt).tagName')"
+          if [[ ! "$previous_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)[0-9]+)?$ ]]; then
+            echo "::error::Cannot identify the previous Scholar release."
+            exit 1
+          fi
+          echo "Checking compatibility with $previous_tag"
+          gh release download "$previous_tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "Scholar-$previous_tag.apk" --output "$RUNNER_TEMP/previous.apk"
+          echo "PREVIOUS_TAG=$previous_tag" >> "$GITHUB_ENV"
+
       - name: Unit tests and lint
-        run: ./gradlew testDebugUnitTest lintDebug --console=plain --stacktrace
+        run: |
+          python3 -B -m unittest discover -s scripts
+          ./gradlew testDebugUnitTest lintDebug lintRelease --console=plain --stacktrace
 
       - name: Decode release keystore
         env:
@@ -93,32 +130,41 @@ jobs:
         if: always()
         run: rm -f keystore/scholar-release.jks
 
-      - name: Verify APK signature
+      - name: Verify both APK signatures and update compatibility
         run: |
-          APKSIGNER="$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          echo "Using $APKSIGNER"
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
-          if "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -q "CN=Android Debug"; then
-            echo "::error::Release APK is signed with the Android debug key."
-            exit 1
-          fi
+          signer="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -x "$signer"
+          export PATH="$(dirname "$signer"):$PATH"
+          python3 -B scripts/verify_update.py "$RUNNER_TEMP/previous.apk" \
+            app/build/outputs/apk/release/app-release.apk "$RELEASE_VERSION" --previous-tag "$PREVIOUS_TAG"
 
       - name: Rename artifacts
         run: |
+          test -s app/build/outputs/mapping/release/mapping.txt
           cp app/build/outputs/apk/release/app-release.apk "Scholar-${RELEASE_VERSION}.apk"
           sha256sum "Scholar-${RELEASE_VERSION}.apk" > "Scholar-${RELEASE_VERSION}.apk.sha256"
           cp app/build/outputs/mapping/release/mapping.txt "mapping-${RELEASE_VERSION}.txt"
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - name: Save verified files without creating a tag or release
+        if: inputs.mode == 'artifacts'
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ env.RELEASE_VERSION }}
-          target_commitish: ${{ github.sha }}
-          prerelease: ${{ contains(env.RELEASE_VERSION, '-') }}
-          fail_on_unmatched_files: true
-          name: Scholar ${{ env.RELEASE_VERSION }}
-          generate_release_notes: true
-          files: |
-            Scholar-${{ env.RELEASE_VERSION }}.apk
-            Scholar-${{ env.RELEASE_VERSION }}.apk.sha256
-            mapping-${{ env.RELEASE_VERSION }}.txt
+          name: Scholar-${{ inputs.version }}-signed
+          path: |
+            Scholar-${{ inputs.version }}.apk
+            Scholar-${{ inputs.version }}.apk.sha256
+            mapping-${{ inputs.version }}.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create GitHub Release (draft by default)
+        if: inputs.mode == 'draft' || inputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$RELEASE_MODE" != publish ]]; then flags+=(--draft); fi
+          if [[ "$RELEASE_VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Scholar $RELEASE_VERSION" --generate-notes "${flags[@]}" \
+            "Scholar-$RELEASE_VERSION.apk" "Scholar-$RELEASE_VERSION.apk.sha256" "mapping-$RELEASE_VERSION.txt"

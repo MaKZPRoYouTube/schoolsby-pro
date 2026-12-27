@@ -40,10 +40,11 @@
 ./gradlew assembleDebug
 
 # unit-тесты
+python3 -B -m unittest discover -s scripts
 ./gradlew testDebugUnitTest
 
 # lint
-./gradlew lintDebug
+./gradlew lintDebug lintRelease
 ```
 
 Debug-APK появится в `app/build/outputs/apk/debug/`.
@@ -51,7 +52,8 @@ Debug-APK появится в `app/build/outputs/apk/debug/`.
 В PowerShell из корня репозитория:
 
 ```powershell
-.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+python -B -m unittest discover -s scripts
+.\gradlew.bat testDebugUnitTest lintDebug lintRelease assembleDebug
 ```
 
 ### Release-сборка
@@ -61,7 +63,7 @@ Release-APK должен быть подписан постоянным ключ
 
 ```bash
 cp keystore.properties.example keystore.properties
-# при первом релизе создайте ключ (см. docs/RELEASING.md) и заполните пароли
+# укажите существующий ключ Scholar и заполните параметры подписи
 ./gradlew assembleRelease
 ```
 
@@ -70,12 +72,15 @@ cp keystore.properties.example keystore.properties
 
 ## CI и релизы
 
-- `.github/workflows/ci.yml` — тесты, lint и debug-сборка на каждый PR и push в `main`.
-- `.github/workflows/release.yml` — ручная сборка подписанного APK и публикация GitHub Release
-  с файлом соответствий R8 и SHA-256 (запускается через *Actions → Release APK → Run workflow*).
+- `.github/workflows/ci.yml` — тесты, lint для Debug и Release и debug-сборка на каждый PR и push в `main`.
+- `.github/workflows/release.yml` — ручная сборка подписанного APK с файлом соответствий R8 и SHA-256
+  (*Actions → Release APK → Run workflow*). По умолчанию создаётся черновик GitHub Release.
+  Workflow проверяет сертификат Scholar, версии, минимальный Android, архитектуры и выравнивание APK.
+  После проверки на устройстве можно опубликовать тот же черновик. Режим `artifacts` сохраняет файлы
+  в Actions на 7 дней без создания тега или релиза. В публичном репозитории эти файлы доступны читателям.
   Новые версии `alpha`, `beta` и `rc` публикуются как предварительные. Встроенная проверка использует GitHub `releases/latest`, куда предварительные выпуски не попадают.
 
-Автоматические коммиты в `main` и публикация APK без ревью отключены.
+Изменения в `main` вносятся через pull request.
 
 ## Структура
 
@@ -90,7 +95,7 @@ app/src/main/java/by/schoolbypro/
 app/src/test/  unit-тесты и обезличенные HTML-фикстуры
 app/schemas/   схемы базы данных Room
 docs/          процесс выпуска, заметки к версиям и аудит интерфейса
-scripts/       подготовка Android SDK и автоматизация скриншотов
+scripts/       подготовка Android SDK, проверка обновлений APK и автоматизация скриншотов
 web/           статическая веб-версия
 ```
 
