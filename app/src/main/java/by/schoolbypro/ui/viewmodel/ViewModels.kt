@@ -35,7 +35,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1220,16 +1222,15 @@ class AnalyticsViewModel(
 
     private fun observeSummaries(quarterId: String) {
         summaryJob?.cancel()
+        // The report can arrive after the lessons or be cleared at rollover.
+        // Only changes to its rows or column order should trigger a recalculation.
+        val report = uiState.map { it.termMarks to it.quarters }.distinctUntilChanged()
         summaryJob = combine(
             repository.getAllDaysWithLessons(quarterId),
-            repository.getSubjectSummaries(quarterId)
-        ) { allDays, rawList ->
-            allDays to rawList
-        }.onEach { (allDays, rawList) ->
-            val currentTermMarks = _uiState.value.termMarks
-            val currentQuarters = _uiState.value.quarters
-            val isLoading = _uiState.value.isLoadingQuarter
-            val (list, overall, atRisk) = withContext(Dispatchers.Default) {
+            repository.getSubjectSummaries(quarterId),
+            report
+        ) { allDays, rawList, (currentTermMarks, currentQuarters) ->
+            withContext(Dispatchers.Default) {
                 val live = computeLiveSubjectSummaries(allDays)
                 val resolved = when {
                     live.isNotEmpty() -> live
@@ -1242,6 +1243,8 @@ class AnalyticsViewModel(
                 }
                 Triple(resolved, avg, risk)
             }
+        }.onEach { (list, overall, atRisk) ->
+            val isLoading = _uiState.value.isLoadingQuarter
             val settled = !_uiState.value.isSyncingWeeks
             _uiState.value = _uiState.value.copy(
                 summaries = list,
@@ -1484,26 +1487,26 @@ internal fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendP
     val points = mutableListOf<GpaTrendPoint>()
 
     sorted.forEach { (day, date) ->
-        val dayGrades = day.lessons.flatMap { it.numericGrades }
-        if (dayGrades.isNotEmpty()) {
-            day.lessons.forEach { lesson ->
-                val grades = lesson.numericGrades
-                if (grades.isNotEmpty()) {
-                    subjectSums[lesson.subject] = (subjectSums[lesson.subject] ?: 0) + grades.sum()
-                    subjectCounts[lesson.subject] = (subjectCounts[lesson.subject] ?: 0) + grades.size
-                }
+        val graded = day.lessons.mapNotNull { lesson ->
+            if (NonGradedSubjects.isNonGraded(lesson.subject)) return@mapNotNull null
+            val grades = lesson.numericGrades
+            if (grades.isEmpty()) null else lesson to grades
+        }
+        if (graded.isNotEmpty()) {
+            graded.forEach { (lesson, grades) ->
+                subjectSums[lesson.subject] = (subjectSums[lesson.subject] ?: 0) + grades.sum()
+                subjectCounts[lesson.subject] = (subjectCounts[lesson.subject] ?: 0) + grades.size
+                runningCount += grades.size
             }
-            runningCount += dayGrades.size
             val subjectAverage = subjectSums.keys
                 .mapNotNull { subject ->
                     val count = subjectCounts[subject] ?: 0
                     if (count > 0) (subjectSums[subject] ?: 0).toDouble() / count else null
                 }
                 .averageOrNull()
-            val dayMarksSummary = day.lessons
-                .filter { it.numericGrades.isNotEmpty() }
-                .joinToString(", ") { it.mark ?: it.numericGrades.joinToString("/") }
-                .ifBlank { dayGrades.joinToString(", ") }
+            val dayMarksSummary = graded.joinToString(", ") { (lesson, grades) ->
+                lesson.mark?.takeIf { it.isNotBlank() } ?: grades.joinToString("/")
+            }
             val label = date?.format(formatter) ?: day.label?.take(8).orEmpty()
             if (subjectAverage != null) {
                 points.add(

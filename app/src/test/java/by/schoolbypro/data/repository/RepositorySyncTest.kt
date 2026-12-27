@@ -23,10 +23,13 @@ import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import by.schoolbypro.worker.DiarySyncWorker
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.time.LocalDate
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -510,6 +514,98 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `a failed report card insert rolls back the entire card and allows an immediate retry`() = runTest {
+        val dao = database.termMarkDao()
+        val old = TermMarkEntity("old", "1000001", "История", quarter1 = "8")
+        dao.insertTermMarks(listOf(old))
+        val updated = listOf(TermMarkItem("История", quarter1 = "9"), TermMarkItem("Физика", quarter1 = "10"))
+        remote.termResult = Result.success(updated)
+        val db = database.openHelper.writableDatabase
+        db.execSQL("CREATE TRIGGER fail_card BEFORE INSERT ON term_marks WHEN NEW.subject = 'Физика' " +
+            "BEGIN SELECT RAISE(ABORT, 'card write error'); END")
+
+        val error = runCatching { repository.syncTermMarks().getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("card write error"))
+        assertEquals(listOf(old), dao.getTermMarks("1000001").first())
+        db.execSQL("DROP TRIGGER fail_card")
+        repository.syncTermMarks().getOrThrow()
+        assertEquals(updated, repository.getTermMarks().first())
+    }
+
+    @Test
+    fun `a failed first week write restores the old report card and quarter tabs together`() = runTest {
+        seedQuarter()
+        val old = TermMarkItem("Физика", quarter1 = "8")
+        remote.termResult = Result.success(listOf(old))
+        repository.syncTermMarks().getOrThrow()
+        val next = (97..100).map { QuarterTab("$it", "${it - 96}", it == 97) }
+        remote.containerResult = Result.success(DiaryContainer("1000001", next))
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null, "97").copy(nextWeekDate = null))
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_week BEFORE INSERT ON lessons BEGIN SELECT RAISE(ABORT, 'week write error'); END"
+        )
+
+        val error = runCatching { repository.syncDiary(force = true).getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("week write error"))
+        assertEquals(listOf(old), repository.getTermMarks().first())
+        assertEquals("93", repository.getQuarters().first().single().id)
+        assertTrue(repository.getDaysWithLessons("97").first().isEmpty())
+    }
+
+    @Test
+    fun `a report request spanning the new year cannot restore old marks or throttle the new card`() = runTest {
+        seedQuarter()
+        val requested = CompletableDeferred<Unit>()
+        val releaseReport = CompletableDeferred<Unit>()
+        remote.termResult = Result.success(listOf(TermMarkItem("Физика", quarter1 = "8")))
+        remote.onTermRequest = { requested.complete(Unit); releaseReport.await() }
+        val oldRequest = async { repository.syncTermMarks().getOrThrow() }
+        requested.await()
+
+        val newCard = listOf(TermMarkItem("История", quarter1 = "10"))
+        remote.termResult = Result.success(newCard)
+        val next = (97..100).map { QuarterTab("$it", "${it - 96}", it == 97) }
+        remote.containerResult = Result.success(DiaryContainer("1000001", next))
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null, "97").copy(nextWeekDate = null))
+        val requestedWeek = CompletableDeferred<Unit>()
+        remote.onWeekRequest = { requestedWeek.complete(Unit) }
+        val rollover = async { repository.syncDiary(force = true).getOrThrow() }
+        requestedWeek.await()
+        releaseReport.complete(Unit)
+        oldRequest.await()
+        rollover.await()
+        repository.syncTermMarks().getOrThrow()
+        assertEquals(next, repository.getQuarters().first())
+        assertEquals(newCard, repository.getTermMarks().first())
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `subject forecasts without lessons follow updates and removal of the report card`() = runTest(timeout = 15.seconds) {
+        seedQuarter()
+        database.termMarkDao().insertTermMarks(listOf(TermMarkEntity("old", "1000001", "История", quarter1 = "8")))
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val analytics = AnalyticsViewModel(repository)
+        try {
+            analytics.uiState.first { it.selectedQuarterId == "93" && it.termMarks.isNotEmpty() && !it.isSyncingTermMarks }
+            analytics.selectQuarter("93")
+            analytics.uiState.first { !it.isLoadingQuarter && it.summaries.singleOrNull()?.predictedGrade == 8 }
+
+            remote.termResult = Result.success(listOf(TermMarkItem("История", quarter1 = "9")))
+            analytics.syncTermMarks()
+            val updated = analytics.uiState.first { it.termMarks.singleOrNull()?.quarter1 == "9" &&
+                it.summaries.singleOrNull()?.predictedGrade == 9 }
+            assertEquals(9.0, updated.overallAverage, 0.0)
+            database.termMarkDao().clearTermMarks("1000001")
+            val cleared = analytics.uiState.first { it.termMarks.isEmpty() && it.summaries.isEmpty() }
+            assertEquals(0.0, cleared.overallAverage, 0.0)
+        } finally {
+            analytics.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun `only a confirmed new school year retires the old report card`() = runTest {
         val dao = database.diaryDao()
         val old = (93..96).map { QuarterEntity("$it", "1000001", "${it - 92}", it == 95) }
@@ -605,6 +701,8 @@ class RepositorySyncTest {
         val weekResults = mutableMapOf<LocalDate?, Result<WeekEntry>>()
         var containerResult: Result<DiaryContainer> = Result.failure(IOException("unused"))
         var termResult: Result<List<TermMarkItem>> = Result.failure(IOException("unused"))
+        var onTermRequest: suspend () -> Unit = {}
+        var onWeekRequest: () -> Unit = {}
         var requestedQuarter: String? = null
 
         var loginResult: Result<LoginResult> = Result.failure(IOException("unused"))
@@ -624,6 +722,7 @@ class RepositorySyncTest {
             weekDate: LocalDate?
         ): Result<WeekEntry> {
             requestedQuarter = quarterId
+            onWeekRequest()
             return weekResults[weekDate] ?: Result.failure(IOException("no fixture for weekDate=$weekDate"))
         }
 
@@ -636,7 +735,7 @@ class RepositorySyncTest {
         override suspend fun getDiaryLastPage(
             subdomain: String,
             pupilId: String
-        ): Result<List<TermMarkItem>> = termResult
+        ): Result<List<TermMarkItem>> = termResult.also { onTermRequest() }
     }
 
     private class FakeSessionStorage(
