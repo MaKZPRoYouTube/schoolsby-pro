@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -67,6 +68,13 @@ object NotificationHelper {
 
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+
+        // App-wide permission can still be granted when this channel or group is muted.
+        val channel = notificationManager.getNotificationChannel(CHANNEL_ID) ?: return false
+        if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && channel.group != null &&
+            notificationManager.getNotificationChannelGroup(channel.group)?.isBlocked == true
+        ) return false
 
         val firstMark = newMarks.first()
         val isTest = newMarks.size == 1 && firstMark.isTest
@@ -152,7 +160,7 @@ object NotificationHelper {
      * [NotificationManagerCompat.areNotificationsEnabled]) is the only gate.
      */
     fun isNotificationPermissionGranted(context: Context): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
