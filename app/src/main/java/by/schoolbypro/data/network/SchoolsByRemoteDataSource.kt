@@ -65,8 +65,33 @@ interface SchoolsByRemoteDataSource {
 class SchoolsByRemoteDataSourceImpl(
     private val cookieJar: PersistentCookieJar,
     cacheDirectory: File? = null,
-    private val client: OkHttpClient = createSchoolsByHttpClient(cookieJar, cacheDirectory)
+    client: OkHttpClient = createSchoolsByHttpClient(cacheDirectory)
 ) : SchoolsByRemoteDataSource {
+
+    private var sessionClient = client
+
+    // Capture the cookie jar before dispatch. One client covers the entire operation,
+    // including redirects, follow-up requests and retries. newBuilder shares the pool.
+    private suspend fun <T> withPortalClient(block: OkHttpClient.() -> Result<T>): Result<T> {
+        val cookies = cookieJar.requestCookies ?: return Result.failure(NotAuthenticatedException("Signed out"))
+        return withContext(Dispatchers.IO) {
+            val client = synchronized(this@SchoolsByRemoteDataSourceImpl) {
+                if (sessionClient.cookieJar !== cookies) {
+                    sessionClient = sessionClient.newBuilder().cookieJar(cookies).build()
+                }
+                sessionClient
+            }
+            val result = client.block()
+            if (cookies === cookieJar.requestCookies) result else Result.failure(NotAuthenticatedException("Session ended"))
+        }
+    }
+
+    private fun OkHttpClient.portalCall(request: Request): okhttp3.Call {
+        if (cookieJar !== this@SchoolsByRemoteDataSourceImpl.cookieJar.requestCookies) {
+            throw NotAuthenticatedException("Session ended")
+        }
+        return newCall(request)
+    }
 
     companion object {
         private const val BASE_URL = "https://schools.by"
@@ -192,7 +217,7 @@ class SchoolsByRemoteDataSourceImpl(
     /**
      * Silently warms up root clearance/CSRF cookies using full browser headers.
      */
-    private fun warmUpClearanceCookies(baseUrl: String) {
+    private fun OkHttpClient.warmUpClearanceCookies(baseUrl: String) {
         val urlsToWarm = linkedSetOf("$BASE_URL/", baseUrl)
         for (url in urlsToWarm) {
             val request = Request.Builder()
@@ -200,14 +225,14 @@ class SchoolsByRemoteDataSourceImpl(
                 .withBrowserHeaders()
                 .build()
             runCatching {
-                client.newCall(request).execute().use { response ->
+                portalCall(request).execute().use { response ->
                     response.body.string()
                 }
             }
         }
     }
 
-    private fun <T> executeAuthenticatedRequest(
+    private fun <T> OkHttpClient.executeAuthenticatedRequest(
         subdomain: String?,
         requestBuilder: () -> Request,
         transform: (finalUrl: String, html: String) -> T
@@ -216,7 +241,7 @@ class SchoolsByRemoteDataSourceImpl(
         val warmUpBase = if (safeSub != null) "https://$safeSub.schools.by/" else "$BASE_URL/"
 
         for (attempt in 0..1) {
-            client.newCall(requestBuilder()).execute().use { response ->
+            portalCall(requestBuilder()).execute().use { response ->
                 val finalUrl = response.request.url.toString()
                 val html = response.body.string()
 
@@ -250,7 +275,7 @@ class SchoolsByRemoteDataSourceImpl(
     }
 
     override suspend fun login(username: String, password: String): Result<LoginResult> =
-        withContext(Dispatchers.IO) {
+        withPortalClient {
             try {
                 for (attempt in 0..1) {
                     val getLoginRequest = Request.Builder()
@@ -259,11 +284,11 @@ class SchoolsByRemoteDataSourceImpl(
                         .build()
 
                     var loginPageUrl = "$BASE_URL/login"
-                    val loginHtml = client.newCall(getLoginRequest).execute().use { resp ->
+                    val loginHtml = portalCall(getLoginRequest).execute().use { resp ->
                         loginPageUrl = resp.request.url.toString()
                         val body = resp.body.string()
                         if (!resp.isSuccessful && resp.code >= 400) {
-                            return@withContext Result.failure(IOException("HTTP error ${resp.code} loading login page"))
+                            return@withPortalClient Result.failure(IOException("HTTP error ${resp.code} loading login page"))
                         }
                         body
                     }
@@ -273,7 +298,7 @@ class SchoolsByRemoteDataSourceImpl(
                             warmUpClearanceCookies("$BASE_URL/")
                             continue
                         }
-                        return@withContext Result.failure(
+                        return@withPortalClient Result.failure(
                             CaptchaRequiredException(resolveCaptchaUrl(null, loginPageUrl))
                         )
                     }
@@ -292,7 +317,7 @@ class SchoolsByRemoteDataSourceImpl(
                     }
 
                     if (!hasCsrf) {
-                        cookieJar.getCsrfToken()?.let {
+                        this@SchoolsByRemoteDataSourceImpl.cookieJar.getCsrfToken(cookieJar)?.let {
                             formBuilder.add("csrfmiddlewaretoken", it)
                         }
                     }
@@ -316,7 +341,7 @@ class SchoolsByRemoteDataSourceImpl(
                     var responseBody = ""
                     var statusCode = 0
 
-                    client.newCall(postRequest).execute().use { response ->
+                    portalCall(postRequest).execute().use { response ->
                         responseUrl = response.request.url.toString()
                         responseHost = response.request.url.host
                         responseBody = response.body.string()
@@ -324,11 +349,11 @@ class SchoolsByRemoteDataSourceImpl(
                     }
 
                     if (statusCode !in 200..399) {
-                        return@withContext Result.failure(IOException("HTTP error $statusCode during login"))
+                        return@withPortalClient Result.failure(IOException("HTTP error $statusCode during login"))
                     }
 
                     if (!isAllowedSchoolsByHost(responseHost)) {
-                        return@withContext Result.failure(
+                        return@withPortalClient Result.failure(
                             AuthenticationException("Unexpected redirect host after login")
                         )
                     }
@@ -338,7 +363,7 @@ class SchoolsByRemoteDataSourceImpl(
                             warmUpClearanceCookies("$BASE_URL/")
                             continue
                         }
-                        return@withContext Result.failure(
+                        return@withPortalClient Result.failure(
                             CaptchaRequiredException(resolveCaptchaUrl(null, responseUrl))
                         )
                     }
@@ -387,9 +412,9 @@ class SchoolsByRemoteDataSourceImpl(
                     if (subdomain.isNullOrBlank() || pupilId.isNullOrBlank()) {
                         val errorMsg = responseDoc.select(".errorlist, .alert-danger, .error_msg").text()
                         if (errorMsg.isNotBlank()) {
-                            return@withContext Result.failure(AuthenticationException("Authentication failed: $errorMsg"))
+                            return@withPortalClient Result.failure(AuthenticationException("Authentication failed: $errorMsg"))
                         }
-                        return@withContext Result.failure(AuthenticationException("Pupil profile not found after login"))
+                        return@withPortalClient Result.failure(AuthenticationException("Pupil profile not found after login"))
                     }
 
                     // The portal controls these strings: validate before trusting them, so an
@@ -398,7 +423,7 @@ class SchoolsByRemoteDataSourceImpl(
                     val safeSubdomain = runCatching { validateSubdomain(subdomain) }.getOrNull()
                     val safePupilId = runCatching { validatePupilId(pupilId) }.getOrNull()
                     if (safeSubdomain == null || safePupilId == null) {
-                        return@withContext Result.failure(AuthenticationException("Unsupported school address after login"))
+                        return@withPortalClient Result.failure(AuthenticationException("Unsupported school address after login"))
                     }
 
                     val initialProfile = extractProfileFromDoc(responseDoc)
@@ -408,7 +433,7 @@ class SchoolsByRemoteDataSourceImpl(
                         null
                     }
 
-                    return@withContext Result.success(
+                    return@withPortalClient Result.success(
                         LoginResult(
                             subdomain = safeSubdomain,
                             pupilId = safePupilId,
@@ -427,7 +452,7 @@ class SchoolsByRemoteDataSourceImpl(
         }
 
     override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> =
-        withContext(Dispatchers.IO) {
+        withPortalClient {
             try {
                 val profile = fetchPupilProfileInternal(subdomain, pupilId)
                 Result.success(profile)
@@ -437,7 +462,7 @@ class SchoolsByRemoteDataSourceImpl(
             }
         }
 
-    private fun fetchPupilProfileInternal(subdomain: String, pupilId: String): PupilProfile {
+    private fun OkHttpClient.fetchPupilProfileInternal(subdomain: String, pupilId: String): PupilProfile {
         val safeSub = validateSubdomain(subdomain)
         val safePupilId = validatePupilId(pupilId)
         val url = "https://$safeSub.schools.by/pupil/$safePupilId"
@@ -503,7 +528,7 @@ class SchoolsByRemoteDataSourceImpl(
     override suspend fun getDiaryContainer(
         subdomain: String,
         pupilId: String
-    ): Result<DiaryContainer> = withContext(Dispatchers.IO) {
+    ): Result<DiaryContainer> = withPortalClient {
         try {
             val safeSub = validateSubdomain(subdomain)
             val safePupilId = validatePupilId(pupilId)
@@ -534,7 +559,7 @@ class SchoolsByRemoteDataSourceImpl(
         pupilId: String,
         quarterId: String,
         weekDate: LocalDate?
-    ): Result<WeekEntry> = withContext(Dispatchers.IO) {
+    ): Result<WeekEntry> = withPortalClient {
         try {
             val safeSub = validateSubdomain(subdomain)
             val safePupilId = validatePupilId(pupilId)
@@ -565,7 +590,7 @@ class SchoolsByRemoteDataSourceImpl(
     }
 
     override suspend fun getSchoolNews(subdomain: String): Result<List<NewsItem>> =
-        withContext(Dispatchers.IO) {
+        withPortalClient {
             try {
                 val safeSub = validateSubdomain(subdomain)
                 val url = "https://$safeSub.schools.by/news"
@@ -619,7 +644,7 @@ class SchoolsByRemoteDataSourceImpl(
         }
 
     override suspend fun getMessages(subdomain: String): Result<List<MessageDialog>> =
-        withContext(Dispatchers.IO) {
+        withPortalClient {
             try {
                 val safeSub = validateSubdomain(subdomain)
                 val url = "https://$safeSub.schools.by/messages"
@@ -629,9 +654,9 @@ class SchoolsByRemoteDataSourceImpl(
                     .build()
 
                 for (attempt in 0..1) {
-                client.newCall(request).execute().use { response ->
+                portalCall(request).execute().use { response ->
                     if (response.code == 404) {
-                        return@withContext Result.success(emptyList())
+                        return@withPortalClient Result.success(emptyList())
                     }
                     val finalUrl = response.request.url.toString()
                     val html = response.body.string()
@@ -640,13 +665,13 @@ class SchoolsByRemoteDataSourceImpl(
                             warmUpClearanceCookies("https://$safeSub.schools.by/")
                             return@use
                         }
-                        return@withContext Result.failure(CaptchaRequiredException(resolveCaptchaUrl(safeSub, finalUrl)))
+                        return@withPortalClient Result.failure(CaptchaRequiredException(resolveCaptchaUrl(safeSub, finalUrl)))
                     }
                     if (isLoginRedirect(finalUrl, html)) {
-                        return@withContext Result.failure(SessionExpiredException())
+                        return@withPortalClient Result.failure(SessionExpiredException())
                     }
                     if (!response.isSuccessful) {
-                        return@withContext Result.failure(IOException("HTTP ${response.code} fetching messages"))
+                        return@withPortalClient Result.failure(IOException("HTTP ${response.code} fetching messages"))
                     }
                     val doc = Jsoup.parse(html)
                     val dialogs = mutableListOf<MessageDialog>()
@@ -669,7 +694,7 @@ class SchoolsByRemoteDataSourceImpl(
                         )
                     }
 
-                    return@withContext Result.success(dialogs)
+                    return@withPortalClient Result.success(dialogs)
                 }
                 }
                 Result.failure(CaptchaRequiredException(resolveCaptchaUrl(safeSub)))
@@ -682,7 +707,7 @@ class SchoolsByRemoteDataSourceImpl(
     override suspend fun getDiaryLastPage(
         subdomain: String,
         pupilId: String
-    ): Result<List<TermMarkItem>> = withContext(Dispatchers.IO) {
+    ): Result<List<TermMarkItem>> = withPortalClient {
         try {
             val safeSub = validateSubdomain(subdomain)
             val safePupilId = validatePupilId(pupilId)
@@ -707,7 +732,7 @@ class SchoolsByRemoteDataSourceImpl(
     }
 }
 
-private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar, cacheDirectory: File?): OkHttpClient {
+private fun createSchoolsByHttpClient(cacheDirectory: File?): OkHttpClient {
     val trustManager = SchoolsByTlsSupport.createSchoolsByTrustManager()
     val sslContext = SchoolsByTlsSupport.createSslContext(trustManager)
     // No HTTP cache for authenticated portal HTML: Room is the offline cache, and a
@@ -716,7 +741,6 @@ private fun createSchoolsByHttpClient(cookieJar: PersistentCookieJar, cacheDirec
     return OkHttpClient.Builder()
         .sslSocketFactory(sslContext.socketFactory, trustManager)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
-        .cookieJar(cookieJar)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)

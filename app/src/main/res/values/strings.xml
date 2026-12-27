@@ -193,6 +193,7 @@
     <string name="empty_subjects_title">Предметов пока нет</string>
     <string name="empty_subjects_subtitle">Загрузите недели четверти, чтобы увидеть аналитику и прогноз</string>
     <string name="empty_news_title">Новостей пока нет</string>
+    <string name="error_cached_news">Не удалось обновить новости. Показаны сохранённые записи.</string>
     <string name="empty_news_subtitle">Школьные объявления и новости появятся здесь после загрузки</string>
 
     <!-- Captcha & Browser -->

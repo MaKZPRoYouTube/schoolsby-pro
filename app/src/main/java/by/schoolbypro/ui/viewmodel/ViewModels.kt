@@ -237,7 +237,6 @@ class AuthViewModel(
                     isDemoMode = false
                 )
                 runCatching { onScheduleSync() }
-                runCatching { repository.syncNews() }
             } else {
                 val ex = result.exceptionOrNull()
                 val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
@@ -272,8 +271,6 @@ class AuthViewModel(
                     className = data.className,
                     isDemoMode = true
                 )
-                runCatching { repository.syncNews() }
-                runCatching { repository.syncTermMarks() }
             } else {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -304,22 +301,22 @@ class AuthViewModel(
 
     /** The server session ended: ask to sign in again but keep the offline data. */
     fun expireSession() {
-        pendingUsername = null
-        pendingPassword = null
         repository.expireSession()
-        DiarySyncWorker.cancelPeriodicSync(appContext)
-        _uiState.value = AuthUiState(isLoggedIn = false, isDemoMode = false)
+        finishSignOut()
     }
 
     fun logout() {
+        repository.logout()
+        finishSignOut()
+    }
+
+    private fun finishSignOut() {
         pendingUsername = null
         pendingPassword = null
-        repository.logout()
-        // Stop background sync and drop any marks notification that belongs to the
-        // account being signed out.
+        // The next sign-in can belong to a different pupil even after expiry.
         DiarySyncWorker.cancelPeriodicSync(appContext)
         NotificationHelper.clearMarkNotifications(appContext)
-        _uiState.value = AuthUiState(isLoggedIn = false, isDemoMode = false)
+        _uiState.value = AuthUiState()
     }
 }
 
@@ -1386,6 +1383,7 @@ data class NewsUiState(
 )
 
 class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
+    private var refreshJob: Job? = null
     private val _news = MutableStateFlow<List<NewsItem>>(emptyList())
     val news: StateFlow<List<NewsItem>> = _news.asStateFlow()
 
@@ -1400,8 +1398,6 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
         // cached news renders first, verification becomes a passive banner.
         refresh(silent = true)
     }
-
-    private var refreshJob: Job? = null
 
     fun refresh(silent: Boolean = false) {
         if (refreshJob?.isActive == true) return

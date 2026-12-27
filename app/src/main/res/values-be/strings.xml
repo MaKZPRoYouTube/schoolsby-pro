@@ -193,6 +193,7 @@
     <string name="empty_subjects_title">Прадметаў пакуль няма</string>
     <string name="empty_subjects_subtitle">Загрузіце тыдні чвэрці, каб убачыць аналітыку і прагноз</string>
     <string name="empty_news_title">Навін пакуль няма</string>
+    <string name="error_cached_news">Не ўдалося абнавіць навіны. Паказаны захаваныя запісы.</string>
     <string name="empty_news_subtitle">Школьныя аб\'явы і навіны з\'явяцца тут пасля загрузкі</string>
 
     <!-- Captcha & Browser -->

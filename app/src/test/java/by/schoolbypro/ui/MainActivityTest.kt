@@ -35,6 +35,7 @@ import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.demo.DemoSchoolData
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.ui.theme.ThemeMode
+import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.worker.NotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -127,6 +128,28 @@ class MainActivityTest {
         return shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent
     }
 
+    private fun initializeWorkManager() {
+        // Robolectric may skip the Startup provider used by WorkManager on devices.
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+        }
+    }
+
+    @Test
+    @Config(sdk = [26, 35])
+    fun `expiry removes the posted marks notification while keeping the profile for sign in`() {
+        initializeWorkManager()
+        app.sessionStorage.saveSession("first", "11", "Student", "School", "fixture", null)
+        val auth = AuthViewModel(app.repository, app)
+        assertTrue(auth.uiState.value.isLoggedIn)
+        marksIntent()
+        auth.expireSession()
+        assertTrue(!auth.uiState.value.isLoggedIn && !app.repository.isUserLoggedIn())
+        assertTrue(app.getSystemService(NotificationManager::class.java)!!.activeNotifications.isEmpty())
+        assertEquals("Student", app.repository.getStudentName())
+        assertEquals("11", app.repository.getPupilId())
+    }
+
     @Test
     @Config(qualifiers = "en-w360dp-h740dp-port")
     fun `notification survives recreation during login but is not replayed after leaving the diary`() {
@@ -196,10 +219,7 @@ class MainActivityTest {
     @Test
     @Config(sdk = [26, 35], qualifiers = "en-w360dp-h740dp-port")
     fun `diary and forecast keep independent quarter choices on recreation and reset on logout`() {
-        // Robolectric may skip the Startup provider used by WorkManager on devices.
-        if (!WorkManager.isInitialized()) {
-            WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
-        }
+        initializeWorkManager()
         val quarters = DemoSchoolData.quarters()
         val current = quarters.single { it.isCurrent }.id
         val (diary, forecast) = quarters.filterNot { it.isCurrent }.map { it.id }

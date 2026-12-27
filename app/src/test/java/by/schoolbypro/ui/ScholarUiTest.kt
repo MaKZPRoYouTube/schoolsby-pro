@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
+import by.schoolbypro.data.demo.DemoSchoolData
 import by.schoolbypro.formatDiaryDay
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
 import by.schoolbypro.ui.components.LiquidNavItem
@@ -133,6 +134,7 @@ class ScholarUiTest {
     @Config(qualifiers = "en-w360dp-h740dp-port")
     fun `demo news loads and close responds to a touch event`() {
         val app = ApplicationProvider.getApplicationContext<SchoolByApplication>()
+        app.sessionStorage.saveSession(DemoSchoolData.DEMO_SUBDOMAIN, DemoSchoolData.DEMO_PUPIL_ID, null, null, null, null)
         app.sessionStorage.setDemoMode(true)
         val news = NewsViewModel(app.repository)
         var closed = false

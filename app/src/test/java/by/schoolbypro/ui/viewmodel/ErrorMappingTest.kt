@@ -6,6 +6,7 @@ import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.network.TlsCertificateException
+import by.schoolbypro.data.repository.EmptyNewsResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -23,6 +24,7 @@ class ErrorMappingTest {
         assertEquals(AppError.LOGIN_FAILED, AuthenticationException("bad credentials").toAppError())
         assertEquals(AppError.NOT_AUTHENTICATED, NotAuthenticatedException("no session").toAppError())
         assertEquals(AppError.TLS_CERTIFICATE, TlsCertificateException("bad chain").toAppError())
+        assertEquals(AppError.CACHED_NEWS, EmptyNewsResponseException().toAppError())
         assertEquals(AppError.INVALID_INPUT, SecurityException("bad subdomain").toAppError())
         assertEquals(AppError.INVALID_INPUT, IllegalArgumentException("bad quarter").toAppError())
     }

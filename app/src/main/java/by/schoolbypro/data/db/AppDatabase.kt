@@ -10,6 +10,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
@@ -27,6 +28,15 @@ internal fun dayIdLikePrefix(quarterId: String, weekKey: String): String =
 
 @Dao
 interface DiaryDao {
+
+    @Query("DELETE FROM quarters")
+    suspend fun clearAllQuarters()
+
+    @Query("DELETE FROM days")
+    suspend fun clearAllDays()
+
+    @Query("DELETE FROM lessons")
+    suspend fun clearAllLessons()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQuarters(quarters: List<QuarterEntity>)
@@ -77,7 +87,7 @@ interface DiaryDao {
     @Query("SELECT * FROM lessons WHERE quarterId = :quarterId ORDER BY dayId ASC, number ASC")
     fun getAllLessonsForQuarter(quarterId: String): Flow<List<LessonEntity>>
 
-    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND (grade IS NOT NULL OR (mark IS NOT NULL AND mark != ''))")
+    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND (grade IS NOT NULL OR (mark IS NOT NULL AND mark != '')) ORDER BY dayId, number, rowid")
     suspend fun getAllGradedLessons(quarterId: String): List<LessonEntity>
 
     @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND looksLikeUpcomingTest = 1")
@@ -134,6 +144,9 @@ interface DiaryDao {
 @Dao
 interface SubjectSummaryDao {
 
+    @Query("DELETE FROM subject_summaries")
+    suspend fun clearAllSummaries()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSummaries(summaries: List<SubjectSummaryEntity>)
 
@@ -168,7 +181,11 @@ interface NewsDao {
     @Query("DELETE FROM news")
     suspend fun clearNews()
 
-    @Query("SELECT * FROM news ORDER BY fetchedAt DESC")
+    @Query("SELECT EXISTS(SELECT 1 FROM news)")
+    suspend fun hasNews(): Boolean
+
+    // A refresh inserts the whole feed in portal order, with one fetch timestamp.
+    @Query("SELECT * FROM news ORDER BY fetchedAt DESC, rowid ASC")
     fun getAllNews(): Flow<List<NewsEntity>>
 
     @Transaction
@@ -182,6 +199,9 @@ interface NewsDao {
 
 @Dao
 interface TermMarkDao {
+
+    @Query("DELETE FROM term_marks")
+    suspend fun clearAllTermMarks()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTermMarks(marks: List<TermMarkEntity>)
@@ -218,6 +238,18 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun subjectSummaryDao(): SubjectSummaryDao
     abstract fun newsDao(): NewsDao
     abstract fun termMarkDao(): TermMarkDao
+
+    // Use suspending DAOs so clearing the previous cache and seeding a demo
+    // diary share one rollback boundary, including rows from older school years.
+    internal suspend fun replaceAccountData(seed: suspend () -> Unit) = withTransaction {
+        diaryDao().clearAllLessons()
+        diaryDao().clearAllDays()
+        diaryDao().clearAllQuarters()
+        subjectSummaryDao().clearAllSummaries()
+        termMarkDao().clearAllTermMarks()
+        newsDao().clearNews()
+        seed()
+    }
 
     companion object {
         @Volatile

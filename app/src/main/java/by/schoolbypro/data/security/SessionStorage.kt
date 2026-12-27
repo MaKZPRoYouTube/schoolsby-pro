@@ -115,6 +115,10 @@ interface SessionStorage {
     fun setNotificationPermissionAsked()
 }
 
+// Pupil numbers are local to a school. DNS names are case-insensitive.
+internal fun SessionStorage.matchesAccount(subdomain: String, pupilId: String): Boolean =
+    getPupilId() == pupilId && subdomain.equals(getSubdomain(), ignoreCase = true)
+
 class EncryptedSessionStorage(context: Context) : SessionStorage {
 
     private val appContext = context.applicationContext
@@ -132,6 +136,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     @Volatile private var inMemorySessionCookie: String? = null
     @Volatile private var inMemoryCsrfToken: String? = null
     @Volatile private var inMemoryPersistedCookies: String? = null
+    @Volatile private var confirmedLogin: Boolean? = null
 
     private val setMutationLock = Any()
 
@@ -218,6 +223,14 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         sessionCookie: String?,
         csrfToken: String?
     ) {
+        // A partial login response may reuse details only for this exact account.
+        val hasAccount = subdomain.isNotBlank() && pupilId.isNotBlank()
+        val accountChanged = hasAccount && !matchesAccount(subdomain, pupilId)
+        if (accountChanged) {
+            inMemoryPupilName = null
+            inMemorySchoolName = null
+            inMemoryClassName = null
+        }
         if (subdomain.isNotBlank()) inMemorySubdomain = subdomain
         if (pupilId.isNotBlank()) inMemoryPupilId = pupilId
         if (!pupilName.isNullOrBlank()) inMemoryPupilName = pupilName
@@ -226,7 +239,12 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         if (!csrfToken.isNullOrBlank()) inMemoryCsrfToken = csrfToken
 
         securePrefsOrNull()?.edit {
-            if (subdomain.isNotBlank() && pupilId.isNotBlank()) {
+            if (accountChanged) {
+                remove(KEY_PUPIL_NAME)
+                remove(KEY_SCHOOL_NAME)
+                remove(KEY_CLASS_NAME)
+            }
+            if (hasAccount) {
                 putString(KEY_SUBDOMAIN, subdomain)
                 putString(KEY_PUPIL_ID, pupilId)
                 putBoolean(KEY_IS_LOGGED_IN, true)
@@ -236,6 +254,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
             if (!sessionCookie.isNullOrBlank()) putString(KEY_SESSION_COOKIE, sessionCookie)
             if (!csrfToken.isNullOrBlank()) putString(KEY_CSRF_TOKEN, csrfToken)
         }
+        if (hasAccount) confirmedLogin = true
     }
 
     override fun saveCookies(sessionCookie: String?, csrfToken: String?) {
@@ -305,6 +324,10 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     override fun isDemoMode(): Boolean = prefs.getBoolean(KEY_DEMO_MODE, false)
 
     override fun isLoggedIn(): Boolean {
+        // The portal can set cookies before it confirms a pupil. Keep an expired
+        // profile signed out until saveSession completes, even across restarts.
+        val confirmed = confirmedLogin ?: securePrefsOrNull()?.getBoolean(KEY_IS_LOGGED_IN, false)
+        if (confirmed != true) return false
         val hasAccount = !getSubdomain().isNullOrBlank() && !getPupilId().isNullOrBlank()
         if (!hasAccount) return false
         if (isDemoMode()) return true
@@ -314,10 +337,12 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun expireSession() {
+        confirmedLogin = false
         inMemorySessionCookie = null
         inMemoryCsrfToken = null
         inMemoryPersistedCookies = null
         prefs.edit {
+            putBoolean(KEY_IS_LOGGED_IN, false)
             remove(KEY_SESSION_COOKIE)
             remove(KEY_CSRF_TOKEN)
             remove(KEY_PERSISTED_COOKIES)
@@ -334,6 +359,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun clearSession() {
+        confirmedLogin = false
         inMemorySubdomain = null
         inMemoryPupilId = null
         inMemoryPupilName = null

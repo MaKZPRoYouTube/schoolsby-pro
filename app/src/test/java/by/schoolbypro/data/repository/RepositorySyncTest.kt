@@ -3,6 +3,8 @@ package by.schoolbypro.data.repository
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
+import by.schoolbypro.R
 import by.schoolbypro.data.db.AppDatabase
 import by.schoolbypro.data.db.DayEntryEntity
 import by.schoolbypro.data.db.QuarterEntity
@@ -17,16 +19,21 @@ import by.schoolbypro.data.model.PupilProfile
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.model.WeekEntry
+import by.schoolbypro.data.network.AuthenticationException
+import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.parser.DiaryContainerParser
 import by.schoolbypro.data.parser.DiaryWeekParser
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.domain.model.NewMarkEvent
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.DiaryViewModel
+import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -43,6 +50,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +109,116 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `background results require the original pupil and school with sync still enabled`() = runTest {
+        val school = storage.getSubdomain()!!
+        val pupil = storage.getPupilId()!!
+        val owner = checkNotNull(repository.activeSession)
+        fun canDeliver() = DiarySyncWorker.canDeliver(storage, repository, owner, school, pupil)
+        assertTrue(canDeliver())
+        storage.setAutoSyncEnabled(false)
+        assertFalse(canDeliver())
+        storage.setAutoSyncEnabled(true)
+        storage.expireSession()
+        assertFalse(canDeliver())
+        storage.saveSession("another", pupil, null, null, null, null)
+        assertFalse(canDeliver())
+        storage.saveSession(school, "2000002", null, null, null, null)
+        assertFalse(canDeliver())
+        storage.saveSession(school.uppercase(), pupil, null, null, null, null)
+        assertTrue(canDeliver())
+        storage.setDemoMode(true)
+        assertFalse(canDeliver())
+        storage.setDemoMode(false)
+        repository.expireSession()
+        remote.loginResult = loginResultFor(pupil)
+        repository.login("user", "password").getOrThrow()
+        assertFalse(canDeliver())
+        assertTrue(DiarySyncWorker.canDeliver(storage, repository, repository.activeSession!!, school, pupil))
+        seedQuarter()
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null))
+        assertTrue(repository.syncDiary(force = true, expectedSession = owner).isFailure)
+        assertEquals(null, remote.requestedQuarter)
+    }
+
+    @Test
+    @Config(sdk = [26, 35])
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `a pending worker result cannot post or pause sync after the same pupil signs back in`() = runTest {
+        val original = checkNotNull(repository.activeSession)
+        val marks = listOf(NewMarkEvent("Music", 10, null))
+        val delivered = mutableListOf<NewMarkEvent>()
+        var outcome = Result.success(marks)
+        var calls = 0
+        val workerRepository = object : SchoolsByRepository by repository {
+            override suspend fun syncDiary(
+                quarterId: String?, force: Boolean, weekDate: LocalDate?, expectedSession: SyncSession?
+            ): Result<List<NewMarkEvent>> {
+                assertTrue(force && expectedSession === original)
+                calls++
+                return outcome
+            }
+        }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            // Stop precisely between the completed sync and delivery on Main.
+            fun pending() = async(start = CoroutineStart.UNDISPATCHED) {
+                DiarySyncWorker.syncOnce(storage, workerRepository, 0) { delivered.addAll(it) }
+            }
+            val success = pending()
+            outcome = Result.failure(SessionExpiredException())
+            val expired = pending()
+            outcome = Result.failure(CaptchaRequiredException("https://example.test/"))
+            val captcha = pending()
+            assertEquals(3, calls)
+            assertFalse(success.isCompleted || expired.isCompleted || captcha.isCompleted)
+            repository.expireSession()
+            remote.loginResult = loginResultFor("1000001")
+            repository.login("user", "password").getOrThrow()
+            for (result in listOf(success, expired, captcha)) {
+                assertEquals(ListenableWorker.Result.success(), result.await())
+            }
+            assertTrue(delivered.isEmpty())
+            assertEquals(0L, storage.getVerificationPauseUntil())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `worker pauses for six hours on verification and manual sync resumes notifications`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val received = mutableListOf<NewMarkEvent>()
+        var calls = 0
+        remote.onWeekRequest = { calls++ }
+        suspend fun runWorker() = DiarySyncWorker.syncOnce(storage, repository, 0) { received.addAll(it) }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            remote.weekResults[null] = Result.failure(IOException("offline"))
+            assertEquals(ListenableWorker.Result.retry(), runWorker())
+            assertEquals(0L, storage.getVerificationPauseUntil())
+            remote.weekResults[null] = Result.failure(CaptchaRequiredException("https://example.test/"))
+            val sixHours = 6 * 60 * 60 * 1000L
+            val earliest = System.currentTimeMillis() + sixHours
+            assertTrue(runWorker() is ListenableWorker.Result.Failure)
+            assertTrue(storage.getVerificationPauseUntil() in earliest..(System.currentTimeMillis() + sixHours))
+            assertEquals(ListenableWorker.Result.success(), runWorker())
+            assertEquals(2, calls)
+            val week = week(LocalDate.of(2026, 9, 7), null).copy(nextWeekDate = null)
+            remote.weekResults[null] = Result.success(week.copy(days = week.days.map { it.copy(lessons = emptyList()) }))
+            repository.syncDiary(force = true).getOrThrow()
+            assertEquals(0L, storage.getVerificationPauseUntil())
+            remote.weekResults[null] = Result.success(week)
+            repeat(2) { assertEquals(ListenableWorker.Result.success(), runWorker()) }
+            assertEquals(5, calls)
+            assertEquals(9, received.single().grade)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun `offline refresh keeps the cached diary and previous sync time`() = runTest {
         seedQuarter()
         seedCachedDay("2026-09-07")
@@ -137,6 +255,26 @@ class RepositorySyncTest {
     )
 
     @Test
+    fun `a profile without a usable session cannot replace the previous diary`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        repository.expireSession()
+        remote.loginResult = loginResultFor("2000002")
+        storage.loginCookie = null
+
+        assertTrue(repository.login("user", "password").exceptionOrNull() is AuthenticationException)
+        assertFalse(repository.isUserLoggedIn())
+        assertEquals("1000001", repository.getPupilId())
+        assertEquals("2026-09-07", repository.getAllDaysWithLessons("93").first().single().dateIso)
+
+        storage.loginCookie = "fixture"
+        repository.login("user", "password").getOrThrow()
+        assertTrue(repository.isUserLoggedIn())
+        assertEquals("2000002", repository.getPupilId())
+        assertTrue(repository.getAllDaysWithLessons("93").first().isEmpty())
+    }
+
+    @Test
     fun `login after logout removes data left by the previous pupil`() = runTest {
         seedQuarter()
         seedCachedDay("2026-09-07")
@@ -154,12 +292,426 @@ class RepositorySyncTest {
     fun `same pupil signing in after session expiry keeps the cache`() = runTest {
         seedQuarter()
         seedCachedDay("2026-09-07")
+        storage.setHomeworkCompleted("lesson", true)
+        storage.addUnseenNewMarkKeys(listOf("mark"))
+        storage.setLastSyncTimestamp(1234L)
         repository.expireSession()
-        remote.loginResult = loginResultFor("1000001")
+        remote.loginResult = loginResultFor("1000001").map { it.copy(subdomain = it.subdomain.uppercase()) }
 
         assertTrue(repository.login("user", "password").isSuccess)
 
         assertTrue(database.diaryDao().getAllDaysForQuarter("93").first().isNotEmpty())
+        assertEquals(1234L, repository.getLastSyncTimestamp())
+        assertEquals(setOf("lesson"), storage.getCompletedHomeworkKeys())
+        assertEquals(setOf("mark"), storage.getUnseenNewMarkKeys())
+    }
+
+    @Test
+    fun `a failed school change leaves the previous cache intact and a retry clears all old rows`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 14), null))
+        repository.syncAllWeeksForQuarter("93").getOrThrow()
+        remote.newsResult = Result.success(listOf(NewsItem("first", "School A", null, "", null)))
+        repository.syncNews().getOrThrow()
+        repository.expireSession()
+        remote.loginResult = loginResultFor("1000001").map { it.copy(subdomain = "second") }
+        val db = database.openHelper.writableDatabase
+        db.execSQL("CREATE TRIGGER fail_clear BEFORE DELETE ON news BEGIN SELECT RAISE(ABORT, 'clear error'); END")
+        val error = runCatching { repository.login("user", "password").getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("clear error"))
+        assertFalse(repository.isUserLoggedIn())
+        assertEquals("gymn27minsk", repository.getSubdomain())
+        assertEquals("93", repository.getQuarters().first().single().id)
+        assertEquals("9", repository.getAllDaysWithLessons("93").first().single().lessons.single().mark)
+        assertEquals(listOf(9), repository.getSubjectSummaries("93").first().single().grades)
+        assertEquals(remote.newsResult.getOrThrow(), repository.getNews().first())
+        db.execSQL("DROP TRIGGER fail_clear")
+        repository.login("user", "password").getOrThrow()
+        assertEquals("second", repository.getSubdomain())
+        assertTrue(repository.getAllDaysWithLessons("93").first().isEmpty())
+        assertTrue(database.diaryDao().getAllLessonsForQuarter("93").first().isEmpty())
+        assertTrue(repository.getSubjectSummaries("93").first().isEmpty())
+        assertTrue(repository.getNews().first().isEmpty())
+    }
+
+    @Test
+    fun `an interrupted sign in cannot replace a later demo session`() = runTest {
+        repository.expireSession()
+        remote.loginResult = loginResultFor("2000002")
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        remote.onLoginRequest = { started.complete(Unit); finish.await() }
+        val signIn = async { runCatching { repository.login("user", "password").getOrThrow() } }
+        started.await()
+        val demo = repository.enterDemoMode().getOrThrow()
+        val week = repository.currentWeek.value
+        finish.complete(Unit)
+        assertTrue(signIn.await().isFailure)
+        assertTrue(repository.isDemoMode() && repository.isUserLoggedIn())
+        assertEquals(demo.pupilId, storage.getPupilId())
+        assertEquals(week, repository.currentWeek.value)
+        assertTrue(repository.getAllDaysWithLessons(week!!.quarterId).first().isNotEmpty())
+    }
+
+    @Test
+    fun `a different school with the same pupil number cannot inherit the previous diary`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        remote.newsResult = Result.success(listOf(NewsItem("first", "School A", null, "", null)))
+        repository.syncNews().getOrThrow()
+        storage.setHomeworkCompleted("old-lesson", true)
+        storage.addUnseenNewMarkKeys(listOf("old-mark"))
+        storage.setLastSyncTimestamp(1234L)
+        storage.setVerificationPauseUntil(9876L)
+        repository.expireSession()
+        remote.loginResult = loginResultFor("1000001").map { it.copy(subdomain = "second") }
+
+        repository.login("user", "password").getOrThrow()
+
+        assertTrue(database.diaryDao().getAllDaysForQuarter("93").first().isEmpty())
+        assertTrue(repository.getNews().first().isEmpty())
+        assertTrue(storage.getCompletedHomeworkKeys().isEmpty())
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+        assertEquals(0L, repository.getLastSyncTimestamp())
+        assertEquals(0L, storage.getVerificationPauseUntil())
+    }
+
+    @Test
+    fun `switching schools and refreshing does not wait for previous requests`() = runTest(timeout = 15.seconds) {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val diaryStarted = CompletableDeferred<Unit>()
+        val reportStarted = CompletableDeferred<Unit>()
+        val newsStarted = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val oldMonday = LocalDate.of(2026, 9, 14)
+        remote.weekResults[null] = Result.success(week(oldMonday, null).copy(nextWeekDate = null))
+        remote.termResult = Result.success(listOf(TermMarkItem("History", quarter1 = "9")))
+        remote.newsResult = Result.success(listOf(NewsItem("old", "Old school", null, "", null)))
+        remote.onWeekRequest = { diaryStarted.complete(Unit); finish.await() }
+        remote.onTermRequest = { reportStarted.complete(Unit); finish.await() }
+        remote.onNewsRequest = { newsStarted.complete(Unit); finish.await() }
+        val diary = async { repository.syncDiary(force = true) }
+        val report = async { repository.syncTermMarks() }
+        val news = async { repository.syncNews() }
+        try {
+            diaryStarted.await()
+            reportStarted.await()
+            newsStarted.await()
+            repository.expireSession()
+            remote.onWeekRequest = {}
+            remote.onTermRequest = {}
+            remote.onNewsRequest = {}
+            remote.loginResult = loginResultFor("1000001").map { it.copy(subdomain = "second") }
+            remote.termResult = Result.success(listOf(TermMarkItem("Music", quarter1 = "10")))
+            remote.newsResult = Result.success(listOf(NewsItem("new", "New school", null, "", null)))
+            val newMonday = oldMonday.plusWeeks(1)
+            remote.weekResults[null] = Result.success(week(newMonday, null).copy(nextWeekDate = null))
+            // Room uses real executors. Bound just the waiting period in real time.
+            val switched = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(5_000) {
+                    repository.login("user", "password").getOrThrow()
+                    seedQuarter()
+                    repository.syncNews().getOrThrow()
+                    repository.syncTermMarks().getOrThrow()
+                    repository.syncDiary().getOrThrow()
+                    true
+                }
+            }
+            assertEquals(true, switched)
+        } finally {
+            finish.complete(Unit)
+        }
+        assertTrue(diary.await().isFailure)
+        assertTrue(report.await().isFailure)
+        assertTrue(news.await().isFailure)
+        assertEquals("second", repository.getSubdomain())
+        assertEquals(remote.termResult.getOrThrow(), repository.getTermMarks().first())
+        assertEquals(remote.newsResult.getOrThrow(), repository.getNews().first())
+        assertEquals("2026-09-21", repository.getAllDaysWithLessons("93").first().single().dateIso)
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+    }
+
+    @Test
+    fun `late profile and news responses cannot overwrite another pupil's data`() = runTest(timeout = 15.seconds) {
+        val profileStarted = CompletableDeferred<Unit>()
+        val newsStarted = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        remote.profileResult = Result.success(PupilProfile("Previous", "Old school", "8A"))
+        remote.newsResult = Result.success(listOf(NewsItem("old", "Old news", null, "", null)))
+        remote.onProfileRequest = { profileStarted.complete(Unit); finish.await() }
+        remote.onNewsRequest = { newsStarted.complete(Unit); finish.await() }
+        val profile = async { repository.refreshProfile() }
+        val news = async { repository.syncNews() }
+        profileStarted.await()
+        newsStarted.await()
+        repository.expireSession()
+        remote.loginResult = loginResultFor("2000002").map { it.copy(pupilName = "Current") }
+        repository.login("user", "password").getOrThrow()
+        finish.complete(Unit)
+        profile.await()
+        news.await()
+        assertEquals("Current", repository.getStudentName())
+        assertTrue(repository.getNews().first().isEmpty())
+
+        remote.profileResult = Result.success(PupilProfile("Updated", "New school", "7B"))
+        remote.newsResult = Result.success(listOf(NewsItem("new", "New news", null, "", null)))
+        repository.refreshProfile().getOrThrow()
+        repository.syncNews().getOrThrow()
+        assertEquals("Updated", repository.getStudentName())
+        assertEquals(remote.newsResult.getOrThrow(), repository.getNews().first())
+    }
+
+    @Test
+    fun `a week delivered after expiry cannot report marks or change the cached week`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        storage.setLastSyncTimestamp(1234L)
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null).copy(nextWeekDate = null))
+        remote.onWeekRequest = { repository.expireSession() }
+
+        val result = repository.syncDiary(force = true)
+
+        assertTrue(result.getOrNull().isNullOrEmpty())
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+        assertEquals(null, repository.currentWeek.value)
+        assertEquals(1234L, repository.getLastSyncTimestamp())
+        assertTrue(repository.getDaysWithLessons("93").first().single().lessons.isEmpty())
+    }
+
+    @Test
+    fun `expiry during the last week of a quarter keeps the previous timetable`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-08-31")
+        val previous = LocalDate.of(2026, 9, 7)
+        remote.weekResults[null] = Result.success(week(previous.plusWeeks(1), previous))
+        remote.weekResults[previous] = Result.success(week(previous, null))
+        var requests = 0
+        remote.onWeekRequest = { if (++requests == 2) repository.expireSession() }
+
+        assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
+        assertEquals(2, requests)
+        assertEquals(listOf("2026-08-31"), repository.getAllDaysWithLessons("93").first().map { it.dateIso })
+        assertEquals(0L, repository.getLastSyncTimestamp())
+    }
+
+    @Test
+    fun `a queued week and quarter cannot run after the same pupil signs back in`() = runTest(timeout = 15.seconds) {
+        seedQuarter()
+        seedCachedDay("2026-08-31")
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var requests = 0
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null).copy(nextWeekDate = null))
+        remote.onWeekRequest = {
+            requests++
+            started.complete(Unit)
+            finish.await()
+        }
+        val first = async { repository.syncDiary(force = true) }
+        started.await()
+        val week = async(start = CoroutineStart.UNDISPATCHED) { repository.syncDiary(force = true) }
+        val quarter = async(start = CoroutineStart.UNDISPATCHED) { repository.syncAllWeeksForQuarter("93") }
+        repository.expireSession()
+        remote.loginResult = loginResultFor("1000001")
+        repository.login("user", "password").getOrThrow()
+        finish.complete(Unit)
+        assertTrue(first.await().isFailure && week.await().isFailure && quarter.await().isFailure)
+        assertEquals(1, requests)
+        assertEquals("2026-08-31", repository.getAllDaysWithLessons("93").first().single().dateIso)
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+        assertEquals(0L, repository.getLastSyncTimestamp())
+        assertEquals(1, repository.syncDiary().getOrThrow().size)
+        assertEquals(2, requests)
+    }
+
+    @Test
+    fun `a pending report and one waiting for its lock belong to the old session even after signing back in`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var requests = 0
+        remote.termResult = Result.success(listOf(TermMarkItem("Physics", quarter1 = "9")))
+        remote.onTermRequest = {
+            requests++
+            started.complete(Unit)
+            finish.await()
+        }
+        val first = async { repository.syncTermMarks() }
+        started.await()
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { repository.syncTermMarks() }
+        repository.expireSession()
+        remote.loginResult = loginResultFor("1000001")
+        repository.login("user", "password").getOrThrow()
+        finish.complete(Unit)
+        first.await()
+        queued.await()
+        assertEquals(1, requests)
+        assertTrue(repository.getTermMarks().first().isEmpty())
+        repository.syncTermMarks().getOrThrow()
+        assertEquals(2, requests)
+        assertEquals(remote.termResult.getOrThrow(), repository.getTermMarks().first())
+    }
+
+    @Test
+    fun `a late report cannot replace marks after expiry or delay the next sign in`() = runTest {
+        val first = listOf(TermMarkItem("History", quarter1 = "9"))
+        remote.termResult = Result.success(first)
+        remote.onTermRequest = { repository.expireSession() }
+        repository.syncTermMarks()
+        assertTrue(repository.getTermMarks().first().isEmpty())
+
+        remote.loginResult = loginResultFor("1000001")
+        repository.login("user", "password").getOrThrow()
+        remote.onTermRequest = {}
+        remote.termResult = Result.success(listOf(TermMarkItem("History", quarter1 = "10")))
+        repository.syncTermMarks().getOrThrow()
+        assertEquals(remote.termResult.getOrThrow(), repository.getTermMarks().first())
+    }
+
+    @Test
+    fun `news keeps portal order across refreshes and a network error`() = runTest {
+        val items = listOf("c", "b", "a").map { NewsItem(it, "Title $it", null, "", null) }
+        for (feed in listOf(items, items.reversed())) {
+            remote.newsResult = Result.success(feed)
+            repository.syncNews().getOrThrow()
+            assertEquals(feed, repository.getNews().first())
+        }
+        remote.newsResult = Result.failure(IOException("offline"))
+        assertTrue(repository.syncNews().isFailure)
+        assertEquals(items.reversed(), repository.getNews().first())
+    }
+
+    @Test
+    fun `empty or unrecognizable news cannot erase the cached feed`() = runTest {
+        remote.newsResult = Result.success(emptyList())
+        repository.syncNews().getOrThrow()
+        assertTrue(repository.getNews().first().isEmpty())
+        val story = NewsItem("story", "", null, "School announcement", null)
+        val blank = NewsItem("blank", " ", "today", "", null)
+        remote.newsResult = Result.success(listOf(story, blank, story.copy(snippet = "Duplicate")))
+        repository.syncNews().getOrThrow()
+        assertEquals(listOf(story), repository.getNews().first())
+        for (emptyPage in listOf(emptyList(), listOf(blank))) {
+            remote.newsResult = Result.success(emptyPage)
+            assertTrue(repository.syncNews().exceptionOrNull() is EmptyNewsResponseException)
+            assertEquals(listOf(story), repository.getNews().first())
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `news reports a saved feed and clears the warning on the next successful refresh`() = runTest(timeout = 15.seconds) {
+        val saved = NewsItem("saved", "Previous story", null, "", null)
+        val fresh = NewsItem("new", "New story", null, "", null)
+        remote.newsResult = Result.success(listOf(saved))
+        repository.syncNews().getOrThrow()
+        remote.newsResult = Result.success(emptyList())
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val news = NewsViewModel(repository)
+        try {
+            news.uiState.first { !it.isRefreshing && it.errorRes == R.string.error_cached_news }
+            assertEquals(listOf(saved), news.news.first { it.isNotEmpty() })
+            remote.newsResult = Result.success(listOf(fresh))
+            news.refresh()
+            news.uiState.first { !it.isRefreshing && it.errorRes == null }
+            news.news.first { it == listOf(fresh) }
+        } finally {
+            news.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `an expired news response from the previous sign in cannot expire the current account`() = runTest {
+        remote.newsResult = Result.failure(SessionExpiredException())
+        remote.onNewsRequest = {
+            repository.expireSession()
+            remote.loginResult = loginResultFor("1000001")
+            repository.login("user", "password").getOrThrow()
+        }
+        val result = repository.syncNews()
+        assertFalse(result.exceptionOrNull() is SessionExpiredException)
+        assertTrue(repository.isUserLoggedIn())
+    }
+
+    @Test
+    fun `old dialogs stay hidden after a switch and demo messages stay offline`() = runTest {
+        val dialog = MessageDialog("1", "Teacher", "Reminder", "12:00", true)
+        var requests = 0
+        remote.onMessagesRequest = {
+            requests++
+            Result.success(listOf(dialog))
+        }
+        assertEquals(listOf(dialog), repository.getMessages().getOrThrow())
+        remote.onMessagesRequest = {
+            requests++
+            repository.expireSession()
+            Result.success(listOf(dialog))
+        }
+        assertTrue(repository.getMessages().isFailure)
+        assertTrue(repository.getMessages().isFailure)
+        repository.enterDemoMode().getOrThrow()
+        assertTrue(repository.getMessages().getOrThrow().isEmpty())
+        assertEquals(2, requests)
+    }
+
+    @Test
+    fun `a failed news write leaves the full previous feed and permits retry`() = runTest {
+        val saved = listOf(NewsItem("a", "One", null, "", null), NewsItem("b", "Two", null, "", null))
+        remote.newsResult = Result.success(saved)
+        repository.syncNews().getOrThrow()
+        val db = database.openHelper.writableDatabase
+        db.execSQL("CREATE TRIGGER fail_news BEFORE INSERT ON news WHEN NEW.id = 'a' " +
+            "BEGIN SELECT RAISE(ABORT, 'news write error'); END")
+        remote.newsResult = Result.success(saved.reversed())
+        val error = runCatching { repository.syncNews().getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("news write error"))
+        assertEquals(saved, repository.getNews().first())
+        db.execSQL("DROP TRIGGER fail_news")
+        repository.syncNews().getOrThrow()
+        assertEquals(saved.reversed(), repository.getNews().first())
+    }
+
+    @Test
+    @Config(sdk = [26, 35])
+    fun `a failed demo sign in cannot leave a partial demo account or delete a saved diary`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        storage.setHomeworkCompleted("saved", true)
+        storage.addUnseenNewMarkKeys(listOf("old"))
+        storage.setLastSyncTimestamp(1234L)
+        remote.newsResult = Result.success(listOf(NewsItem("first", "Previous school", null, "", null)))
+        repository.syncNews().getOrThrow()
+        remote.termResult = Result.success(listOf(TermMarkItem("History", quarter1 = "9")))
+        repository.syncTermMarks().getOrThrow()
+        repository.expireSession()
+        val db = database.openHelper.writableDatabase
+        db.execSQL("CREATE TRIGGER fail_first_week BEFORE INSERT ON lessons " +
+            "BEGIN SELECT RAISE(ABORT, 'demo insert error'); END")
+        val error = runCatching { repository.enterDemoMode().getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("demo insert error"))
+        assertFalse(storage.isDemoMode())
+        assertFalse(storage.isLoggedIn())
+        assertEquals("1000001", storage.getPupilId())
+        assertEquals("2026-09-07", repository.getAllDaysWithLessons("93").first().single().dateIso)
+        assertEquals(setOf("saved"), storage.getCompletedHomeworkKeys())
+        assertEquals(setOf("old"), storage.getUnseenNewMarkKeys())
+        assertEquals(1234L, repository.getLastSyncTimestamp())
+        assertEquals(remote.newsResult.getOrThrow(), repository.getNews().first())
+        assertEquals(remote.termResult.getOrThrow(), repository.getTermMarks().first())
+        assertEquals(null, repository.currentWeek.value)
+        db.execSQL("DROP TRIGGER fail_first_week")
+        val demo = repository.enterDemoMode().getOrThrow()
+        assertTrue(repository.isDemoMode() && repository.isUserLoggedIn())
+        assertEquals(demo.pupilId, storage.getPupilId())
+        assertTrue(repository.getAllDaysWithLessons("93").first().isEmpty())
+        assertTrue(repository.getNews().first().isEmpty())
+        assertTrue(database.termMarkDao().getTermMarks("1000001").first().isEmpty())
+        assertTrue(storage.getCompletedHomeworkKeys().isEmpty())
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+        assertEquals(4, repository.getQuarters().first().size)
+        assertTrue(repository.currentWeek.value!!.entry.days.isNotEmpty())
     }
 
     private fun week(
@@ -676,6 +1228,41 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `a failed summary write cannot publish a week or lose the next mark notification`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val monday = LocalDate.of(2026, 9, 7)
+        remote.weekResults[null] = Result.success(week(monday, null).copy(nextWeekDate = null))
+        val db = database.openHelper.writableDatabase
+        db.execSQL("CREATE TRIGGER fail_summary BEFORE INSERT ON subject_summaries " +
+            "BEGIN SELECT RAISE(ABORT, 'summary write error'); END")
+        val error = runCatching { repository.syncDiary(force = true).getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("summary write error"))
+        assertEquals(null, repository.currentWeek.value)
+        assertTrue(repository.getDaysWithLessons("93").first().single().lessons.isEmpty())
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+        assertEquals(0L, storage.storedLastSync)
+        db.execSQL("DROP TRIGGER fail_summary")
+        assertEquals(9, repository.syncDiary().getOrThrow().single().grade)
+        assertEquals(listOf(9), repository.getSubjectSummaries("93").first().single().grades)
+        assertTrue(repository.syncDiary(force = true).getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun `a failed summary write rolls back a full quarter replacement`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-08-31")
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null))
+        val db = database.openHelper.writableDatabase
+        db.execSQL("CREATE TRIGGER fail_summary BEFORE INSERT ON subject_summaries " +
+            "BEGIN SELECT RAISE(ABORT, 'summary write error'); END")
+        val error = runCatching { repository.syncAllWeeksForQuarter("93").getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("summary write error"))
+        assertEquals("2026-08-31", repository.getAllDaysWithLessons("93").first().single().dateIso)
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
     fun `an expired session when reading tabs is surfaced even with a cached menu`() = runTest {
         seedQuarter()
         remote.containerResult = Result.failure(SessionExpiredException())
@@ -955,20 +1542,22 @@ class RepositorySyncTest {
         val weekResults = mutableMapOf<LocalDate?, Result<WeekEntry>>()
         var containerResult: Result<DiaryContainer> = Result.failure(IOException("unused"))
         var termResult: Result<List<TermMarkItem>> = Result.failure(IOException("unused"))
+        var profileResult: Result<PupilProfile> = Result.failure(IOException("unused"))
+        var newsResult: Result<List<NewsItem>> = Result.failure(IOException("unused"))
         var onTermRequest: suspend () -> Unit = {}
         var onProfileRequest: suspend () -> Unit = {}
-        var onWeekRequest: () -> Unit = {}
+        var onNewsRequest: suspend () -> Unit = {}
+        var onWeekRequest: suspend () -> Unit = {}
         var requestedQuarter: String? = null
 
         var loginResult: Result<LoginResult> = Result.failure(IOException("unused"))
+        var onLoginRequest: suspend () -> Unit = {}
 
         override suspend fun login(username: String, password: String): Result<LoginResult> =
-            loginResult
+            loginResult.also { onLoginRequest() }
 
-        override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> {
-            onProfileRequest()
-            return Result.failure(IOException("unused"))
-        }
+        override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> =
+            profileResult.also { onProfileRequest() }
 
         override suspend fun getDiaryContainer(subdomain: String, pupilId: String): Result<DiaryContainer> = containerResult
 
@@ -979,15 +1568,16 @@ class RepositorySyncTest {
             weekDate: LocalDate?
         ): Result<WeekEntry> {
             requestedQuarter = quarterId
+            val result = weekResults[weekDate] ?: Result.failure(IOException("no fixture for weekDate=$weekDate"))
             onWeekRequest()
-            return weekResults[weekDate] ?: Result.failure(IOException("no fixture for weekDate=$weekDate"))
+            return result
         }
 
         override suspend fun getSchoolNews(subdomain: String): Result<List<NewsItem>> =
-            Result.failure(IOException("unused"))
+            newsResult.also { onNewsRequest() }
 
-        override suspend fun getMessages(subdomain: String): Result<List<MessageDialog>> =
-            Result.failure(IOException("unused"))
+        var onMessagesRequest: suspend () -> Result<List<MessageDialog>> = { Result.failure(IOException("unused")) }
+        override suspend fun getMessages(subdomain: String): Result<List<MessageDialog>> = onMessagesRequest()
 
         override suspend fun getDiaryLastPage(
             subdomain: String,
@@ -1003,6 +1593,7 @@ class RepositorySyncTest {
         private var pauseUntil: Long = 0L
         private var loggedIn = true
         private var demoMode = false
+        private var studentName: String? = null
 
         private val _completed = MutableStateFlow<Set<String>>(emptySet())
         override val completedHomeworkKeysFlow: StateFlow<Set<String>> = _completed
@@ -1015,16 +1606,21 @@ class RepositorySyncTest {
         ) {
             this.subdomain = subdomain
             this.pupilId = pupilId
+            studentName = pupilName
+            loggedIn = true
         }
 
         override fun saveCookies(sessionCookie: String?, csrfToken: String?) = Unit
-        override fun saveProfileDetails(pupilName: String?, schoolName: String?, className: String?) = Unit
+        override fun saveProfileDetails(pupilName: String?, schoolName: String?, className: String?) {
+            if (!pupilName.isNullOrBlank()) studentName = pupilName
+        }
         override fun getSubdomain(): String? = subdomain
         override fun getPupilId(): String? = pupilId
-        override fun getPupilName(): String? = null
+        override fun getPupilName(): String? = studentName
         override fun getSchoolName(): String? = null
         override fun getClassName(): String? = null
-        override fun getSessionCookie(): String? = null
+        var loginCookie: String? = "fixture"
+        override fun getSessionCookie(): String? = loginCookie
         override fun getCsrfToken(): String? = null
         override fun hasSecureStorageError(): Boolean = false
         override fun isLoggedIn(): Boolean = loggedIn
@@ -1032,7 +1628,14 @@ class RepositorySyncTest {
         override fun isDemoMode(): Boolean = demoMode
         override fun clearSession() {
             loggedIn = false
+            demoMode = false
             pupilId = null
+            subdomain = null
+            studentName = null
+            clearCompletedHomework()
+            clearUnseenNewMarkKeys()
+            clearVerificationPause()
+            storedLastSync = 0L
         }
         override fun expireSession() { loggedIn = false }
         override fun clearCompletedHomework() { _completed.value = emptySet() }
@@ -1063,7 +1666,9 @@ class RepositorySyncTest {
         override fun setLanguageCode(code: String) = Unit
         override fun getLanguageCode(): String = "ru"
         override fun getCompletedHomeworkKeys(): Set<String> = _completed.value
-        override fun setHomeworkCompleted(lessonKey: String, completed: Boolean) = Unit
+        override fun setHomeworkCompleted(lessonKey: String, completed: Boolean) {
+            _completed.value = if (completed) _completed.value + lessonKey else _completed.value - lessonKey
+        }
         override fun getUnseenNewMarkKeys(): Set<String> = _unseen.value
         override fun addUnseenNewMarkKeys(keys: Collection<String>) {
             _unseen.value = _unseen.value + keys
