@@ -2,7 +2,6 @@
 .gradle/
 .kotlin/
 build/
-app/build/
 *.hprof
 
 # Local configuration & IDE
@@ -14,6 +13,9 @@ local.properties
 .DS_Store
 captures/
 screenshots/
+Screen_Recording_*.mp4
+__pycache__/
+*.pyc
 
 # Generated APKs, bundles and local databases
 *.apk
@@ -27,6 +29,8 @@ keystore.properties
 keystore/
 *.jks
 *.keystore
+keystore.b64
+*.p12
 
 # Logs
 *.log
