@@ -46,7 +46,7 @@ keytool -list -v -keystore keystore/scholar-release.jks -alias scholar
 Проверка подписи:
 
 ```bash
-$ANDROID_HOME/build-tools/<version>/apksigner verify --print-certs \
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs \
   app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -76,8 +76,8 @@ base64 -w0 keystore/scholar-release.jks > keystore.b64
 2. Обновите `CHANGELOG.md`.
 3. Прогоните локально `./gradlew testDebugUnitTest lintDebug assembleRelease`.
 4. Убедитесь, что release-APK подписан правильным ключом.
-5. Запустите *Actions → Release APK → Run workflow* и укажите тег, например `v1.0.0-beta32`.
-6. Проверьте опубликованный Release: APK, `mapping.txt`, заметки.
+5. После слияния PR запустите *Actions → Release APK → Run workflow* на `main`. Укажите новый тег `v` + `versionName`, например `v1.0.0-rc1`. Суффиксы `-alphaN`, `-betaN`, `-rcN` помечают выпуск как предварительный. Для стабильной версии используйте следующий `versionCode` и тег без суффикса.
+6. Проверьте опубликованный Release: APK, `mapping-<тег>.txt`, файл `.apk.sha256`, заметки. Скачайте APK и контрольную сумму в одну папку и выполните `sha256sum -c Scholar-<тег>.apk.sha256`, подставив тег вместо `<тег>`.
 7. Установите APK поверх предыдущей версии на тестовом устройстве — обновление должно пройти
    без удаления приложения.
 
@@ -90,14 +90,15 @@ base64 -w0 keystore/scholar-release.jks > keystore.b64
 
    ```bash
    mkdir -p dist
-   cp app/build/outputs/apk/release/app-release.apk dist/Scholar-<version>.apk
-   cp app/build/outputs/mapping/release/mapping.txt dist/mapping-<version>.txt
+    tag=v1.0.0-rc1  # замените на тег выпуска
+    cp app/build/outputs/apk/release/app-release.apk "dist/Scholar-$tag.apk"
+    cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-$tag.txt"
    ```
 
 3. Посчитайте контрольную сумму:
 
    ```bash
-   cd dist && sha256sum Scholar-<version>.apk | tee Scholar-<version>.apk.sha256
+    (cd dist && sha256sum "Scholar-$tag.apk" > "Scholar-$tag.apk.sha256")
    ```
 
 4. Создайте заметки `docs/releases/v<version>.md` и приложите APK, `mapping.txt` и

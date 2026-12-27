@@ -4,7 +4,9 @@
 отметки, прогноз четвертных оценок и календарь учебного года Республики Беларусь.
 
 Приложение работает напрямую с сайтом школы и хранит данные локально. Аккаунт Google не
-требуется, аналитики и сторонних SDK нет.
+требуется. Не чаще раза в сутки приложение проверяет обновления через GitHub Releases.
+
+[Скачать APK](https://github.com/MaKZPRoYouTube/schoolsby-pro/releases) · [Веб-версия](web/README.md) · [Разработчикам](CONTRIBUTING.md)
 
 ## Возможности
 
@@ -45,6 +47,12 @@
 ```
 
 Debug-APK появится в `app/build/outputs/apk/debug/`.
+Пакет `by.schoolbypro.debug` устанавливается отдельно от `by.schoolbypro`.
+В PowerShell из корня репозитория:
+
+```powershell
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+```
 
 ### Release-сборка
 
@@ -64,7 +72,8 @@ cp keystore.properties.example keystore.properties
 
 - `.github/workflows/ci.yml` — тесты, lint и debug-сборка на каждый PR и push в `main`.
 - `.github/workflows/release.yml` — ручная сборка подписанного APK и публикация GitHub Release
-  с `mapping.txt` (запускается через *Actions → Release APK → Run workflow*).
+  с файлом соответствий R8 и SHA-256 (запускается через *Actions → Release APK → Run workflow*).
+  Новые версии `alpha`, `beta` и `rc` публикуются как предварительные. Встроенная проверка использует GitHub `releases/latest`, куда предварительные выпуски не попадают.
 
 Автоматические коммиты в `main` и публикация APK без ревью отключены.
 
@@ -76,8 +85,13 @@ app/src/main/java/by/schoolbypro/
   domain/      календарь учебного года и доменные модели
   forecast/    расчёт прогноза отметок
   ui/          Compose-экраны, компоненты, темы, ViewModel
+  util/        вспомогательные функции
   worker/      фоновая синхронизация и уведомления
 app/src/test/  unit-тесты и обезличенные HTML-фикстуры
+app/schemas/   схемы базы данных Room
+docs/          процесс выпуска, заметки к версиям и аудит интерфейса
+scripts/       подготовка Android SDK и автоматизация скриншотов
+web/           статическая веб-версия
 ```
 
 ## Документация
@@ -91,3 +105,4 @@ app/src/test/  unit-тесты и обезличенные HTML-фикстуры
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
+Шрифт Inter распространяется по [SIL Open Font License 1.1](app/src/main/assets/licenses/Inter-OFL.txt). Текст лицензии входит в APK.
