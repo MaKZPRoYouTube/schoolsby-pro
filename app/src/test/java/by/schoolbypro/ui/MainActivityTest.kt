@@ -191,6 +191,18 @@ class MainActivityTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-port")
+    fun `narrow navigation keeps every destination within the screen`() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            enterDemo()
+            for (tab in NavigationTab.entries) {
+                compose.onNodeWithTag(tab.testTag).assertExists().assertIsDisplayed().performTouchInput { click() }
+                compose.onNodeWithTag(tab.testTag).assertIsSelected()
+            }
+        }
+    }
+
     private fun exerciseForecast() {
         // The first listed subject depends on which week of the school year is being shown.
         val simulate = SemanticsMatcher("forecast button") {
