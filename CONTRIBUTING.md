@@ -29,6 +29,16 @@
   --tests '*NotificationHelperTest' --tests '*NotificationNavigationTest'
 ```
 
+Для проверки смены учебного года, работы без сети и сохранения данных при обновлении Room:
+
+```bash
+./gradlew testDebugUnitTest --tests '*RepositorySyncTest' --tests '*AppDatabaseMigrationTest' \
+  --tests '*DiaryContainerParserTest' --tests '*DiaryWeekParserTest' \
+  --tests '*TermMarksParserTest' --tests '*ReportCardMergeTest'
+```
+
+Экспорт схем Room в репозитории начинается с версии 5. Для проверки перехода 4 → 5 тест создаёт временную базу по `app/src/test/resources/fixtures/diary_v4.sql` с вымышленными данными. Это модель старой схемы. Установку поверх предыдущего APK нужно проверять отдельно.
+
 Результаты: `app/build/reports/tests/testDebugUnitTest/index.html`. Перед публикацией отдельно проверьте подписанный APK на устройстве по [чек-листу релиза](docs/RELEASING.md).
 
 PR должен:
