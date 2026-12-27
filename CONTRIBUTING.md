@@ -21,6 +21,16 @@
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
+`testDebugUnitTest` включает тесты Compose и уведомлений на Robolectric (Android 8 и 15). При первом запуске нужен доступ к Maven Central для загрузки библиотек Android. Эмулятор и учётная запись школы не требуются. Для выборочной проверки входа, навигации, языков и уведомлений выполните:
+
+```bash
+./gradlew testDebugUnitTest --tests '*ScholarUiTest' --tests '*MainActivityTest' \
+  --tests '*ScholarLocaleTest' --tests '*NotificationLanguageTest' \
+  --tests '*NotificationHelperTest' --tests '*NotificationNavigationTest'
+```
+
+Результаты: `app/build/reports/tests/testDebugUnitTest/index.html`. Перед публикацией отдельно проверьте подписанный APK на устройстве по [чек-листу релиза](docs/RELEASING.md).
+
 PR должен:
 
 - собираться из чистого checkout;

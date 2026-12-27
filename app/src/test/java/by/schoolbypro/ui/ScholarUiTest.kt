@@ -1,7 +1,12 @@
 package by.schoolbypro.ui
 
+import android.content.res.Configuration
 import android.os.Looper
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,11 +26,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
+import by.schoolbypro.formatDiaryDay
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
 import by.schoolbypro.ui.components.LiquidNavItem
 import by.schoolbypro.ui.screens.LoginScreen
 import by.schoolbypro.ui.screens.NewsScreen
 import by.schoolbypro.ui.theme.SchoolByTheme
+import by.schoolbypro.ui.util.formatGradeAverage
 import by.schoolbypro.ui.viewmodel.AuthViewModel
 import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
@@ -35,11 +42,32 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ScholarUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    @Config(sdk = [26, 35], qualifiers = "en")
+    fun `cached dates and grade averages reformat when the app language changes`() {
+        val language = mutableStateOf("en")
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply {
+                setLocale(Locale.forLanguageTag(language.value))
+            }
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                val day = formatDiaryDay("2026-09-07", "07.09", LocalConfiguration.current.locales[0])
+                BasicText("$day: ${formatGradeAverage(8.5)}")
+            }
+        }
+        compose.onNodeWithText("Monday, 7 September: 8.50").assertIsDisplayed()
+        compose.runOnIdle { language.value = "be" }
+        compose.onNodeWithText("Панядзелак, 7 верасня: 8,50").assertIsDisplayed()
+        compose.runOnIdle { language.value = "ru" }
+        compose.onNodeWithText("Понедельник, 7 сентября: 8,50").assertIsDisplayed()
+    }
 
     @Test
     @Config(qualifiers = "ru-w320dp-h568dp-port")

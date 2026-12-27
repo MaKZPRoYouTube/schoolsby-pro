@@ -38,11 +38,10 @@ class SchoolByApplication : Application() {
         val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar, cacheDir)
         repository = SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
 
-        NotificationHelper.createNotificationChannel(this)
-
         // Reading encrypted preferences touches the Keystore and disk; keep it off
         // the main thread during cold start.
         appScope.launch {
+            NotificationHelper.createNotificationChannel(this@SchoolByApplication)
             if (sessionStorage.isLoggedIn() && sessionStorage.isAutoSyncEnabled()) {
                 DiarySyncWorker.schedulePeriodicSync(
                     this@SchoolByApplication,

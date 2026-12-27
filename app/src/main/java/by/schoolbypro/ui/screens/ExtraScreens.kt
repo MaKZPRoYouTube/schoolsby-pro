@@ -353,6 +353,7 @@ fun NewsScreen(
                         LiquidGlassIconButton(
                             onClick = { viewModel.refresh() },
                             icon = AppIcons.Refresh,
+                            modifier = Modifier.testTag("news_refresh_button"),
                             contentDescription = stringResource(R.string.common_refresh),
                             isLoading = uiState.isRefreshing,
                             hazeState = topBarHaze

@@ -1,11 +1,9 @@
 package by.schoolbypro.ui.util
 
-import java.util.Locale
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 
-/**
- * Formats a grade average (GPA) for display using the device locale, so Russian and
- * Belarusian users see "9,50" while English users see "9.50". Previously hard-coded
- * to `Locale.US`, which forced the dot separator on every locale.
- */
+/** Reformat on app language changes, even when the device language stays the same. */
+@Composable
 fun formatGradeAverage(value: Double): String =
-    String.format(Locale.getDefault(), "%.2f", value)
+    String.format(LocalConfiguration.current.locales[0], "%.2f", value)

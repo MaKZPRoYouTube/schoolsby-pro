@@ -1,6 +1,9 @@
 package by.schoolbypro.ui
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,10 +23,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.edit
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
+import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.ui.theme.ThemeMode
+import by.schoolbypro.worker.NotificationHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -52,7 +59,10 @@ class MainActivityTest {
     @Test
     @Config(sdk = [26, 35], qualifiers = "en-w360dp-h640dp-port")
     fun `login validation and controls follow language and theme changes`() {
+        val manager = app.getSystemService(NotificationManager::class.java)!!
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithTag("login_lang_en").assertIsSelected()
+            assertEquals(LANGUAGE_SYSTEM, app.sessionStorage.getLanguageCode())
             compose.onNodeWithTag("login_button").performScrollTo().performClick()
             for (code in listOf("ru", "be", "en")) {
                 val resources = app.createConfigurationContext(Configuration().apply {
@@ -65,6 +75,10 @@ class MainActivityTest {
                 compose.onNodeWithText(resources.getString(R.string.login_empty_fields))
                     .performScrollTo().assertIsDisplayed()
                 assertEquals(code, app.sessionStorage.getLanguageCode())
+                val channelName = resources.getString(R.string.notif_channel_name)
+                compose.waitUntil(timeoutMillis = 5000) {
+                    manager.getNotificationChannel(NotificationHelper.CHANNEL_ID)?.name == channelName
+                }
             }
             for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
                 compose.onNodeWithTag("login_theme_toggle").performScrollTo().performTouchInput { click() }
@@ -74,6 +88,16 @@ class MainActivityTest {
             compose.onNodeWithTag("login_lang_en").assertIsSelected()
             compose.onNodeWithTag("login_theme_toggle").performClick()
             compose.runOnIdle { assertEquals(ThemeMode.SYSTEM.id, app.sessionStorage.getThemeMode()) }
+        }
+    }
+
+    @Test
+    @Config(sdk = [26, 35], qualifiers = "fr-rFR-w360dp-h640dp-port")
+    fun `unsupported system language uses Russian without changing the preference`() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithTag("login_lang_ru").assertIsSelected()
+            compose.onNodeWithTag("toggle_password_visibility").assertContentDescriptionEquals("Показать пароль")
+            assertEquals(LANGUAGE_SYSTEM, app.sessionStorage.getLanguageCode())
         }
     }
 
@@ -89,16 +113,72 @@ class MainActivityTest {
         }
     }
 
+    private fun marksIntent(): Intent {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertTrue(NotificationHelper.sendTestNotification(app))
+        val manager = app.getSystemService(NotificationManager::class.java)!!
+        return shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-port")
+    fun `notification survives recreation during login but is not replayed after leaving the diary`() {
+        ActivityScenario.launch<MainActivity>(marksIntent()).use { scenario ->
+            compose.onNodeWithTag("login_button").assertExists()
+            scenario.recreate()
+            enterDemo()
+            compose.onNodeWithTag("nav_diary").assertIsSelected()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithTag("nav_home").assertIsSelected()
+            scenario.recreate()
+            compose.onNodeWithTag("nav_home").assertIsSelected()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-port")
+    fun `opening a marks notification from news shows the diary and consumes the request once`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            enterDemo()
+            compose.onNodeWithTag("nav_profile").performClick()
+            val profile = compose.onNodeWithTag("profile_list")
+            profile.performScrollToNode(hasTestTag("language_ru"))
+            compose.onNodeWithTag("language_ru").performClick()
+            compose.onNodeWithTag("language_ru").assertIsSelected()
+            assertEquals("ru", app.sessionStorage.getLanguageCode())
+            compose.onNodeWithTag("language_system").performClick()
+            compose.onNodeWithTag("language_system").assertIsSelected()
+            assertEquals(LANGUAGE_SYSTEM, app.sessionStorage.getLanguageCode())
+            compose.onNodeWithTag("nav_home").performClick()
+            compose.onNodeWithTag("home_news_button").assertIsDisplayed().performTouchInput { click() }
+            compose.onNodeWithTag("news_refresh_button").assertIsDisplayed().performTouchInput { click() }
+            compose.onNodeWithTag("news_close_button").assertIsDisplayed()
+
+            val intent = marksIntent()
+            scenario.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, intent) }
+            compose.onNodeWithTag("news_close_button").assertDoesNotExist()
+            compose.onNodeWithTag("nav_diary").assertIsSelected()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithTag("nav_home").assertIsSelected()
+            scenario.recreate()
+            compose.onNodeWithTag("nav_home").assertIsSelected()
+        }
+    }
+
+    private fun enterDemo() {
+        compose.onNodeWithTag("demo_login_button").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 15000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.onAllNodes(hasTestTag("nav_home")).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     @Config(qualifiers = "be-w800dp-h600dp-land-night")
     fun `demo opens each tablet destination and restores selection after recreation`() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            compose.onNodeWithTag("demo_login_button").performScrollTo().performClick()
-            compose.waitUntil(timeoutMillis = 15000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                compose.onAllNodes(hasTestTag("nav_home"))
-                    .fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.onNodeWithTag("login_lang_be").assertIsSelected()
+            enterDemo()
             for (tab in NavigationTab.entries) {
                 compose.onNodeWithTag(tab.testTag).assertIsDisplayed().performTouchInput { click() }
                 compose.onNodeWithTag(tab.testTag).assertIsSelected()

@@ -255,6 +255,8 @@ class RepositorySyncTest {
         val events = result.getOrThrow()
         assertEquals(1, events.size)
         assertEquals("Математика", events[0].subject)
+        assertEquals("2026-09-07", events.single().dateIso)
+        assertEquals("Понедельник, 7", events.single().dayLabel)
         assertEquals(1, storage.getUnseenNewMarkKeys().size)
     }
 

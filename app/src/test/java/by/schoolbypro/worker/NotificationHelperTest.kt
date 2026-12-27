@@ -42,7 +42,25 @@ class NotificationHelperTest {
         ))
         assertTrue(NotificationHelper.isNotificationPermissionGranted(app))
         assertFalse(NotificationHelper.sendTestNotification(app))
+        assertEquals(NotificationManager.IMPORTANCE_NONE,
+            manager.getNotificationChannel(NotificationHelper.CHANNEL_ID).importance)
         assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [26, 35], qualifiers = "en")
+    fun `updating the channel label preserves sound vibration and importance`() {
+        val channel = NotificationChannel(NotificationHelper.CHANNEL_ID, "Новые отметки", NotificationManager.IMPORTANCE_LOW)
+        channel.enableVibration(true)
+        channel.setSound(null, null)
+        manager.createNotificationChannel(channel)
+
+        NotificationHelper.createNotificationChannel(app)
+        val updated = manager.getNotificationChannel(channel.id)
+        assertEquals("New Marks", updated.name)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, updated.importance)
+        assertTrue(updated.shouldVibrate())
+        assertEquals(null, updated.sound)
     }
 
     @Test

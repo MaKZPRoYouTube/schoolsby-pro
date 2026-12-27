@@ -73,8 +73,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.repository.SchoolsByRepository
-import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.scholarLocale
 import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
@@ -110,8 +110,11 @@ import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.MaterialTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import by.schoolbypro.ui.icons.AppIcons
+
+private const val STATE_PENDING_TAB = "pending_tab"
 
 /**
  * Persisted form of the pending-update dialog state: [UpdateInfo][by.schoolbypro.data.update.UpdateChecker.UpdateInfo]
@@ -129,7 +132,7 @@ private val updateInfoSaver: Saver<by.schoolbypro.data.update.UpdateChecker.Upda
     )
 
 enum class NavigationTab(
-    @StringRes val labelRes: Int,
+    @param:StringRes @get:StringRes val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String
@@ -180,18 +183,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
+        // A notification is a one-shot command. Keep the original launch intent intact.
         resolveTargetTabFromIntent(intent)?.let { tab ->
             pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Sign-in may still be on screen. Only restore requests the UI has not consumed yet.
+        pendingTabRequest?.let { outState.putString(STATE_PENDING_TAB, it.tab.name) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
-            resolveTargetTabFromIntent(intent)?.let { tab ->
-                pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
-            }
+        val target = if (savedInstanceState == null) {
+            resolveTargetTabFromIntent(intent)
+        } else {
+            val savedTab = savedInstanceState.getString(STATE_PENDING_TAB)
+            NavigationTab.entries.firstOrNull { it.name == savedTab }
+        }
+        target?.let { tab ->
+            pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -214,31 +227,19 @@ class MainActivity : ComponentActivity() {
             }
             val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(settingsState.languageCode) {
-                if (settingsState.languageCode != LANGUAGE_SYSTEM) {
-                    Locale.setDefault(Locale(settingsState.languageCode))
-                } else {
-                    // Returning to system language must undo the previous explicit default.
-                    Locale.setDefault(Resources.getSystem().configuration.locales[0])
-                }
-            }
-
             val baseConfig = LocalConfiguration.current
             val localizedConfig = remember(settingsState.languageCode, baseConfig) {
-                if (settingsState.languageCode == LANGUAGE_SYSTEM) {
-                    baseConfig
-                } else {
-                    Configuration(baseConfig).apply {
-                        setLocale(Locale(settingsState.languageCode))
-                    }
+                Configuration(baseConfig).apply {
+                    setLocale(baseConfig.scholarLocale(settingsState.languageCode))
                 }
             }
-            val localizedContext = remember(settingsState.languageCode, localizedConfig) {
-                if (settingsState.languageCode == LANGUAGE_SYSTEM) {
-                    LocalizedActivityContextWrapper(this@MainActivity, resources)
-                } else {
-                    val resContext = this@MainActivity.createConfigurationContext(localizedConfig)
-                    LocalizedActivityContextWrapper(this@MainActivity, resContext.resources)
+            val localizedContext = remember(localizedConfig) {
+                val resContext = this@MainActivity.createConfigurationContext(localizedConfig)
+                LocalizedActivityContextWrapper(this@MainActivity, resContext.resources)
+            }
+            LaunchedEffect(localizedConfig.locales) {
+                withContext(Dispatchers.IO) {
+                    NotificationHelper.createNotificationChannel(app)
                 }
             }
 

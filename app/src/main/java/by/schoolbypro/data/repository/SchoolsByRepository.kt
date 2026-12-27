@@ -940,6 +940,7 @@ class SchoolsByRepositoryImpl(
                                 subject = lesson.subject,
                                 grade = numeric.first(),
                                 dayLabel = day.label,
+                                dateIso = day.dateIso,
                                 markDisplay = markToken
                             )
                         )

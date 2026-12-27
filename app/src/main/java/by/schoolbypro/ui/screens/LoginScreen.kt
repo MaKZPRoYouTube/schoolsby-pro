@@ -85,8 +85,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
-import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.scholarLanguages
 import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.ApplePrimaryCapsuleButton
@@ -313,11 +313,8 @@ fun LoginScreen(
                 ) {
                     Box(modifier = Modifier.width(176.dp)) {
                         AppleSegmentedControl(
-                            options = listOf("ru", "be", "en"),
-                            selected = settingsState.languageCode.takeIf { it != LANGUAGE_SYSTEM }
-                                ?: LocalConfiguration.current.locales[0].language
-                                    .takeIf { it in setOf("ru", "be", "en") }
-                                ?: "ru",
+                            options = scholarLanguages,
+                            selected = LocalConfiguration.current.locales[0].language,
                             onSelect = { settingsViewModel.setLanguageCode(it) },
                             labelProvider = { it.uppercase() },
                             optionTagProvider = { "login_lang_$it" }

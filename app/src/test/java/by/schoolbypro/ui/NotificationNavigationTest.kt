@@ -5,6 +5,7 @@ import by.schoolbypro.worker.NotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Locale
 
 class NotificationNavigationTest {
 
@@ -59,8 +60,8 @@ class NotificationNavigationTest {
         )
         assertEquals(
             "Сегодня: Физика — 9",
-            NotificationHelper.resolveSingleMarkText(
-                isTest = false,
+            NotificationHelper.resolveMarkText(
+                locale = Locale.forLanguageTag("ru"),
                 testMarkText = "Оценка 9 за работу на уроке",
                 todayLabel = "Сегодня",
                 event = realMark
@@ -74,12 +75,13 @@ class NotificationNavigationTest {
             subject = "Математика",
             grade = 9,
             dayLabel = null,
-            markDisplay = "9"
+            markDisplay = "9",
+            isTest = true
         )
         assertEquals(
             "Оценка 9 за работу на уроке",
-            NotificationHelper.resolveSingleMarkText(
-                isTest = true,
+            NotificationHelper.resolveMarkText(
+                locale = Locale.forLanguageTag("ru"),
                 testMarkText = "Оценка 9 за работу на уроке",
                 todayLabel = "Сегодня",
                 event = testMark

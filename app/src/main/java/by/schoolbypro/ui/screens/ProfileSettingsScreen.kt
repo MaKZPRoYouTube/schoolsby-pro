@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
@@ -68,6 +69,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
+import by.schoolbypro.scholarLanguages
 import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.util.getPackageInfoCompat
 import by.schoolbypro.util.versionCodeCompat
@@ -215,6 +217,7 @@ fun ProfileSettingsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .testTag("profile_list")
                 .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
@@ -372,11 +375,7 @@ fun ProfileSettingsScreen(
                 AppleInsetSection(title = stringResource(R.string.settings_appearance)) {
                     Column(modifier = Modifier.padding(density.cardPadding)) {
                         // Live Preview strip with concentric surface & active Pantone badge
-                        val previewLabel = when (state.languageCode) {
-                            "be" -> state.accentPalette.labelBe
-                            "en" -> state.accentPalette.labelEn
-                            else -> state.accentPalette.labelRu
-                        }
+                        val previewLabel = state.accentPalette.localizedLabel()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -485,7 +484,6 @@ fun ProfileSettingsScreen(
                                     selected = state.accentPalette == palette,
                                     isDark = appearance.isDark,
                                     reduceMotion = appearance.reduceMotion,
-                                    languageCode = state.languageCode,
                                     onClick = { settingsViewModel.setAccentPalette(palette) }
                                 )
                             }
@@ -603,7 +601,7 @@ fun ProfileSettingsScreen(
                     Column(modifier = Modifier.padding(density.cardPadding)) {
                         val systemLanguageLabel = stringResource(R.string.settings_language_system)
                         AppleSegmentedControl(
-                            options = listOf(LANGUAGE_SYSTEM, "ru", "be", "en"),
+                            options = listOf(LANGUAGE_SYSTEM) + scholarLanguages,
                             selected = state.languageCode,
                             onSelect = { settingsViewModel.setLanguageCode(it) },
                             labelProvider = { code ->
@@ -852,21 +850,23 @@ fun ProfileSettingsScreen(
 }
 
 @Composable
+private fun AccentPalette.localizedLabel(): String = when (LocalConfiguration.current.locales[0].language) {
+    "be" -> labelBe
+    "en" -> labelEn
+    else -> labelRu
+}
+
+@Composable
 private fun AccentSwatchItem(
     palette: AccentPalette,
     selected: Boolean,
     isDark: Boolean,
     reduceMotion: Boolean,
-    languageCode: String,
     onClick: () -> Unit
 ) {
     val swatchColor = if (isDark) palette.darkPrimary else palette.lightPrimary
     val checkTint = if (isDark) palette.darkOnPrimary else palette.lightOnPrimary
-    val label = when (languageCode) {
-        "be" -> palette.labelBe
-        "en" -> palette.labelEn
-        else -> palette.labelRu
-    }
+    val label = palette.localizedLabel()
 
     val appearance = LocalAppearance.current
     val pressState = rememberLiquidPressState()
