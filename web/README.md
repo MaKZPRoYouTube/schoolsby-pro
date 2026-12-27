@@ -1,24 +1,23 @@
-# Scholar Web — веб-приложение для Apple-устройств и ПК
+# Scholar Web — демо-версия для браузера
 
-Статическая веб-версия Scholar в дизайн-системе **iOS 26/27 Liquid Glass**
-(Human Interface Guidelines): тот же набор разделов, что в Android-приложении, —
-Главная, Дневник, Табель, Предметы, Профиль.
+Попробуйте пять разделов Scholar на вымышленных данных: Главная, Дневник, Табель,
+Предметы и Профиль. Вход в школьную учётную запись доступен в [Android-приложении](../README.md).
 
 ## Запуск локально
 
 ```bash
 # из корня репозитория
-python3 -m http.server 8000 --bind 0.0.0.0 --directory web
-# открыть http://localhost:8000
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web
+# открыть http://127.0.0.1:8000
 ```
 
 Никакой сборки и зависимостей: чистые HTML/CSS/JS.
 
 ## Публикация (GitHub Pages)
 
-Опубликуйте папку `web/` как статический сайт (GitHub Pages → ветка/папка
-`web`, или любой статический хостинг). Всё относительно (`manifest.webmanifest`,
-`icon.svg`), поэтому сайт работает из любого подкаталога.
+Для публикации на GitHub Pages через Actions передайте каталог `web/` в `actions/upload-pages-artifact`
+и разверните его через `actions/deploy-pages`. Для другого статического хостинга скопируйте содержимое
+`web/` в каталог сайта. Ссылки на `manifest.webmanifest` и `icon.svg` относительные.
 
 ## Установка на iPhone/iPad
 
@@ -51,9 +50,3 @@ Safari на экране «Домой» (нет push и фоновой синх�
   `prefers-reduced-transparency`, `prefers-contrast`, `safe-area-inset-*`
   (чёлка/Home Indicator), семантику (`nav`/`main`, `aria-current`,
   `role="switch"`, skip-link, видимый фокус).
-
-## Ограничение данных
-
-Портал schools.by не отдаёт публичный CORS API, поэтому веб-версия показывает
-**демо-данные** (как демо-режим Android). Настоящий вход в школьный аккаунт
-выполняется в нативном Android-приложении Scholar.

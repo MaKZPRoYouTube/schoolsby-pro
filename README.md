@@ -1,113 +1,69 @@
 # Scholar
 
-Нативный Android-клиент электронного дневника [schools.by](https://schools.by): расписание,
-отметки, прогноз четвертных оценок и календарь учебного года Республики Беларусь.
+[![Проверки main](https://github.com/MaKZPRoYouTube/schoolsby-pro/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MaKZPRoYouTube/schoolsby-pro/actions/workflows/ci.yml)
 
-Приложение работает напрямую с сайтом школы и хранит данные локально. Аккаунт Google не
-требуется. Не чаще раза в сутки приложение проверяет обновления через GitHub Releases.
+**Электронный дневник для Android 8.0 и новее.** Scholar — неофициальный клиент
+[schools.by](https://schools.by). Посмотрите расписание, отметьте сделанное домашнее задание
+и проверьте, как следующая отметка повлияет на средний балл. Загруженные недели доступны без сети.
 
-[Скачать APK](https://github.com/MaKZPRoYouTube/schoolsby-pro/releases) · [Веб-версия](web/README.md) · [Разработчикам](CONTRIBUTING.md)
+**[Скачать APK](https://github.com/MaKZPRoYouTube/schoolsby-pro/releases)** · [Что изменилось](CHANGELOG.md) · [Веб-демо](web/README.md) · [Конфиденциальность](PRIVACY.md) · [Сообщить об ошибке](https://github.com/MaKZPRoYouTube/schoolsby-pro/issues/new?template=bug_report.yml)
 
-## Возможности
+## Первый запуск
 
-- вход через школьный поддомен schools.by с поддержкой капчи;
-- дневник по неделям, домашние задания, отметки;
-- табель и прогноз четвертных отметок;
-- новости школы;
-- календарь четвертей, каникул и экзаменов РБ;
-- офлайн-кэш (Room) и фоновая синхронизация (WorkManager);
-- уведомления о новых отметках;
-- три языка интерфейса: русский, беларуская, English;
-- светлая/тёмная тема и несколько цветовых палитр;
-- демо-режим без учётной записи.
+1. На странице **Releases** раскройте **Assets** нужной версии и скачайте файл с расширением `.apk`. Версии с пометками `beta` и `rc` предназначены для тестирования.
+2. Откройте APK на Android. Для обновления установите его поверх предыдущей версии Scholar без удаления приложения.
+3. Введите логин и пароль от schools.by или выберите **«Демо-режим (без входа)»**, чтобы попробовать приложение на вымышленных данных. Аккаунт Google не требуется.
 
-## Стек
+Scholar обращается к сайту школы напрямую. Пароль не сохраняется. Если защищённое хранилище недоступно, на экране входа появится предупреждение: текущий сеанс и дневник останутся только в памяти до перезапуска. В обычном режиме вход в демо заменяет сохранённый дневник учебным примером.
 
-- Kotlin 2.3, Jetpack Compose (Material 3), Coroutines/Flow
-- Room + KSP, WorkManager
-- OkHttp + Jsoup для разбора HTML schools.by
-- EncryptedSharedPreferences для сессии
-- minSdk 26 (Android 8.0), targetSdk 36, compileSdk 37
-- Gradle 9.5, AGP 9.1, JDK 21
+## Что внутри
 
-## Сборка
+| Главная | Дневник | Табель | Предметы |
+| :---: | :---: | :---: | :---: |
+| ![Средний балл и динамика за четверть](https://raw.githubusercontent.com/MaKZPRoYouTube/schoolsby-pro/ui-screenshots/light-1-home.png) | ![Уроки, задания и отметки за день](https://raw.githubusercontent.com/MaKZPRoYouTube/schoolsby-pro/ui-screenshots/dark-2-diary.png) | ![Четвертные и годовые отметки](https://raw.githubusercontent.com/MaKZPRoYouTube/schoolsby-pro/ui-screenshots/light-3-report.png) | ![Прогноз и предметы, требующие внимания](https://raw.githubusercontent.com/MaKZPRoYouTube/schoolsby-pro/ui-screenshots/dark-4-subjects.png) |
 
-Требования: JDK 21 и Android SDK с платформой 37. Путь к SDK задаётся через
-`ANDROID_HOME`/`ANDROID_SDK_ROOT` или `local.properties` (`sdk.dir=...`).
+*Демо-режим, светлая и тёмная темы. [Все снимки экранов](https://github.com/MaKZPRoYouTube/schoolsby-pro/tree/ui-screenshots).*
+
+- **Учёба.** Расписание по неделям, домашние задания, отметки и пропуски. В прогноз можно добавить пробные отметки. Они видны только вам и не меняют школьный табель.
+- **Новости и календарь.** Объявления школы, даты четвертей, каникул и экзаменов в Беларуси.
+- **Уведомления.** Фоновая синхронизация и оповещения о новых отметках. Частота проверки настраивается в профиле.
+- **Оформление.** Русский, белорусский и английский языки, выбор темы и палитры, повышенный контраст и уменьшение анимации.
+
+Дневник с реальными данными доступен в Android-приложении. [Веб-версия](web/README.md) работает с демонстрационными данными.
+
+## Помощь
+
+Для [отчёта об ошибке](https://github.com/MaKZPRoYouTube/schoolsby-pro/issues/new?template=bug_report.yml) укажите версию Scholar, модель устройства и Android. Для скриншотов используйте демо-режим. Не публикуйте данные школьников, пароль или адрес личной страницы. О проблемах безопасности сообщайте [приватно](SECURITY.md).
+
+## Разработка
+
+Откройте корень проекта в Android Studio. Нужны **JDK 21**, Android SDK Platform **37** и Python 3 для проверки выпуска. Путь к SDK задайте через `ANDROID_HOME` или `sdk.dir` в `local.properties`. В репозитории есть Gradle Wrapper.
 
 ```bash
-# debug-сборка (подписывается автоматическим debug-ключом AGP)
-./gradlew assembleDebug
-
-# unit-тесты
 python3 -B -m unittest discover -s scripts
-./gradlew testDebugUnitTest
-
-# lint
-./gradlew lintDebug lintRelease
+./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug
 ```
 
-Debug-APK появится в `app/build/outputs/apk/debug/`.
-Пакет `by.schoolbypro.debug` устанавливается отдельно от `by.schoolbypro`.
-В PowerShell из корня репозитория:
+<details>
+<summary>Команды для Windows PowerShell</summary>
 
 ```powershell
 python -B -m unittest discover -s scripts
 .\gradlew.bat testDebugUnitTest lintDebug lintRelease assembleDebug
 ```
 
-### Release-сборка
+</details>
 
-Release-APK должен быть подписан постоянным ключом, иначе обновления не установятся поверх
-предыдущей версии. Ключ и пароли не хранятся в репозитории.
+Отладочная сборка появится в `app/build/outputs/apk/debug/app-debug.apk`. Пакет `by.schoolbypro.debug` устанавливается отдельно от `by.schoolbypro`. Для обновления установленной версии требуется постоянная подпись Scholar.
 
-```bash
-cp keystore.properties.example keystore.properties
-# укажите существующий ключ Scholar и заполните параметры подписи
-./gradlew assembleRelease
-```
-
-Без настроенной подписи задача `assembleRelease` завершится ошибкой — это сделано намеренно.
-Подробная инструкция: [docs/RELEASING.md](docs/RELEASING.md).
-
-## CI и релизы
-
-- `.github/workflows/ci.yml` — тесты, lint для Debug и Release и debug-сборка на каждый PR и push в `main`.
-- `.github/workflows/release.yml` — ручная сборка подписанного APK с файлом соответствий R8 и SHA-256
-  (*Actions → Release APK → Run workflow*). По умолчанию создаётся черновик GitHub Release.
-  Workflow проверяет сертификат Scholar, версии, минимальный Android, архитектуры и выравнивание APK.
-  После проверки на устройстве можно опубликовать тот же черновик. Режим `artifacts` сохраняет файлы
-  в Actions на 7 дней без создания тега или релиза. В публичном репозитории эти файлы доступны читателям.
-  Новые версии `alpha`, `beta` и `rc` публикуются как предварительные. Встроенная проверка использует GitHub `releases/latest`, куда предварительные выпуски не попадают.
-
-Изменения в `main` вносятся через pull request.
-
-## Структура
-
-```
-app/src/main/java/by/schoolbypro/
-  data/        сеть, парсеры, Room, репозиторий, защищённое хранилище
-  domain/      календарь учебного года и доменные модели
-  forecast/    расчёт прогноза отметок
-  ui/          Compose-экраны, компоненты, темы, ViewModel
-  util/        вспомогательные функции
-  worker/      фоновая синхронизация и уведомления
-app/src/test/  unit-тесты и обезличенные HTML-фикстуры
-app/schemas/   схемы базы данных Room
-docs/          процесс выпуска, заметки к версиям и аудит интерфейса
-scripts/       подготовка Android SDK, проверка обновлений APK и автоматизация скриншотов
-web/           статическая веб-версия
-```
-
-## Документация
-
-- [docs/RELEASING.md](docs/RELEASING.md) — ключи, секреты CI, чек-лист релиза
-- [docs/APPLE_DESIGN_AUDIT.md](docs/APPLE_DESIGN_AUDIT.md) — соответствие Apple HIG / iOS 27 Liquid Glass, зимнее обновление, матрица устройств
-- [PRIVACY.md](PRIVACY.md) — какие данные обрабатывает приложение
-- [CHANGELOG.md](CHANGELOG.md) — история версий
-- [SECURITY.md](SECURITY.md) — как сообщить об уязвимости
+| Раздел | Содержание |
+| --- | --- |
+| [Приложение](app/src/main/java/by/schoolbypro) | Kotlin, Jetpack Compose, Material 3, Coroutines и Flow. Сеть: OkHttp и Jsoup. Данные: Room, защищённые настройки и WorkManager. |
+| [Тесты](app/src/test) · [Схемы Room](app/schemas) | Разбор страниц, синхронизация, миграции базы, Compose и уведомления на Robolectric. |
+| [Участие в разработке](CONTRIBUTING.md) | Ветки, pull request, выборочные тесты и проверка интерфейса в [GitHub Actions](.github/workflows). |
+| [Выпуск APK](docs/RELEASING.md) · [Скрипты](scripts) | Подпись, проверка обновления и подготовка черновика релиза. Без настроенного ключа `assembleRelease` завершится ошибкой. |
+| [Документация](docs/README.md) | Проверка перед выпуском, заметки к версиям и аудит интерфейса. |
 
 ## Лицензия
 
-MIT — см. [LICENSE](LICENSE).
-Шрифт Inter распространяется по [SIL Open Font License 1.1](app/src/main/assets/licenses/Inter-OFL.txt). Текст лицензии входит в APK.
+Код проекта — [MIT](LICENSE). Шрифт Inter — [SIL Open Font License 1.1](app/src/main/assets/licenses/Inter-OFL.txt). Текст лицензии шрифта включён в APK.
