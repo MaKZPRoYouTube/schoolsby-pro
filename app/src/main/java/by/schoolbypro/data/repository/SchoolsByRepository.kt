@@ -578,6 +578,9 @@ class SchoolsByRepositoryImpl(
             return@withLock Result.success(emptyList())
         }
 
+        // A request for another week or term invalidates the default-week shortcut,
+        // even if navigation returns to the current tab within twenty seconds.
+        lastDefaultDiarySyncAt = 0L
         val activeQuarters: List<QuarterTab>
         val resolvedQuarterId: String
 
@@ -758,20 +761,13 @@ class SchoolsByRepositoryImpl(
         val pupilId = sessionStorage.getPupilId() ?: DemoSchoolData.DEMO_PUPIL_ID
         val subdomain = sessionStorage.getSubdomain() ?: DemoSchoolData.DEMO_SUBDOMAIN
 
-        var cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
-        if (cachedQuarters.isEmpty()) {
-            val quarters = DemoSchoolData.quarters()
-            diaryDao.insertQuarters(
-                quarters.map {
-                    QuarterEntity(
-                        id = it.id,
-                        pupilId = pupilId,
-                        label = it.label,
-                        isCurrent = it.isCurrent
-                    )
-                }
-            )
-            cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
+        val today = LocalDate.now()
+        val cachedQuarters = DemoSchoolData.quarters(today).map {
+            QuarterEntity(it.id, pupilId, it.label, it.isCurrent)
+        }
+        if (diaryDao.getQuarters(pupilId).firstOrNull() != cachedQuarters) {
+            diaryDao.insertQuarters(cachedQuarters)
+            lastDefaultDiarySyncAt = 0L
         }
 
         val targetQuarter = if (quarterId != null) {
@@ -789,10 +785,10 @@ class SchoolsByRepositoryImpl(
             return Result.success(emptyList())
         }
 
-        val weeks = DemoSchoolData.getWeeksForQuarter(effectiveQuarterId)
+        lastDefaultDiarySyncAt = 0L
         if (weekDate != null) {
             delay(320)
-            val week = DemoSchoolData.getWeekForDate(effectiveQuarterId, weekDate)
+            val week = DemoSchoolData.getWeekForDate(effectiveQuarterId, weekDate, today)
             _currentWeek.value = week
             saveWeekData(
                 quarterId = effectiveQuarterId,
@@ -807,6 +803,7 @@ class SchoolsByRepositoryImpl(
             return Result.success(emptyList())
         }
 
+        val weeks = DemoSchoolData.getWeeksForQuarter(effectiveQuarterId, today)
         val firstWeek = weeks.first()
         _currentWeek.value = firstWeek
         saveWeekData(

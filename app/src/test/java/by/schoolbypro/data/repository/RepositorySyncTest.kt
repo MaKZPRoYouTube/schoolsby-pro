@@ -272,6 +272,21 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `quick return to current week after paging does not reuse the previous week`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 9, 14)
+        val previous = monday.minusWeeks(1)
+        remote.weekResults[null] = Result.success(week(monday, null).copy(nextWeekDate = null))
+        remote.weekResults[previous] = Result.success(week(previous, null))
+        repository.syncDiary().getOrThrow()
+        assertEquals(monday, repository.currentWeek.value?.weekDate)
+        repository.syncDiary(quarterId = "93", weekDate = previous).getOrThrow()
+        assertEquals(previous, repository.currentWeek.value?.weekDate)
+        repository.syncDiary(quarterId = "93").getOrThrow()
+        assertEquals(monday, repository.currentWeek.value?.weekDate)
+    }
+
+    @Test
     fun `default week selection picks latest week not after current Monday`() = runTest {
         val dao = database.diaryDao()
         listOf("2026-08-31", "2026-09-07", "2026-09-14").forEach { seedCachedDay(it) }
