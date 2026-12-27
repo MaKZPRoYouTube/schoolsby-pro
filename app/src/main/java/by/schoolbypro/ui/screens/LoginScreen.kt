@@ -452,6 +452,11 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    if (settingsState.hasSecureStorageError) {
+                        LoginStorageNote(temporary = true)
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
                     // iOS Inset Grouped Sign-In Card
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -730,33 +735,37 @@ fun LoginScreen(
                     }
                 }
 
-                // Frosted Security Footer Pill anchored cleanly at the bottom
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 11.dp)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.login_security_note),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                if (!settingsState.hasSecureStorageError) {
+                    LoginStorageNote(temporary = false)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LoginStorageNote(temporary: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)
+        ) {
+            Icon(
+                imageVector = AppIcons.Security,
+                contentDescription = null,
+                tint = if (temporary) colors.error else colors.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(
+                    if (temporary) R.string.settings_security_fallback_warning else R.string.login_security_note
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (temporary) colors.error else colors.onSurfaceVariant
+            )
         }
     }
 }

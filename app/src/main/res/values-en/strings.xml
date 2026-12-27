@@ -18,7 +18,7 @@
     <string name="login_button">Sign In</string>
     <string name="login_forgot_password">Forgot password?</string>
     <string name="login_empty_fields">Enter both login and password</string>
-    <string name="login_security_note">Credentials are hardware-encrypted via Android Keystore and stored only on this device.</string>
+    <string name="login_security_note">Scholar does not save your password. Android Keystore protects your session data.</string>
     <string name="forgot_title">Password Recovery</string>
     <string name="forgot_step_email">If an e-mail is linked to your account, open the schools.by recovery page and enter it — your login and reset link will be emailed.</string>
     <string name="forgot_step_no_email">If no e-mail is attached or you lost access, ask your homeroom teacher or school administrator for a new invite code.</string>
@@ -172,7 +172,7 @@
     <string name="settings_tg_bug">Report a Bug</string>
     <string name="settings_tg_bug_copied">Device info copied, opening Telegram…</string>
     <string name="settings_security_aes">Session protected by Android Keystore (AES-256-GCM)</string>
-    <string name="settings_security_fallback_warning">Hardware encryption unavailable — session cannot be persisted securely on this device.</string>
+    <string name="settings_security_fallback_warning">Secure storage is unavailable. This session and diary stay in memory only until the app restarts.</string>
     <string name="settings_logout">Log Out</string>
     <string name="settings_logout_confirm">Are you sure you want to log out? Local cache will be cleared.</string>
 

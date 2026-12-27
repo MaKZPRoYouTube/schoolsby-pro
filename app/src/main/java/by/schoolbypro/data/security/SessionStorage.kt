@@ -137,6 +137,9 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     @Volatile private var inMemoryCsrfToken: String? = null
     @Volatile private var inMemoryPersistedCookies: String? = null
     @Volatile private var confirmedLogin: Boolean? = null
+    @Volatile private var temporaryDemoMode = false
+    @Volatile private var temporaryLastSync = 0L
+    @Volatile private var temporaryVerificationPause = 0L
 
     private val setMutationLock = Any()
 
@@ -318,10 +321,12 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun setDemoMode(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_DEMO_MODE, enabled) }
+        securePrefsOrNull()?.edit { putBoolean(KEY_DEMO_MODE, enabled) }
+            ?: run { temporaryDemoMode = enabled }
     }
 
-    override fun isDemoMode(): Boolean = prefs.getBoolean(KEY_DEMO_MODE, false)
+    override fun isDemoMode(): Boolean =
+        securePrefsOrNull()?.getBoolean(KEY_DEMO_MODE, false) ?: temporaryDemoMode
 
     override fun isLoggedIn(): Boolean {
         // The portal can set cookies before it confirms a pupil. Keep an expired
@@ -360,6 +365,9 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
 
     override fun clearSession() {
         confirmedLogin = false
+        temporaryDemoMode = false
+        temporaryLastSync = 0L
+        temporaryVerificationPause = 0L
         inMemorySubdomain = null
         inMemoryPupilId = null
         inMemoryPupilName = null
@@ -409,19 +417,24 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     override fun getSyncIntervalMinutes(): Int = prefs.getInt(KEY_SYNC_INTERVAL, 30)
 
     override fun setLastSyncTimestamp(timestamp: Long) {
-        prefs.edit { putLong(KEY_LAST_SYNC, timestamp) }
+        securePrefsOrNull()?.edit { putLong(KEY_LAST_SYNC, timestamp) }
+            ?: run { temporaryLastSync = timestamp }
     }
 
-    override fun getLastSyncTimestamp(): Long = prefs.getLong(KEY_LAST_SYNC, 0L)
+    override fun getLastSyncTimestamp(): Long =
+        securePrefsOrNull()?.getLong(KEY_LAST_SYNC, 0L) ?: temporaryLastSync
 
     override fun setVerificationPauseUntil(timestamp: Long) {
-        prefs.edit { putLong(KEY_VERIFICATION_PAUSE_UNTIL, timestamp) }
+        securePrefsOrNull()?.edit { putLong(KEY_VERIFICATION_PAUSE_UNTIL, timestamp) }
+            ?: run { temporaryVerificationPause = timestamp }
     }
 
-    override fun getVerificationPauseUntil(): Long = prefs.getLong(KEY_VERIFICATION_PAUSE_UNTIL, 0L)
+    override fun getVerificationPauseUntil(): Long =
+        securePrefsOrNull()?.getLong(KEY_VERIFICATION_PAUSE_UNTIL, 0L) ?: temporaryVerificationPause
 
     override fun clearVerificationPause() {
-        prefs.edit { remove(KEY_VERIFICATION_PAUSE_UNTIL) }
+        securePrefsOrNull()?.edit { remove(KEY_VERIFICATION_PAUSE_UNTIL) }
+        temporaryVerificationPause = 0L
     }
 
     override fun setThemeMode(mode: Int) {

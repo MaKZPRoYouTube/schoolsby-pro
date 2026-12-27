@@ -19,27 +19,20 @@ class SchoolByApplication : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    lateinit var sessionStorage: SessionStorage
-        private set
-    lateinit var database: AppDatabase
-        private set
-    lateinit var repository: SchoolsByRepository
-        private set
-    lateinit var cookieJar: PersistentCookieJar
-        private set
+    val sessionStorage: SessionStorage by lazy { EncryptedSessionStorage(this) }
+    val cookieJar by lazy { PersistentCookieJar(sessionStorage) }
+    val repository: SchoolsByRepository by lazy {
+        // Without the encrypted profile we cannot establish who owns the disk
+        // cache. Keep this process's diary separate, including demo and logout.
+        val database = AppDatabase.create(this, inMemory = sessionStorage.hasSecureStorageError())
+        val remote = SchoolsByRemoteDataSourceImpl(cookieJar, cacheDir)
+        SchoolsByRepositoryImpl(remote, database, sessionStorage, cookieJar)
+    }
 
     override fun onCreate() {
         super.onCreate()
 
-        sessionStorage = EncryptedSessionStorage(this)
-        database = AppDatabase.getInstance(this)
-
-        cookieJar = PersistentCookieJar(sessionStorage)
-        val remoteDataSource = SchoolsByRemoteDataSourceImpl(cookieJar, cacheDir)
-        repository = SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
-
-        // Reading encrypted preferences touches the Keystore and disk; keep it off
-        // the main thread during cold start.
+        // Warm up encrypted preferences on IO during cold start.
         appScope.launch {
             NotificationHelper.createNotificationChannel(this@SchoolByApplication)
             if (sessionStorage.isLoggedIn() && sessionStorage.isAutoSyncEnabled()) {

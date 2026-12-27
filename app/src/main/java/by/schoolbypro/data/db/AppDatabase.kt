@@ -252,9 +252,6 @@ abstract class AppDatabase : RoomDatabase() {
     }
 
     companion object {
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
-
         /**
          * v4 -> v5: `days.dateIso` and `subject_summaries.rawMarksJoined` were added.
          * Earlier releases used destructive migration, so this is the first schema
@@ -269,21 +266,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun getInstance(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "schools_by_offline.db"
-                ).addMigrations(MIGRATION_4_5)
-                    // Cache-only database: known migrations preserve data, while anything older
-                    // is rebuilt from the portal instead of crashing startup with a
-                    // missing-migration IllegalStateException.
-                    .fallbackToDestructiveMigration(dropAllTables = false)
-                    .build()
-                INSTANCE = instance
-                instance
+        // SchoolByApplication owns the single repository and database for this process.
+        internal fun create(context: Context, inMemory: Boolean): AppDatabase {
+            val app = context.applicationContext
+            if (inMemory) {
+                return Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
             }
+            return Room.databaseBuilder(app, AppDatabase::class.java, "schools_by_offline.db")
+                .addMigrations(MIGRATION_4_5)
+                // Only versions older than the supported migration need a fresh cache.
+                .fallbackToDestructiveMigration(dropAllTables = false)
+                .build()
         }
     }
 }

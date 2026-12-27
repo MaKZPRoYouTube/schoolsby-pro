@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.demo.DemoSchoolData
+import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.formatDiaryDay
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
 import by.schoolbypro.ui.components.LiquidNavItem
@@ -97,6 +98,33 @@ class ScholarUiTest {
         compose.onNodeWithTag("password_input").assertTextEquals("")
         compose.onNodeWithTag("toggle_password_visibility")
             .assertContentDescriptionEquals(app.getString(R.string.login_show_password))
+    }
+
+    @Test
+    @Config(sdk = [26, 35], qualifiers = "be-w320dp-h568dp-port")
+    fun `login explains whether the diary will be saved on this device`() {
+        val app = ApplicationProvider.getApplicationContext<SchoolByApplication>()
+        val auth = AuthViewModel(app.repository, app)
+        var unavailable = true
+        val storage = object : SessionStorage by app.sessionStorage {
+            override fun hasSecureStorageError() = unavailable
+        }
+        val settings = SettingsViewModel(storage, app.repository)
+        compose.setContent {
+            SchoolByTheme(reduceMotion = true, reduceTransparency = true) {
+                LoginScreen(auth, settings, storage, {}, {})
+            }
+        }
+        val warning = compose.onNodeWithText(app.getString(R.string.settings_security_fallback_warning))
+        val note = compose.onNodeWithText(app.getString(R.string.login_security_note))
+        warning.performScrollTo().assertIsDisplayed()
+        note.assertDoesNotExist()
+        compose.runOnIdle {
+            unavailable = false
+            settings.reloadProfile()
+        }
+        note.performScrollTo().assertIsDisplayed()
+        warning.assertDoesNotExist()
     }
 
     @Test
