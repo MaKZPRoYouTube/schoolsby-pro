@@ -42,6 +42,45 @@ class TermMarksParserTest {
     }
 
     @Test
+    fun `a wide diary table cannot mask the report inside a layout table`() {
+        val schedule = """
+            <table class="db_table"><tr><td>Кабинет</td><td>12</td><td>15</td><td>13</td><td>22</td></tr></table>
+        """.trimIndent()
+        assertTrue(TermMarksParser.parse(schedule).isEmpty())
+        val report = """
+            <table><tr><td>Дневник</td><td>
+                <table class="db_table">
+                    <tr><th>Прадмет</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>
+                    <tr><td>Фізіка</td><td>9</td><td></td><td></td><td></td></tr>
+                </table>
+            </td></tr></table>
+        """.trimIndent()
+        val item = TermMarksParser.parse(schedule + report).single()
+        assertEquals("Фізіка", item.subject)
+        assertEquals("9", item.quarter1)
+    }
+
+    @Test
+    fun `a single mobile half cannot be completed from an unrelated desktop table`() {
+        val other = """<table class="report_card"><tr><td>История</td><td>7</td><td></td><td></td><td></td></tr></table>"""
+        val names = """<table class="ltable"><tr><td>Физика</td></tr></table>"""
+        val marks = """<table class="mtable"><tr class="marks"><td>9</td><td></td><td></td><td></td></tr></table>"""
+        assertTrue(TermMarksParser.parse(names + other).isEmpty())
+        assertTrue(TermMarksParser.parse(marks + other).isEmpty())
+    }
+
+    @Test
+    fun `unnamed desktop marks reject the entire report`() {
+        val html = """
+            <table class="db_last_table">
+                <tr><td>Физика</td><td>9</td><td></td><td></td><td></td></tr>
+                <tr><td></td><td>8</td><td>9</td><td></td><td></td></tr>
+            </table>
+        """.trimIndent()
+        assertTrue(TermMarksParser.parse(html).isEmpty())
+    }
+
+    @Test
     fun `mobile report skips the average and keeps the year exam and final mark separate`() {
         val html = """
             <table class="ltable"><tr><td>1. Фізіка</td></tr><tr><td>Сярэдні бал</td></tr></table>

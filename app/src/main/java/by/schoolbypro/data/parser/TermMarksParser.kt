@@ -15,26 +15,29 @@ object TermMarksParser {
         val doc = Jsoup.parse(html)
         val left = doc.selectFirst("table.ltable")
         val right = doc.selectFirst("table.mtable")
-        if (left != null && right != null) {
+        if (left != null || right != null) {
             // The two tables are joined by position. Never reinterpret a partial
             // marks table as a desktop report, where column one is the subject.
+            if (left == null || right == null) return emptyList()
             val subjects = left.bodyRows().mapNotNull { subjectName(it.text()) }
             val marks = right.bodyRows().filter { it.hasClass("marks") }
             if (subjects.size != marks.size) return emptyList()
             return subjects.mapIndexed { index, subject ->
-                parseRow(subject, marks[index].select("td"), mobile = true) ?: return emptyList()
+                parseRow(subject, marks[index].dataCells(), mobile = true) ?: return emptyList()
             }
         }
 
         // Layout, maintenance and weekly diary tables can precede the actual
         // report. Only accept a plain table when its headings identify it.
         val table = doc.selectFirst("table.db_last_table, table.report_card")
-            ?: doc.select("table:not(.mtable):not(.ltable)").firstOrNull { it.isReportTable() }
+            ?: doc.select("table").firstOrNull { it.isReportTable() }
             ?: return emptyList()
         val items = mutableListOf<TermMarkItem>()
         for (row in table.bodyRows()) {
-            val cells = row.select("td")
-            val name = cells.firstOrNull()?.text()?.let(::subjectName) ?: continue
+            val cells = row.dataCells()
+            val label = cells.firstOrNull()?.text() ?: continue
+            if (label.isBlank() && cells.drop(1).any { it.text().isNotBlank() }) return emptyList()
+            val name = subjectName(label) ?: continue
             items += parseRow(name, cells.drop(1), mobile = false) ?: return emptyList()
         }
         return items
@@ -42,10 +45,13 @@ object TermMarksParser {
 
     private fun Element.bodyRows(): List<Element> = select("tbody > tr").filter { it.closest("table") == this }
 
+    private fun Element.dataCells(): List<Element> = children().filter { it.normalName() == "td" }
+
     private fun Element.isReportTable(): Boolean {
         if (selectFirst("td.lesson, th.lesson, td.ht") != null) return false
-        if (hasClass("db_table") && bodyRows().any { it.select("td").size >= 5 }) return true
-        val headings = select("th, thead td").map { it.text().trim() }
+        // db_table is also used for schedules. Neither the class nor the column
+        // count alone identifies a report. Ignore headings of nested tables.
+        val headings = select("th, thead td").filter { it.closest("table") == this }.map { it.text().trim() }
         return headings.any { it.contains("предмет", true) || it.contains("прадмет", true) } &&
             (headings.containsAll(listOf("I", "II", "III", "IV")) || headings.containsAll(listOf("1", "2", "3", "4")))
     }
