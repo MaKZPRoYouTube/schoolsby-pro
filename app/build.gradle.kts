@@ -109,6 +109,10 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     sourceSets {
         // Schema JSON files are used by Room migration tests.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
@@ -172,6 +176,8 @@ dependencies {
     // Jetpack Compose
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation(composeBom)
 
     implementation("androidx.activity:activity-compose:1.13.1")

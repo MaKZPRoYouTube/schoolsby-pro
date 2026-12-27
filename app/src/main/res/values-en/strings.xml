@@ -13,6 +13,8 @@
     <string name="login_card_title">Sign In</string>
     <string name="login_username_label">schools.by login</string>
     <string name="login_password_label">Password</string>
+    <string name="login_show_password">Show password</string>
+    <string name="login_hide_password">Hide password</string>
     <string name="login_button">Sign In</string>
     <string name="login_forgot_password">Forgot password?</string>
     <string name="login_empty_fields">Enter both login and password</string>

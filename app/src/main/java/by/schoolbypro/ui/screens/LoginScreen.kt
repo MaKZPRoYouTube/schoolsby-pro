@@ -36,7 +36,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,8 +79,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -129,16 +131,19 @@ fun LoginScreen(
 
     // rememberSaveable: typed login and open sheets survive rotation. The password
     // deliberately stays in plain remember — secrets must not reach saved state.
-    var username by rememberSaveable { mutableStateOf("") }
+    val username = rememberTextFieldState()
     // HIG keyboards: the Next key must advance focus instead of doing nothing.
     val passwordFocusRequester = remember { FocusRequester() }
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
-    val togglePasswordDesc = stringResource(R.string.login_password_label)
+    val password = remember { TextFieldState() }
+    var passwordVisible by remember { mutableStateOf(false) }
+    val togglePasswordDesc = stringResource(
+        if (passwordVisible) R.string.login_hide_password else R.string.login_show_password
+    )
     var showForgotSheet by rememberSaveable { mutableStateOf(false) }
     var showResetWebDialog by rememberSaveable { mutableStateOf(false) }
 
     val emptyMsg = stringResource(R.string.login_empty_fields)
+    val submit = { viewModel.login(username.text.toString(), password.text.toString(), emptyMsg) }
 
     LaunchedEffect(state.isLoggedIn) {
         if (state.isLoggedIn) {
@@ -510,7 +515,7 @@ fun LoginScreen(
                                         modifier = Modifier.weight(1f),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
-                                        if (username.isEmpty()) {
+                                        if (username.text.isEmpty()) {
                                             Text(
                                                 text = stringResource(R.string.login_username_label),
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -518,21 +523,18 @@ fun LoginScreen(
                                             )
                                         }
                                         BasicTextField(
-                                            value = username,
-                                            onValueChange = { username = it },
-                                            singleLine = true,
+                                            state = username,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
                                             enabled = !state.isLoading,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             keyboardOptions = KeyboardOptions(
-                                                autoCorrect = false,
+                                                autoCorrectEnabled = false,
                                                 imeAction = ImeAction.Next
                                             ),
-                                            keyboardActions = KeyboardActions(
-                                                onNext = { passwordFocusRequester.requestFocus() }
-                                            ),
+                                            onKeyboardAction = { passwordFocusRequester.requestFocus() },
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("username_input")
@@ -561,34 +563,30 @@ fun LoginScreen(
                                         modifier = Modifier.weight(1f),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
-                                        if (password.isEmpty()) {
+                                        if (password.text.isEmpty()) {
                                             Text(
                                                 text = stringResource(R.string.login_password_label),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        BasicTextField(
-                                            value = password,
-                                            onValueChange = { password = it },
-                                            singleLine = true,
+                                        BasicSecureTextField(
+                                            state = password,
                                             enabled = !state.isLoading,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            visualTransformation = if (passwordVisible) {
-                                                VisualTransformation.None
+                                            textObfuscationMode = if (passwordVisible) {
+                                                TextObfuscationMode.Visible
                                             } else {
-                                                PasswordVisualTransformation()
+                                                TextObfuscationMode.Hidden
                                             },
                                             keyboardOptions = KeyboardOptions(
                                                 keyboardType = KeyboardType.Password,
                                                 imeAction = ImeAction.Done
                                             ),
-                                            keyboardActions = KeyboardActions(
-                                                onDone = { viewModel.login(username, password, emptyMsg) }
-                                            ),
+                                            onKeyboardAction = { submit() },
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(passwordFocusRequester)
@@ -702,7 +700,7 @@ fun LoginScreen(
                                 },
                                 isLoading = state.isLoading,
                                 leadingIcon = AppIcons.ArrowForward,
-                                onClick = { viewModel.login(username, password, emptyMsg) },
+                                onClick = submit,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("login_button")

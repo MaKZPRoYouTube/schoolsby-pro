@@ -13,6 +13,8 @@
     <string name="login_card_title">Уваход у акаўнт</string>
     <string name="login_username_label">Лагін schools.by</string>
     <string name="login_password_label">Пароль</string>
+    <string name="login_show_password">Паказаць пароль</string>
+    <string name="login_hide_password">Схаваць пароль</string>
     <string name="login_button">Увайсці</string>
     <string name="login_forgot_password">Забыліся пароль?</string>
     <string name="login_empty_fields">Увядзіце лагін і пароль</string>
