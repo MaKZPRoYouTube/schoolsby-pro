@@ -2,6 +2,11 @@ name: UI screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      refresh_gallery:
+        description: "Replace the public demo gallery in ui-screenshots (main only)"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - ".github/workflows/screenshots.yml"
@@ -59,10 +64,11 @@ jobs:
           name: ui-screenshots
           path: screenshots/
           if-no-files-found: warn
+          retention-days: 14
 
   publish:
     needs: screenshots
-    if: success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.refresh_gallery
     runs-on: ubuntu-latest
     permissions:
       contents: write

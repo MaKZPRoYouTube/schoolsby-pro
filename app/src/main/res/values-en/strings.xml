@@ -13,10 +13,12 @@
     <string name="login_card_title">Sign In</string>
     <string name="login_username_label">schools.by login</string>
     <string name="login_password_label">Password</string>
+    <string name="login_show_password">Show password</string>
+    <string name="login_hide_password">Hide password</string>
     <string name="login_button">Sign In</string>
     <string name="login_forgot_password">Forgot password?</string>
     <string name="login_empty_fields">Enter both login and password</string>
-    <string name="login_security_note">Credentials are hardware-encrypted via Android Keystore and stored only on this device.</string>
+    <string name="login_security_note">Scholar does not save your password. Android Keystore protects your session data.</string>
     <string name="forgot_title">Password Recovery</string>
     <string name="forgot_step_email">If an e-mail is linked to your account, open the schools.by recovery page and enter it — your login and reset link will be emailed.</string>
     <string name="forgot_step_no_email">If no e-mail is attached or you lost access, ask your homeroom teacher or school administrator for a new invite code.</string>
@@ -170,7 +172,7 @@
     <string name="settings_tg_bug">Report a Bug</string>
     <string name="settings_tg_bug_copied">Device info copied, opening Telegram…</string>
     <string name="settings_security_aes">Session protected by Android Keystore (AES-256-GCM)</string>
-    <string name="settings_security_fallback_warning">Hardware encryption unavailable — session cannot be persisted securely on this device.</string>
+    <string name="settings_security_fallback_warning">Secure storage is unavailable. This session and diary stay in memory only until the app restarts.</string>
     <string name="settings_logout">Log Out</string>
     <string name="settings_logout_confirm">Are you sure you want to log out? Local cache will be cleared.</string>
 
@@ -183,6 +185,7 @@
     <string name="empty_subjects_title">No subjects yet</string>
     <string name="empty_subjects_subtitle">Sync quarter weeks to unlock subject analytics and forecast</string>
     <string name="empty_news_title">No school news yet</string>
+    <string name="error_cached_news">Couldn’t refresh the news. Showing saved articles.</string>
     <string name="empty_news_subtitle">School announcements and updates will appear here once loaded</string>
 
     <!-- Captcha & Browser -->

@@ -13,10 +13,12 @@
     <string name="login_card_title">Уваход у акаўнт</string>
     <string name="login_username_label">Лагін schools.by</string>
     <string name="login_password_label">Пароль</string>
+    <string name="login_show_password">Паказаць пароль</string>
+    <string name="login_hide_password">Схаваць пароль</string>
     <string name="login_button">Увайсці</string>
     <string name="login_forgot_password">Забыліся пароль?</string>
     <string name="login_empty_fields">Увядзіце лагін і пароль</string>
-    <string name="login_security_note">Даныя шыфруюцца апаратна праз Android Keystore і захоўваюцца толькі на прыладзе.</string>
+    <string name="login_security_note">Scholar не захоўвае пароль. Даныя сеанса абаронены з дапамогай Android Keystore.</string>
     <string name="forgot_title">Аднаўленне пароля</string>
     <string name="forgot_step_email">Калі да вашага акаўнта прывязана электронная пошта, перайдзіце на старонку скіду schools.by і ўвядзіце e-mail — лагін і спасылка прыйдуць у лісце.</string>
     <string name="forgot_step_no_email">Калі пошта не прывязана або доступ страчаны, звярніцеся да класнага кіраўніка або адміністратара школы па новы запрашальны код.</string>
@@ -178,7 +180,7 @@
     <string name="settings_tg_bug">Паведаміць пра памылку</string>
     <string name="settings_tg_bug_copied">Даныя прылады скапіраваны, адкрываем Telegram…</string>
     <string name="settings_security_aes">Сесія абаронена Android Keystore (AES-256-GCM)</string>
-    <string name="settings_security_fallback_warning">Сховішча шыфравання недаступнае на прыладзе — сесія не захоўваецца ў абароненым ключы.</string>
+    <string name="settings_security_fallback_warning">Абароненае сховішча недаступнае. Бягучы сеанс і дзённік захоўваюцца толькі ў памяці да перазапуску праграмы.</string>
     <string name="settings_logout">Выйсці з акаўнта</string>
     <string name="settings_logout_confirm">Вы сапраўды хочаце выйсці з акаўнта? Лакальны кэш будзе ачышчаны.</string>
 
@@ -191,6 +193,7 @@
     <string name="empty_subjects_title">Прадметаў пакуль няма</string>
     <string name="empty_subjects_subtitle">Загрузіце тыдні чвэрці, каб убачыць аналітыку і прагноз</string>
     <string name="empty_news_title">Навін пакуль няма</string>
+    <string name="error_cached_news">Не ўдалося абнавіць навіны. Паказаны захаваныя запісы.</string>
     <string name="empty_news_subtitle">Школьныя аб\'явы і навіны з\'явяцца тут пасля загрузкі</string>
 
     <!-- Captcha & Browser -->

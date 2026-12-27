@@ -12,15 +12,18 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import by.schoolbypro.SchoolByApplication
-import by.schoolbypro.data.db.AppDatabase
 import by.schoolbypro.data.network.CaptchaRequiredException
-import by.schoolbypro.data.network.PersistentCookieJar
-import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
+import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SessionExpiredException
-import by.schoolbypro.data.repository.SchoolsByRepositoryImpl
+import by.schoolbypro.data.repository.SchoolsByRepository
+import by.schoolbypro.data.repository.SyncSession
 import by.schoolbypro.data.security.EncryptedSessionStorage
+import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.data.security.matchesAccount
+import by.schoolbypro.domain.model.NewMarkEvent
 import kotlinx.coroutines.CancellationException
-import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 class DiarySyncWorker(
@@ -28,84 +31,16 @@ class DiarySyncWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
-    private var sessionStorageOrNull: by.schoolbypro.data.security.SessionStorage? = null
-
     override suspend fun doWork(): Result {
+        // Only the application's repository observes sign-out and account changes.
+        val app = applicationContext as? SchoolByApplication ?: return Result.failure()
         return try {
-            val app = applicationContext as? SchoolByApplication
-            val sessionStorage = app?.sessionStorage ?: EncryptedSessionStorage(applicationContext)
-            sessionStorageOrNull = sessionStorage
-
-            if (!sessionStorage.isLoggedIn() || sessionStorage.isDemoMode() || !sessionStorage.isAutoSyncEnabled()) {
-                return Result.success()
-            }
-
-            // After a captcha/expired session we pause background network attempts
-            // instead of hammering the portal on every periodic run. Foreground
-            // syncs are unaffected and clear the pause on success.
-            if (System.currentTimeMillis() < sessionStorage.getVerificationPauseUntil()) {
-                return Result.success()
-            }
-
-            val repository = app?.repository ?: run {
-                val cookieJar = PersistentCookieJar(sessionStorage)
-                val remoteDataSource = SchoolsByRemoteDataSourceImpl(
-                    cookieJar,
-                    applicationContext.cacheDir
-                )
-                val database = AppDatabase.getInstance(applicationContext)
-                SchoolsByRepositoryImpl(remoteDataSource, database, sessionStorage, cookieJar)
-            }
-
-            val syncResult = repository.syncDiary(force = true)
-            if (syncResult.isSuccess) {
-                sessionStorage.clearVerificationPause()
-                val newMarks = syncResult.getOrNull().orEmpty()
-                if (newMarks.isNotEmpty()) {
-                    try {
-                        NotificationHelper.showNewMarksNotification(applicationContext, newMarks)
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.w(TAG, "Failed to dispatch new marks notification", e)
-                    }
-                }
-                Result.success()
-            } else {
-                val error = syncResult.exceptionOrNull()
-                if (error is CancellationException) throw error
-                Log.w(TAG, "Diary sync returned failure on attempt $runAttemptCount", error)
-                handleFailure(error, sessionStorage)
+            syncOnce(app.sessionStorage, app.repository, runAttemptCount) { marks ->
+                NotificationHelper.showNewMarksNotification(app, marks)
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e(TAG, "Diary sync threw exception on attempt $runAttemptCount", e)
-            handleFailure(e, sessionStorageOrNull)
-        }
-    }
-
-    private fun handleFailure(
-        error: Throwable?,
-        sessionStorage: by.schoolbypro.data.security.SessionStorage?
-    ): Result {
-        if (error is CaptchaRequiredException || error is SessionExpiredException) {
-            sessionStorage?.setVerificationPauseUntil(
-                System.currentTimeMillis() + VERIFICATION_PAUSE_MS
-            )
-        }
-        val shouldRetry = runAttemptCount < MAX_RETRY_ATTEMPTS && when (error) {
-            is SecurityException,
-            is IllegalArgumentException,
-            is CaptchaRequiredException,
-            is SessionExpiredException -> false
-            is IOException -> true
-            else -> true
-        }
-        return if (shouldRetry) {
-            Result.retry()
-        } else {
-            Result.failure(
-                workDataOf(KEY_SYNC_ERROR to (error?.message ?: "Unknown sync error"))
-            )
+            handleFailure(e, runAttemptCount)
         }
     }
 
@@ -116,9 +51,82 @@ class DiarySyncWorker(
         private const val VERIFICATION_PAUSE_MS = 6L * 60L * 60L * 1000L
         private const val KEY_SYNC_ERROR = "sync_error"
 
+        internal suspend fun syncOnce(
+            sessionStorage: SessionStorage,
+            repository: SchoolsByRepository,
+            runAttemptCount: Int,
+            notify: (List<NewMarkEvent>) -> Unit
+        ): Result {
+            if (!canSync(sessionStorage)) return Result.success()
+
+            // After a captcha/expired session we pause background network attempts
+            // instead of hammering the portal on every periodic run. Foreground
+            // syncs are unaffected and clear the pause on success.
+            if (System.currentTimeMillis() < sessionStorage.getVerificationPauseUntil()) {
+                return Result.success()
+            }
+
+            val owner = repository.activeSession ?: return Result.success()
+            val school = sessionStorage.getSubdomain() ?: return Result.success()
+            val pupil = sessionStorage.getPupilId() ?: return Result.success()
+            val syncResult = try {
+                repository.syncDiary(force = true, expectedSession = owner)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                kotlin.Result.failure(e)
+            }
+            // Sign-out clears posted marks on the UI thread. Serialize the last
+            // ownership check and notification with that clear, even after a retry.
+            return withContext(Dispatchers.Main.immediate) {
+                if (!canDeliver(sessionStorage, repository, owner, school, pupil)) return@withContext Result.success()
+                val newMarks = syncResult.getOrElse { error ->
+                    if (error is CancellationException) throw error
+                    if (error is NotAuthenticatedException) return@withContext Result.success()
+                    if (error is CaptchaRequiredException || error is SessionExpiredException) {
+                        sessionStorage.setVerificationPauseUntil(System.currentTimeMillis() + VERIFICATION_PAUSE_MS)
+                    }
+                    return@withContext handleFailure(error, runAttemptCount)
+                }
+                if (newMarks.isNotEmpty()) {
+                    try {
+                        notify(newMarks)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Log.w(TAG, "Failed to dispatch new marks notification", e)
+                    }
+                }
+                Result.success()
+            }
+        }
+
+        private fun handleFailure(error: Throwable, attempt: Int): Result {
+            // Portal error messages may contain pupil URLs. Only retain the category.
+            val category = error.javaClass.simpleName
+            Log.w(TAG, "Diary sync failed on attempt $attempt: $category")
+            val retryable = error !is SecurityException && error !is IllegalArgumentException &&
+                error !is CaptchaRequiredException && error !is SessionExpiredException
+            return if (retryable && attempt < MAX_RETRY_ATTEMPTS) Result.retry()
+            else Result.failure(workDataOf(KEY_SYNC_ERROR to category))
+        }
+
+        internal fun canSync(storage: SessionStorage): Boolean =
+            storage.isAutoSyncEnabled() && !storage.isDemoMode() && storage.isLoggedIn()
+
+        internal fun canDeliver(
+            storage: SessionStorage,
+            repository: SchoolsByRepository,
+            owner: SyncSession,
+            school: String,
+            pupil: String
+        ): Boolean = repository.activeSession === owner && canSync(storage) && storage.matchesAccount(school, pupil)
+
         fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 30) {
             val storage = (context.applicationContext as? SchoolByApplication)?.sessionStorage
                 ?: EncryptedSessionStorage(context)
+            if (!canSync(storage)) {
+                cancelPeriodicSync(context)
+                return
+            }
             val effectiveInterval = if (storage.isPowerSavingEnabled()) {
                 maxOf(60L, intervalMinutes)
             } else {

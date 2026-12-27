@@ -7,8 +7,9 @@ import by.schoolbypro.R
  * User-facing failure categories. The data layer never produces localized text;
  * the UI resolves [messageRes] with the current in-app locale.
  */
-enum class AppError(@StringRes val messageRes: Int) {
+enum class AppError(@param:StringRes @get:StringRes val messageRes: Int) {
     NETWORK(R.string.error_network),
+    CACHED_NEWS(R.string.error_cached_news),
     LOGIN_FAILED(R.string.error_login_failed),
     PROFILE_NOT_FOUND(R.string.error_profile_not_found),
     DEMO_FAILED(R.string.error_demo_failed),

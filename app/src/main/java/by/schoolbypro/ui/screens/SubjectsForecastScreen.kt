@@ -43,7 +43,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,7 +119,7 @@ import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,7 +131,6 @@ fun SubjectsForecastScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appearance = LocalAppearance.current
     val density = LocalUiDensity.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     state.captchaUrl?.takeIf { state.showCaptchaDialog }?.let { captchaUrl ->
         CaptchaDialog(
@@ -187,8 +187,9 @@ fun SubjectsForecastScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .testTag("subjects_list")
                 .layerBackdrop(listLayerBackdrop)
-                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
@@ -465,6 +466,10 @@ fun SubjectsForecastScreen(
     }
 
     state.simulationSubject?.let { subject ->
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
         val rimIntensity = resolveRimIntensity(
             increaseContrast = appearance.increaseContrast,

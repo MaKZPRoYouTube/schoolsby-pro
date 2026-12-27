@@ -69,12 +69,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
 import by.schoolbypro.data.repository.SchoolsByRepository
-import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.scholarLocale
 import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.liquidGlassRim
 import by.schoolbypro.ui.components.LiquidGlassBottomBar
@@ -104,14 +105,15 @@ import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.MaterialTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import by.schoolbypro.ui.icons.AppIcons
+
+private const val STATE_PENDING_TAB = "pending_tab"
 
 /**
  * Persisted form of the pending-update dialog state: [UpdateInfo][by.schoolbypro.data.update.UpdateChecker.UpdateInfo]
@@ -129,7 +131,7 @@ private val updateInfoSaver: Saver<by.schoolbypro.data.update.UpdateChecker.Upda
     )
 
 enum class NavigationTab(
-    @StringRes val labelRes: Int,
+    @param:StringRes @get:StringRes val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String
@@ -180,18 +182,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
+        // A notification is a one-shot command. Keep the original launch intent intact.
         resolveTargetTabFromIntent(intent)?.let { tab ->
             pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Sign-in may still be on screen. Only restore requests the UI has not consumed yet.
+        pendingTabRequest?.let { outState.putString(STATE_PENDING_TAB, it.tab.name) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
-            resolveTargetTabFromIntent(intent)?.let { tab ->
-                pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
-            }
+        val target = if (savedInstanceState == null) {
+            resolveTargetTabFromIntent(intent)
+        } else {
+            val savedTab = savedInstanceState.getString(STATE_PENDING_TAB)
+            NavigationTab.entries.firstOrNull { it.name == savedTab }
+        }
+        target?.let { tab ->
+            pendingTabRequest = PendingTabRequest(tab, nextTabRequestId++)
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -214,31 +226,19 @@ class MainActivity : ComponentActivity() {
             }
             val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(settingsState.languageCode) {
-                if (settingsState.languageCode != LANGUAGE_SYSTEM) {
-                    Locale.setDefault(Locale(settingsState.languageCode))
-                } else {
-                    // Returning to system language must undo the previous explicit default.
-                    Locale.setDefault(Resources.getSystem().configuration.locales[0])
-                }
-            }
-
             val baseConfig = LocalConfiguration.current
             val localizedConfig = remember(settingsState.languageCode, baseConfig) {
-                if (settingsState.languageCode == LANGUAGE_SYSTEM) {
-                    baseConfig
-                } else {
-                    Configuration(baseConfig).apply {
-                        setLocale(Locale(settingsState.languageCode))
-                    }
+                Configuration(baseConfig).apply {
+                    setLocale(baseConfig.scholarLocale(settingsState.languageCode))
                 }
             }
-            val localizedContext = remember(settingsState.languageCode, localizedConfig) {
-                if (settingsState.languageCode == LANGUAGE_SYSTEM) {
-                    LocalizedActivityContextWrapper(this@MainActivity, resources)
-                } else {
-                    val resContext = this@MainActivity.createConfigurationContext(localizedConfig)
-                    LocalizedActivityContextWrapper(this@MainActivity, resContext.resources)
+            val localizedContext = remember(localizedConfig) {
+                val resContext = this@MainActivity.createConfigurationContext(localizedConfig)
+                LocalizedActivityContextWrapper(this@MainActivity, resContext.resources)
+            }
+            LaunchedEffect(localizedConfig.locales) {
+                withContext(Dispatchers.IO) {
+                    NotificationHelper.createNotificationChannel(app)
                 }
             }
 
@@ -298,10 +298,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val authViewModel: AuthViewModel = viewModel {
-                        AuthViewModel(repository, this@MainActivity.applicationContext) {
+                        AuthViewModel(repository, app) {
                             if (sessionStorage.isAutoSyncEnabled()) {
                                 DiarySyncWorker.schedulePeriodicSync(
-                                    this@MainActivity.applicationContext,
+                                    app,
                                     sessionStorage.getSyncIntervalMinutes().toLong()
                                 )
                             }
@@ -489,19 +489,9 @@ internal fun MainAppContent(
         }
     }
 
-    // Scoped store for the logged-in area: these ViewModels are created fresh on every
-    // login (init blocks re-run their silent refreshes against the new pupil) and
-    // cleared when this content leaves composition on logout, instead of surviving
-    // in the Activity store bound to the previous account. Auth/Settings VMs live
-    // in the parent Activity store and are unaffected.
-    val mainStoreOwner = remember {
-        object : ViewModelStoreOwner {
-            override val viewModelStore = ViewModelStore()
-        }
-    }
-    DisposableEffect(mainStoreOwner) {
-        onDispose { mainStoreOwner.viewModelStore.clear() }
-    }
+    // Keep the selected weeks, quarters and running forecast through rotation.
+    // Leaving the signed-in content on logout releases this child store.
+    val mainStoreOwner = rememberViewModelStoreOwner()
 
     val homeViewModel: HomeViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { HomeViewModel(repository) }
     val diaryViewModel: DiaryViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { DiaryViewModel(repository) }
@@ -539,9 +529,12 @@ internal fun MainAppContent(
     LaunchedEffect(pendingTabRequest) {
         val request = pendingTabRequest ?: return@LaunchedEffect
         showNewsOverlay = false
-        val wasDiaryAlreadyVisited = visitedTabs.contains(NavigationTab.DIARY)
         currentTab = request.tab
-        if (request.tab == NavigationTab.DIARY && wasDiaryAlreadyVisited) {
+        // Rotation rebuilds the tab list, but the diary may still be showing a
+        // different week. A notification should always open the current one.
+        if (request.tab == NavigationTab.DIARY &&
+            (NavigationTab.DIARY in visitedTabs || !diaryState.isOnCurrentQuarterAndWeek)
+        ) {
             diaryViewModel.loadCurrentWeek()
         }
         onConsumeTabRequest()

@@ -98,7 +98,12 @@ object BelarusSchoolCalendar {
         referenceDate: LocalDate = LocalDate.now(),
         gradeLevel: Int? = null
     ): Boolean {
-        val range = getQuarterDateRange(quarterNumber, referenceDate, gradeLevel) ?: return true
+        // Diary paging uses the displayed Monday as its reference. The first
+        // school week can start in August and still belong to September's Q1.
+        val anchor = if (quarterNumber == 1) {
+            referenceDate.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+        } else referenceDate
+        val range = getQuarterDateRange(quarterNumber, anchor, gradeLevel) ?: return true
         val monday = weekDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val sunday = monday.plusDays(6)
         return !sunday.isBefore(range.start) && !monday.isAfter(range.endInclusive)
@@ -221,7 +226,12 @@ object BelarusSchoolCalendar {
     ): SchoolCalendarStatus {
         val totalDays = maxOf(1L, ChronoUnit.DAYS.between(start, end) + 1)
         val elapsedDays = maxOf(0L, ChronoUnit.DAYS.between(start, today) + 1)
-        val targetDate = if (nextQuarterStart != null && phase != AcademicPhase.QUARTER) nextQuarterStart else end
+        val targetDate = when (phase) {
+            AcademicPhase.QUARTER -> end
+            // The exam card counts down to summer, not September.
+            AcademicPhase.EXAMS_9_11, AcademicPhase.FIELD_CAMP_10 -> end.plusDays(1)
+            else -> nextQuarterStart ?: end
+        }
         val remaining = maxOf(0L, ChronoUnit.DAYS.between(today, targetDate))
         val progress = (elapsedDays.toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
 

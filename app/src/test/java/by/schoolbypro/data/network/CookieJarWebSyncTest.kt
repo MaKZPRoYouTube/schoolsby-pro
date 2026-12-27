@@ -4,8 +4,13 @@ import android.webkit.CookieManager
 import by.schoolbypro.data.security.SessionStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runTest
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -174,6 +179,52 @@ class CookieJarWebSyncTest {
                 it.name == "sessionid" && it.value == "late-session"
             }
         )
+    }
+
+    @Test
+    @Config(sdk = [26, 35])
+    fun `a late response cannot replace or read cookies from the next sign in`() {
+        val storage = FakeSessionStorage()
+        val jar = PersistentCookieJar(storage)
+        val url = "https://schools.by/".toHttpUrl()
+        val previous = checkNotNull(jar.requestCookies)
+        fun cookies(value: String) = listOf("sessionid", "csrftoken").map { name ->
+            Cookie.Builder().name(name).value(value).domain(url.host).path("/").secure().build()
+        }
+        previous.saveFromResponse(url, cookies("first"))
+        jar.clear()
+        jar.acceptCookiesForNewLogin()
+        val current = checkNotNull(jar.requestCookies)
+        current.saveFromResponse(url, cookies("second"))
+        val persisted = storage.storedPersistedCookies
+
+        previous.saveFromResponse(url, cookies("late"))
+        assertTrue(previous.loadForRequest(url).isEmpty())
+        assertEquals(cookies("second").toSet(), current.loadForRequest(url).toSet())
+        assertEquals("second", storage.getSessionCookie())
+        assertEquals("second", storage.getCsrfToken())
+        assertEquals(persisted, storage.storedPersistedCookies)
+    }
+
+    @Test
+    fun `a sign in interrupted while loading the form cannot submit it in the new session`() = runTest {
+        val jar = PersistentCookieJar(FakeSessionStorage())
+        val methods = mutableListOf<String>()
+        // Every response is local. Switch sessions before the first request returns.
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            methods.add(request.method)
+            if (methods.size == 1) {
+                jar.clear()
+                jar.acceptCookiesForNewLogin()
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body("<form></form>".toResponseBody()).build()
+        }.build()
+        val remote = SchoolsByRemoteDataSourceImpl(jar, client = client)
+        val result = remote.login("fixture", "fixture")
+        assertEquals(listOf("GET"), methods)
+        assertTrue(result.exceptionOrNull() is NotAuthenticatedException)
     }
 
     @Test

@@ -54,8 +54,9 @@ jobs:
           name: scholar-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
       - name: Upload failure log
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: apply-build-log
@@ -83,36 +84,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Apply Claude changes"
           git push origin "HEAD:${GITHUB_REF}"
-
-  publish-log:
-    needs: apply
-    if: ${{ always() && needs.apply.result == 'failure' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download failure log
-        if: always()
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: apply-build-log
-          path: ${{ runner.temp }}/apply-build-log
-      - name: Publish log on failure
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ ! -s "$RUNNER_TEMP/apply-build-log/build.log" ]; then
-            echo "No build log was produced."
-            exit 0
-          fi
-          mkdir -p "$RUNNER_TEMP/log"
-          cd "$RUNNER_TEMP/log"
-          tail -n 300 "$RUNNER_TEMP/apply-build-log/build.log" > build.log
-          git init -q -b ci-logs
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add build.log
-          git commit -qm "Log for ${GITHUB_REF_NAME}"
-          git push -fq "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs

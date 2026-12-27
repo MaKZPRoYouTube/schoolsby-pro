@@ -1,16 +1,18 @@
 package by.schoolbypro.ui.viewmodel
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import by.schoolbypro.R
 import by.schoolbypro.data.model.AppError
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.NewsItem
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.network.CaptchaRequiredException
-import by.schoolbypro.data.network.SchoolsByRemoteDataSourceImpl
 import by.schoolbypro.data.network.SessionExpiredException
+import by.schoolbypro.data.repository.LoadedWeek
 import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
@@ -33,7 +35,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,8 +183,7 @@ class SettingsViewModel(
 data class AuthUiState(
     val isLoggedIn: Boolean = false,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
-    val errorRes: Int? = null,
+    @get:StringRes val errorRes: Int? = null,
     val studentName: String? = null,
     val schoolName: String? = null,
     val className: String? = null,
@@ -210,15 +213,16 @@ class AuthViewModel(
     private var pendingUsername: String? = null
     private var pendingPassword: String? = null
 
-    fun login(username: String, pass: String, emptyFieldsMessage: String = "") {
+    fun login(username: String, pass: String) {
+        if (_uiState.value.isLoading) return
         if (username.isBlank() || pass.isBlank()) {
-            _uiState.value = _uiState.value.copy(errorMessage = emptyFieldsMessage, errorRes = null)
+            _uiState.value = _uiState.value.copy(errorRes = R.string.login_empty_fields)
             return
         }
         pendingUsername = username
         pendingPassword = pass
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, errorRes = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, errorRes = null)
             val result = captureResult { repository.login(username, pass) }
             if (result.isSuccess) {
                 pendingUsername = null
@@ -233,23 +237,17 @@ class AuthViewModel(
                     isDemoMode = false
                 )
                 runCatching { onScheduleSync() }
-                runCatching { repository.syncNews() }
             } else {
                 val ex = result.exceptionOrNull()
-                val isCaptcha = ex is CaptchaRequiredException
-                val captchaUrl = if (isCaptcha) {
-                    (ex as? CaptchaRequiredException)?.captchaUrl
-                        ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-                } else {
+                val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+                if (captchaUrl == null) {
                     pendingUsername = null
                     pendingPassword = null
-                    null
                 }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = null,
                     errorRes = ex?.toAppError()?.messageRes,
-                    showCaptchaDialog = isCaptcha && captchaUrl != null,
+                    showCaptchaDialog = captchaUrl != null,
                     captchaUrl = captchaUrl
                 )
             }
@@ -257,10 +255,11 @@ class AuthViewModel(
     }
 
     fun enterDemoMode() {
+        if (_uiState.value.isLoading) return
         pendingUsername = null
         pendingPassword = null
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, errorRes = null)
             val result = captureResult { repository.enterDemoMode() }
             if (result.isSuccess) {
                 val data = result.getOrThrow()
@@ -272,12 +271,9 @@ class AuthViewModel(
                     className = data.className,
                     isDemoMode = true
                 )
-                runCatching { repository.syncNews() }
-                runCatching { repository.syncTermMarks() }
             } else {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = null,
                     errorRes = AppError.DEMO_FAILED.messageRes
                 )
             }
@@ -288,7 +284,6 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(
             showCaptchaDialog = false,
             captchaUrl = null,
-            errorMessage = null,
             errorRes = null
         )
         val user = pendingUsername
@@ -306,22 +301,22 @@ class AuthViewModel(
 
     /** The server session ended: ask to sign in again but keep the offline data. */
     fun expireSession() {
-        pendingUsername = null
-        pendingPassword = null
         repository.expireSession()
-        DiarySyncWorker.cancelPeriodicSync(appContext)
-        _uiState.value = AuthUiState(isLoggedIn = false, isDemoMode = false)
+        finishSignOut()
     }
 
     fun logout() {
+        repository.logout()
+        finishSignOut()
+    }
+
+    private fun finishSignOut() {
         pendingUsername = null
         pendingPassword = null
-        repository.logout()
-        // Stop background sync and drop any marks notification that belongs to the
-        // account being signed out.
+        // The next sign-in can belong to a different pupil even after expiry.
         DiarySyncWorker.cancelPeriodicSync(appContext)
         NotificationHelper.clearMarkNotifications(appContext)
-        _uiState.value = AuthUiState(isLoggedIn = false, isDemoMode = false)
+        _uiState.value = AuthUiState()
     }
 }
 
@@ -566,15 +561,14 @@ class HomeViewModel(
                     ?: Result.failure(java.io.IOException("Sync timed out"))
                 val ex = result.exceptionOrNull() ?: profileFailure
                 val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
-                val needsVerification = ex is CaptchaRequiredException && captchaUrl != null
                 val isExpired = ex is SessionExpiredException
                 _uiState.value = _uiState.value.copy(
                     isSyncing = false,
                     syncError = null,
                     syncErrorRes = ex?.toAppError()?.messageRes,
-                    showCaptchaDialog = needsVerification && !silent,
+                    showCaptchaDialog = captchaUrl != null && !silent,
                     captchaUrl = captchaUrl,
-                    verificationNeeded = needsVerification && silent,
+                    verificationNeeded = captchaUrl != null && silent,
                     sessionExpired = isExpired,
                     studentName = repository.getStudentName(),
                     className = repository.getClassName(),
@@ -701,7 +695,6 @@ class DiaryViewModel(
     init {
         observeCompletedHomework()
         observeQuarters()
-        observeCurrentWeek()
         // Opening the diary must not interrupt the user with a captcha dialog:
         // cached days render first, verification becomes a passive banner.
         sync(force = false, silent = true)
@@ -799,79 +792,65 @@ class DiaryViewModel(
     }
 
     private fun observeQuarters() {
-        repository.getQuarters().onEach { quarters ->
-            val current = resolveCurrentQuarterId(quarters)
-            val selected = if (userSelectedQuarterExplicitly &&
-                _uiState.value.selectedQuarterId != null &&
-                quarters.any { it.id == _uiState.value.selectedQuarterId }
-            ) {
-                _uiState.value.selectedQuarterId
-            } else {
-                current
+        // Room and the week StateFlow can deliver the result of one sync in either order.
+        combine(repository.getQuarters(), repository.currentWeek) { quarters, loaded ->
+            quarters to loaded
+        }.onEach { (quarters, loaded) ->
+            val previous = _uiState.value.selectedQuarterId
+            if (quarters.none { it.id == previous }) userSelectedQuarterExplicitly = false
+            val selected = if (userSelectedQuarterExplicitly) previous else resolveCurrentQuarterId(quarters)
+            val changed = selected != previous
+            if (changed) explicitWeekNavigation = false
+            updateState { state ->
+                val next = if (changed) state.resetWeek() else state
+                next.copy(quarters = quarters, selectedQuarterId = selected)
             }
-            updateState {
-                it.copy(
-                    quarters = quarters,
-                    selectedQuarterId = selected
-                )
-            }
-            if (quarterDataJob == null && selected != null) {
-                observeQuarterData(selected)
+            if (loaded != null && loaded.quarterId == selected &&
+                (!explicitWeekNavigation || loaded.key == _uiState.value.currentWeekKey)) {
+                displayWeek(loaded)
+            } else if ((changed || quarterDataJob == null) && selected != null) {
+                observeQuarterData(selected, null)
             }
         }.launchIn(viewModelScope)
     }
 
-    private fun observeCurrentWeek() {
-        repository.currentWeek.onEach { week ->
-            if (week != null) {
-                val weekKey = week.weekDate?.toString()
-                    ?: Regex("\\d{4}-\\d{2}-\\d{2}").find(week.weekId.orEmpty())?.value
-                    ?: _uiState.value.currentWeekDate?.toString()
-                    ?: "week_current"
-                updateState {
-                    it.copy(
-                        prevWeekDate = week.prevWeekDate,
-                        nextWeekDate = week.nextWeekDate,
-                        currentWeekKey = weekKey,
-                        currentWeekDate = week.weekDate ?: it.currentWeekDate,
-                        missedLessons = week.missedLessons,
-                        missedUnexcused = week.missedUnexcused,
-                        isSigned = week.isSigned,
-                        hasWeekMetadata = true
-                    )
-                }
-                _uiState.value.selectedQuarterId?.let { qId ->
-                    observeQuarterData(qId, weekKey)
-                }
-            }
-        }.launchIn(viewModelScope)
+    private fun DiaryUiState.resetWeek() = copy(
+        days = emptyList(), upcomingTests = emptyList(),
+        currentWeekDate = null, currentWeekKey = null,
+        prevWeekDate = null, nextWeekDate = null,
+        missedLessons = null, missedUnexcused = null, isSigned = false,
+        hasWeekMetadata = false, weekTransitionDirection = 0
+    )
+
+    private fun displayWeek(loaded: LoadedWeek) {
+        val week = loaded.entry
+        val needsObserver = _uiState.value.currentWeekKey != loaded.key || quarterDataJob == null
+        updateState {
+            it.copy(
+                prevWeekDate = week.prevWeekDate,
+                nextWeekDate = week.nextWeekDate,
+                currentWeekKey = loaded.key,
+                currentWeekDate = week.weekDate ?: runCatching { LocalDate.parse(loaded.key) }.getOrNull(),
+                missedLessons = week.missedLessons,
+                missedUnexcused = week.missedUnexcused,
+                isSigned = week.isSigned,
+                hasWeekMetadata = true
+            )
+        }
+        if (needsObserver) observeQuarterData(loaded.quarterId, loaded.key)
     }
 
     fun selectQuarter(quarterId: String) {
         userSelectedQuarterExplicitly = true
         explicitWeekNavigation = false
-        quarterDataJob?.cancel()
         updateState {
-            it.copy(
-                selectedQuarterId = quarterId,
-                currentWeekDate = null,
-                currentWeekKey = null,
-                syncError = null,
-                syncErrorRes = null,
-                prevWeekDate = null,
-                nextWeekDate = null,
-                missedLessons = null,
-                missedUnexcused = null,
-                isSigned = false,
-                hasWeekMetadata = false,
-                weekTransitionDirection = 0
-            )
+            it.resetWeek().copy(selectedQuarterId = quarterId, syncError = null, syncErrorRes = null)
         }
         observeQuarterData(quarterId, null)
         sync(quarterId = quarterId, weekDate = null, force = false)
     }
 
-    private fun observeQuarterData(quarterId: String, weekKey: String? = _uiState.value.currentWeekKey) {
+    private fun observeQuarterData(quarterId: String, weekKey: String?) {
         quarterDataJob?.cancel()
         quarterDataJob = combine(
             repository.getDaysWithLessons(quarterId, weekKey),
@@ -901,13 +880,12 @@ class DiaryViewModel(
     }
 
     fun sync(
-        quarterId: String? = null,
-        weekDate: LocalDate? = _uiState.value.currentWeekDate,
+        quarterId: String? = _uiState.value.selectedQuarterId.takeIf { userSelectedQuarterExplicitly || explicitWeekNavigation },
+        weekDate: LocalDate? = _uiState.value.currentWeekDate.takeIf { explicitWeekNavigation },
         force: Boolean = false,
         silent: Boolean = false
     ) {
-        val targetQuarterId = quarterId ?: _uiState.value.selectedQuarterId
-        val target = targetQuarterId to weekDate
+        val target = quarterId to weekDate
         if (_uiState.value.isSyncing && !force && activeSyncTarget == target) return
         syncJob?.cancel()
         activeSyncTarget = target
@@ -916,37 +894,32 @@ class DiaryViewModel(
                 it.copy(
                     isSyncing = true,
                     syncError = null,
-                    syncErrorRes = null,
-                    currentWeekDate = weekDate,
-                    selectedQuarterId = targetQuarterId
+                    syncErrorRes = null
                 )
             }
             val result = captureResult {
-                repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
+                repository.syncDiary(quarterId = quarterId, force = force, weekDate = weekDate)
             }
             if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
                 val ex = result.exceptionOrNull()
-                val isCaptcha = ex is CaptchaRequiredException
-                val captchaUrl = if (isCaptcha) {
-                    (ex as? CaptchaRequiredException)?.captchaUrl
-                        ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-                } else {
-                    null
-                }
+                val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
                 val isExpired = ex is SessionExpiredException
                 updateState {
                     it.copy(
                         isSyncing = false,
                         syncError = null,
                         syncErrorRes = ex?.toAppError()?.messageRes,
-                        showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                        showCaptchaDialog = captchaUrl != null && !silent,
                         captchaUrl = captchaUrl,
-                        verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                        verificationNeeded = captchaUrl != null && silent,
                         sessionExpired = isExpired
                     )
                 }
             } else {
+                // Re-selecting an already loaded week does not emit a new StateFlow value.
+                repository.currentWeek.value?.takeIf { it.quarterId == _uiState.value.selectedQuarterId }
+                    ?.let(::displayWeek)
                 updateState {
                     it.copy(
                         isSyncing = false,
@@ -964,35 +937,28 @@ class DiaryViewModel(
     }
 
     fun loadPrevWeek() {
-        val state = _uiState.value
-        val date = computePrevWeekCandidate(state) ?: return
-        val key = date.toString()
-        explicitWeekNavigation = true
-        updateState {
-            it.copy(
-                currentWeekDate = date,
-                currentWeekKey = key,
-                weekTransitionDirection = -1
-            )
-        }
-        _uiState.value.selectedQuarterId?.let { qId -> observeQuarterData(qId, key) }
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = date)
+        loadWeek(computePrevWeekCandidate(_uiState.value) ?: return, direction = -1)
     }
 
     fun loadNextWeek() {
-        val state = _uiState.value
-        val date = computeNextWeekCandidate(state) ?: return
+        loadWeek(computeNextWeekCandidate(_uiState.value) ?: return, direction = 1)
+    }
+
+    private fun loadWeek(date: LocalDate, direction: Int) {
+        val quarterId = _uiState.value.selectedQuarterId ?: return
         val key = date.toString()
         explicitWeekNavigation = true
+        // Server navigation links, absences and signatures apply only to the
+        // week that supplied them. Offline paging falls back to date arithmetic.
         updateState {
-            it.copy(
+            it.resetWeek().copy(
                 currentWeekDate = date,
                 currentWeekKey = key,
-                weekTransitionDirection = 1
+                weekTransitionDirection = direction
             )
         }
-        _uiState.value.selectedQuarterId?.let { qId -> observeQuarterData(qId, key) }
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = date)
+        observeQuarterData(quarterId, key)
+        sync(quarterId = quarterId, weekDate = date)
     }
 
     fun loadCurrentWeek() {
@@ -1000,27 +966,17 @@ class DiaryViewModel(
         userSelectedQuarterExplicitly = false
         explicitWeekNavigation = false
         updateState {
-            it.copy(
-                selectedQuarterId = currentQuarterId,
-                currentWeekDate = null,
-                currentWeekKey = null,
-                syncError = null,
-                syncErrorRes = null,
-                prevWeekDate = null,
-                nextWeekDate = null,
-                hasWeekMetadata = false,
-                weekTransitionDirection = 0
-            )
+            it.resetWeek().copy(selectedQuarterId = currentQuarterId, syncError = null, syncErrorRes = null)
         }
         if (currentQuarterId != null) {
             observeQuarterData(currentQuarterId, null)
         }
-        sync(quarterId = currentQuarterId, weekDate = null, force = true)
+        sync(force = true)
     }
 
     fun onCaptchaSolved(verifiedUrl: String? = null) {
         updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false, syncError = null, syncErrorRes = null) }
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = _uiState.value.currentWeekDate, force = true)
+        sync(force = true)
     }
 
     /** Opens the verification sheet from the passive banner. */
@@ -1089,7 +1045,6 @@ class AnalyticsViewModel(
     val uiState: StateFlow<AnalyticsUiState> = _uiState.asStateFlow()
 
     private var summaryJob: Job? = null
-    private var daysTrendJob: Job? = null
     private var currentQuarterJob: Job? = null
     private var observedCurrentQuarterId: String? = null
     private var observedSelectedQuarterId: String? = null
@@ -1112,15 +1067,14 @@ class AnalyticsViewModel(
         repository.getQuarters().onEach { quarters ->
             val currentIdx = quarters.indexOfFirst { it.isCurrent }.takeIf { it >= 0 } ?: 0
             val currentId = quarters.getOrNull(currentIdx)?.id ?: quarters.firstOrNull()?.id
-            val selected = if (userSelectedQuarterExplicitly && _uiState.value.selectedQuarterId != null && quarters.any { it.id == _uiState.value.selectedQuarterId }) {
-                _uiState.value.selectedQuarterId
-            } else {
-                currentId
-            }
+            val previous = _uiState.value.selectedQuarterId
+            if (quarters.none { it.id == previous }) userSelectedQuarterExplicitly = false
+            val selected = if (userSelectedQuarterExplicitly) previous else currentId
             _uiState.value = _uiState.value.copy(
                 quarters = quarters,
                 currentQuarterIndex = currentIdx,
                 selectedQuarterId = selected,
+                isLoadingQuarter = selected != null && (selected != previous || _uiState.value.isLoadingQuarter),
                 gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
             )
             if (currentId != null && currentId != observedCurrentQuarterId) {
@@ -1130,18 +1084,7 @@ class AnalyticsViewModel(
             if (selected != null && selected != observedSelectedQuarterId) {
                 observedSelectedQuarterId = selected
                 observeSummaries(selected)
-                observeDaysTrend(selected)
             }
-        }.launchIn(viewModelScope)
-    }
-
-    private fun observeDaysTrend(quarterId: String) {
-        daysTrendJob?.cancel()
-        daysTrendJob = repository.getAllDaysWithLessons(quarterId).onEach { days ->
-            val trend = withContext(Dispatchers.Default) { buildQuarterGpaTrend(days) }
-            _uiState.value = _uiState.value.copy(
-                gpaTrend = if (_uiState.value.isLoadingQuarter) _uiState.value.gpaTrend else trend
-            )
         }.launchIn(viewModelScope)
     }
 
@@ -1167,12 +1110,8 @@ class AnalyticsViewModel(
             _uiState.value = _uiState.value.copy(isSyncingTermMarks = true, syncError = null, syncErrorRes = null)
             val result = captureResult { repository.syncTermMarks() }
             val ex = result.exceptionOrNull()
-            val isCaptcha = ex is CaptchaRequiredException
-            val captchaUrl = if (isCaptcha) {
-                (ex as CaptchaRequiredException).captchaUrl
-                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-            } else null
-            if (isCaptcha) {
+            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+            if (captchaUrl != null) {
                 pendingCaptchaAction = { syncTermMarks(silent) }
             } else if (ex == null) {
                 pendingCaptchaAction = null
@@ -1181,9 +1120,9 @@ class AnalyticsViewModel(
                 isSyncingTermMarks = false,
                 syncError = null,
                 syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                showCaptchaDialog = captchaUrl != null && !silent,
                 captchaUrl = captchaUrl,
-                verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                verificationNeeded = captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException,
                 gradeLevel = BelarusSchoolCalendar.extractGradeLevel(repository.getClassName())
             )
@@ -1201,12 +1140,8 @@ class AnalyticsViewModel(
             )
             val result = captureResult { repository.syncAllWeeksForQuarter(qId) }
             val ex = result.exceptionOrNull()
-            val isCaptcha = ex is CaptchaRequiredException
-            val captchaUrl = if (isCaptcha) {
-                (ex as CaptchaRequiredException).captchaUrl
-                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-            } else null
-            if (isCaptcha) {
+            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
+            if (captchaUrl != null) {
                 pendingCaptchaAction = { syncAllWeeks(silent) }
             } else if (ex == null) {
                 pendingCaptchaAction = null
@@ -1215,18 +1150,15 @@ class AnalyticsViewModel(
                 isSyncingWeeks = false,
                 syncError = null,
                 syncErrorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                showCaptchaDialog = captchaUrl != null && !silent,
                 captchaUrl = captchaUrl,
-                verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                verificationNeeded = captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException
             )
             // Release the held headline with one settled snapshot for the
             // currently selected quarter (the user may have switched quarters
             // while this sync was running).
-            _uiState.value.selectedQuarterId?.let { selectedId ->
-                observeSummaries(selectedId)
-                observeDaysTrend(selectedId)
-            }
+            _uiState.value.selectedQuarterId?.let(::observeSummaries)
         }
     }
 
@@ -1268,22 +1200,31 @@ class AnalyticsViewModel(
             isLoadingQuarter = true
         )
         observeSummaries(quarterId)
-        observeDaysTrend(quarterId)
     }
+
+    private data class QuarterSnapshot(
+        val summaries: List<SubjectSummary>,
+        val overallAverage: Double,
+        val atRisk: List<SubjectSummary>,
+        val trend: List<GpaTrendPoint>
+    )
 
     private fun observeSummaries(quarterId: String) {
         summaryJob?.cancel()
+        // The chart used to arrive on a separate subscription. Its first (and
+        // sometimes only) value could be discarded while the headline loaded.
+        val lessons = repository.getAllDaysWithLessons(quarterId).map { days ->
+            withContext(Dispatchers.Default) {
+                computeLiveSubjectSummaries(days) to buildQuarterGpaTrend(days)
+            }
+        }
+        // The report can arrive after the lessons or be cleared at rollover.
+        // Only changes to its rows or column order should trigger a recalculation.
+        val report = uiState.map { it.termMarks to it.quarters }.distinctUntilChanged()
         summaryJob = combine(
-            repository.getAllDaysWithLessons(quarterId),
-            repository.getSubjectSummaries(quarterId)
-        ) { allDays, rawList ->
-            allDays to rawList
-        }.onEach { (allDays, rawList) ->
-            val currentTermMarks = _uiState.value.termMarks
-            val currentQuarters = _uiState.value.quarters
-            val isLoading = _uiState.value.isLoadingQuarter
-            val (list, overall, atRisk) = withContext(Dispatchers.Default) {
-                val live = computeLiveSubjectSummaries(allDays)
+            lessons, repository.getSubjectSummaries(quarterId), report
+        ) { (live, trend), rawList, (currentTermMarks, currentQuarters) ->
+            withContext(Dispatchers.Default) {
                 val resolved = when {
                     live.isNotEmpty() -> live
                     rawList.isNotEmpty() -> rawList
@@ -1293,18 +1234,22 @@ class AnalyticsViewModel(
                 val risk = resolved.filter {
                     !it.isAttested && !NonGradedSubjects.isNonGraded(it.subject)
                 }
-                Triple(resolved, avg, risk)
+                QuarterSnapshot(resolved, avg, risk, trend)
             }
-            val settled = !_uiState.value.isSyncingWeeks
-            _uiState.value = _uiState.value.copy(
-                summaries = list,
-                // Held while a quarter loads so the headline never strobes
-                // through partial values; the list above stays live. The flag
-                // is released by the first snapshot taken outside a week sync.
-                isLoadingQuarter = if (settled) false else _uiState.value.isLoadingQuarter,
-                overallAverage = if (isLoading && !settled) _uiState.value.overallAverage else overall,
-                atRiskSubjects = if (isLoading && !settled) _uiState.value.atRiskSubjects else atRisk
-            )
+        }.onEach { snapshot ->
+            val current = _uiState.value
+            // Update the headline, chart and risks together after a full refresh.
+            _uiState.value = if (current.isSyncingWeeks) {
+                current.copy(summaries = snapshot.summaries)
+            } else {
+                current.copy(
+                    summaries = snapshot.summaries,
+                    isLoadingQuarter = false,
+                    overallAverage = snapshot.overallAverage,
+                    atRiskSubjects = snapshot.atRisk,
+                    gpaTrend = snapshot.trend
+                )
+            }
         }.launchIn(viewModelScope)
     }
 
@@ -1438,6 +1383,7 @@ data class NewsUiState(
 )
 
 class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
+    private var refreshJob: Job? = null
     private val _news = MutableStateFlow<List<NewsItem>>(emptyList())
     val news: StateFlow<List<NewsItem>> = _news.asStateFlow()
 
@@ -1453,25 +1399,19 @@ class NewsViewModel(private val repository: SchoolsByRepository) : ViewModel() {
         refresh(silent = true)
     }
 
-    private var refreshJob: Job? = null
-
     fun refresh(silent: Boolean = false) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isRefreshing = true, errorRes = null)
             val result = captureResult { repository.syncNews() }
             val ex = result.exceptionOrNull()
-            val isCaptcha = ex is CaptchaRequiredException
-            val captchaUrl = if (isCaptcha) {
-                (ex as CaptchaRequiredException).captchaUrl
-                    ?: SchoolsByRemoteDataSourceImpl.resolveCaptchaUrl(repository.getSubdomain())
-            } else null
+            val captchaUrl = (ex as? CaptchaRequiredException)?.captchaUrl
             _uiState.value = _uiState.value.copy(
                 isRefreshing = false,
                 errorRes = ex?.toAppError()?.messageRes,
-                showCaptchaDialog = isCaptcha && captchaUrl != null && !silent,
+                showCaptchaDialog = captchaUrl != null && !silent,
                 captchaUrl = captchaUrl,
-                verificationNeeded = isCaptcha && captchaUrl != null && silent,
+                verificationNeeded = captchaUrl != null && silent,
                 sessionExpired = ex is SessionExpiredException
             )
         }
@@ -1541,26 +1481,26 @@ internal fun buildQuarterGpaTrend(allDays: List<DayWithLessons>): List<GpaTrendP
     val points = mutableListOf<GpaTrendPoint>()
 
     sorted.forEach { (day, date) ->
-        val dayGrades = day.lessons.flatMap { it.numericGrades }
-        if (dayGrades.isNotEmpty()) {
-            day.lessons.forEach { lesson ->
-                val grades = lesson.numericGrades
-                if (grades.isNotEmpty()) {
-                    subjectSums[lesson.subject] = (subjectSums[lesson.subject] ?: 0) + grades.sum()
-                    subjectCounts[lesson.subject] = (subjectCounts[lesson.subject] ?: 0) + grades.size
-                }
+        val graded = day.lessons.mapNotNull { lesson ->
+            if (NonGradedSubjects.isNonGraded(lesson.subject)) return@mapNotNull null
+            val grades = lesson.numericGrades
+            if (grades.isEmpty()) null else lesson to grades
+        }
+        if (graded.isNotEmpty()) {
+            graded.forEach { (lesson, grades) ->
+                subjectSums[lesson.subject] = (subjectSums[lesson.subject] ?: 0) + grades.sum()
+                subjectCounts[lesson.subject] = (subjectCounts[lesson.subject] ?: 0) + grades.size
+                runningCount += grades.size
             }
-            runningCount += dayGrades.size
             val subjectAverage = subjectSums.keys
                 .mapNotNull { subject ->
                     val count = subjectCounts[subject] ?: 0
                     if (count > 0) (subjectSums[subject] ?: 0).toDouble() / count else null
                 }
                 .averageOrNull()
-            val dayMarksSummary = day.lessons
-                .filter { it.numericGrades.isNotEmpty() }
-                .joinToString(", ") { it.mark ?: it.numericGrades.joinToString("/") }
-                .ifBlank { dayGrades.joinToString(", ") }
+            val dayMarksSummary = graded.joinToString(", ") { (lesson, grades) ->
+                lesson.mark?.takeIf { it.isNotBlank() } ?: grades.joinToString("/")
+            }
             val label = date?.format(formatter) ?: day.label?.take(8).orEmpty()
             if (subjectAverage != null) {
                 points.add(

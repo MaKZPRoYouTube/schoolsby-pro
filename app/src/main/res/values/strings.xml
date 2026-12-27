@@ -13,10 +13,12 @@
     <string name="login_card_title">Вход в аккаунт</string>
     <string name="login_username_label">Логин schools.by</string>
     <string name="login_password_label">Пароль</string>
+    <string name="login_show_password">Показать пароль</string>
+    <string name="login_hide_password">Скрыть пароль</string>
     <string name="login_button">Войти</string>
     <string name="login_forgot_password">Забыли пароль?</string>
     <string name="login_empty_fields">Введите логин и пароль</string>
-    <string name="login_security_note">Данные шифруются аппаратно через Android Keystore и хранятся только на устройстве.</string>
+    <string name="login_security_note">Scholar не сохраняет пароль. Данные сеанса защищены с помощью Android Keystore.</string>
     <string name="forgot_title">Восстановление пароля</string>
     <string name="forgot_step_email">Если к вашему аккаунту привязана электронная почта, перейдите на страницу сброса schools.by и введите e-mail — логин и ссылка придут в письме.</string>
     <string name="forgot_step_no_email">Если почта не привязана или доступ к ней утерян, обратитесь к классному руководителю или администратору школы за новым пригласительным кодом.</string>
@@ -178,7 +180,7 @@
     <string name="settings_tg_bug">Сообщить об ошибке</string>
     <string name="settings_tg_bug_copied">Данные устройства скопированы, открываем Telegram…</string>
     <string name="settings_security_aes">Сессия защищена Android Keystore (AES-256-GCM)</string>
-    <string name="settings_security_fallback_warning">Хранилище шифрования недоступно на устройстве — сессия не сохраняется в защищённом ключе.</string>
+    <string name="settings_security_fallback_warning">Защищённое хранилище недоступно. Текущий сеанс и дневник хранятся только в памяти до перезапуска приложения.</string>
     <string name="settings_logout">Выйти из аккаунта</string>
     <string name="settings_logout_confirm">Вы действительно хотите выйти из аккаунта? Локальный кеш будет очищен.</string>
 
@@ -191,6 +193,7 @@
     <string name="empty_subjects_title">Предметов пока нет</string>
     <string name="empty_subjects_subtitle">Загрузите недели четверти, чтобы увидеть аналитику и прогноз</string>
     <string name="empty_news_title">Новостей пока нет</string>
+    <string name="error_cached_news">Не удалось обновить новости. Показаны сохранённые записи.</string>
     <string name="empty_news_subtitle">Школьные объявления и новости появятся здесь после загрузки</string>
 
     <!-- Captcha & Browser -->

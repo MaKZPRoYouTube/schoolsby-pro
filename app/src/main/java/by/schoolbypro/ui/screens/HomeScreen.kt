@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
@@ -75,6 +76,7 @@ import by.schoolbypro.domain.BelarusSchoolCalendar
 import by.schoolbypro.domain.model.DayWithLessons
 import by.schoolbypro.domain.model.QuarterMarkFeedItem
 import by.schoolbypro.forecast.GradeForecastCalculator
+import by.schoolbypro.formatDiaryDay
 import by.schoolbypro.ui.components.AnimatedGpaValue
 import by.schoolbypro.ui.components.VerificationNeededBanner
 import by.schoolbypro.ui.components.AppleChecklistButton
@@ -106,7 +108,6 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
 import androidx.compose.runtime.CompositionLocalProvider
@@ -116,7 +117,7 @@ import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import by.schoolbypro.ui.components.rememberCombinedScreenBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,11 +159,12 @@ fun HomeScreen(
     } else {
         stringResource(greetingRes)
     }
+    val locale = LocalConfiguration.current.locales[0]
     val syncText = if (state.lastSyncTimestamp > 0L) {
-        val formatted = remember(state.lastSyncTimestamp) {
+        val formatted = remember(state.lastSyncTimestamp, locale) {
             Instant.ofEpochMilli(state.lastSyncTimestamp)
                 .atZone(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern("HH:mm, dd.MM", Locale.getDefault()))
+                .format(DateTimeFormatter.ofPattern("HH:mm, dd.MM", locale))
         }
         stringResource(R.string.home_updated_ago, formatted)
     } else {
@@ -219,7 +221,7 @@ fun HomeScreen(
             modifier = Modifier
                 .layerBackdrop(listLayerBackdrop)
                 .graphicsLayer { translationY = refreshShift.toPx() }
-                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
@@ -414,7 +416,7 @@ fun HomeScreen(
             item(key = "today_header") {
                 SectionHeader(
                     title = stringResource(R.string.home_today_title),
-                    subtitle = state.todayDay?.label,
+                    subtitle = state.todayDay?.let { formatDiaryDay(it.dateIso, it.label, locale) },
                     onClick = onOpenDiary
                 )
             }
@@ -445,7 +447,7 @@ fun HomeScreen(
             item(key = "tomorrow_header") {
                 SectionHeader(
                     title = stringResource(R.string.home_tomorrow_title),
-                    subtitle = state.tomorrowDay?.label,
+                    subtitle = state.tomorrowDay?.let { formatDiaryDay(it.dateIso, it.label, locale) },
                     onClick = onOpenDiary
                 )
             }
@@ -1059,7 +1061,7 @@ private fun HomeLessonRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = lesson.homework ?: "",
+                        text = lesson.homework,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
                             alpha = if (isCompleted) 0.5f else 0.9f
@@ -1203,7 +1205,10 @@ private fun QuarterMarkFeedRow(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                val dateCaption = item.dayLabel ?: item.dateIso
+                val locale = LocalConfiguration.current.locales[0]
+                val dateCaption = remember(item.dateIso, item.dayLabel, locale) {
+                    formatDiaryDay(item.dateIso, item.dayLabel, locale)
+                }
                 if (!dateCaption.isNullOrBlank()) {
                     Text(
                         text = dateCaption,

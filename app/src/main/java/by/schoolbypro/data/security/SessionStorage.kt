@@ -5,6 +5,7 @@ package by.schoolbypro.data.security
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +115,10 @@ interface SessionStorage {
     fun setNotificationPermissionAsked()
 }
 
+// Pupil numbers are local to a school. DNS names are case-insensitive.
+internal fun SessionStorage.matchesAccount(subdomain: String, pupilId: String): Boolean =
+    getPupilId() == pupilId && subdomain.equals(getSubdomain(), ignoreCase = true)
+
 class EncryptedSessionStorage(context: Context) : SessionStorage {
 
     private val appContext = context.applicationContext
@@ -131,6 +136,10 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     @Volatile private var inMemorySessionCookie: String? = null
     @Volatile private var inMemoryCsrfToken: String? = null
     @Volatile private var inMemoryPersistedCookies: String? = null
+    @Volatile private var confirmedLogin: Boolean? = null
+    @Volatile private var temporaryDemoMode = false
+    @Volatile private var temporaryLastSync = 0L
+    @Volatile private var temporaryVerificationPause = 0L
 
     private val setMutationLock = Any()
 
@@ -217,6 +226,14 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         sessionCookie: String?,
         csrfToken: String?
     ) {
+        // A partial login response may reuse details only for this exact account.
+        val hasAccount = subdomain.isNotBlank() && pupilId.isNotBlank()
+        val accountChanged = hasAccount && !matchesAccount(subdomain, pupilId)
+        if (accountChanged) {
+            inMemoryPupilName = null
+            inMemorySchoolName = null
+            inMemoryClassName = null
+        }
         if (subdomain.isNotBlank()) inMemorySubdomain = subdomain
         if (pupilId.isNotBlank()) inMemoryPupilId = pupilId
         if (!pupilName.isNullOrBlank()) inMemoryPupilName = pupilName
@@ -224,18 +241,23 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         if (!sessionCookie.isNullOrBlank()) inMemorySessionCookie = sessionCookie
         if (!csrfToken.isNullOrBlank()) inMemoryCsrfToken = csrfToken
 
-        val secure = securePrefsOrNull() ?: return
-        val editor = secure.edit()
-        if (subdomain.isNotBlank() && pupilId.isNotBlank()) {
-            editor.putString(KEY_SUBDOMAIN, subdomain)
-                .putString(KEY_PUPIL_ID, pupilId)
-                .putBoolean(KEY_IS_LOGGED_IN, true)
+        securePrefsOrNull()?.edit {
+            if (accountChanged) {
+                remove(KEY_PUPIL_NAME)
+                remove(KEY_SCHOOL_NAME)
+                remove(KEY_CLASS_NAME)
+            }
+            if (hasAccount) {
+                putString(KEY_SUBDOMAIN, subdomain)
+                putString(KEY_PUPIL_ID, pupilId)
+                putBoolean(KEY_IS_LOGGED_IN, true)
+            }
+            if (!pupilName.isNullOrBlank()) putString(KEY_PUPIL_NAME, pupilName)
+            if (!schoolName.isNullOrBlank()) putString(KEY_SCHOOL_NAME, schoolName)
+            if (!sessionCookie.isNullOrBlank()) putString(KEY_SESSION_COOKIE, sessionCookie)
+            if (!csrfToken.isNullOrBlank()) putString(KEY_CSRF_TOKEN, csrfToken)
         }
-        if (!pupilName.isNullOrBlank()) editor.putString(KEY_PUPIL_NAME, pupilName)
-        if (!schoolName.isNullOrBlank()) editor.putString(KEY_SCHOOL_NAME, schoolName)
-        if (!sessionCookie.isNullOrBlank()) editor.putString(KEY_SESSION_COOKIE, sessionCookie)
-        if (!csrfToken.isNullOrBlank()) editor.putString(KEY_CSRF_TOKEN, csrfToken)
-        editor.apply()
+        if (hasAccount) confirmedLogin = true
     }
 
     override fun saveCookies(sessionCookie: String?, csrfToken: String?) {
@@ -243,23 +265,18 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         if (!csrfToken.isNullOrBlank()) inMemoryCsrfToken = csrfToken
         if (sessionCookie.isNullOrBlank() && csrfToken.isNullOrBlank()) return
 
-        val secure = securePrefsOrNull() ?: return
-        val editor = secure.edit()
-        if (!sessionCookie.isNullOrBlank()) editor.putString(KEY_SESSION_COOKIE, sessionCookie)
-        if (!csrfToken.isNullOrBlank()) editor.putString(KEY_CSRF_TOKEN, csrfToken)
-        editor.apply()
+        securePrefsOrNull()?.edit {
+            if (!sessionCookie.isNullOrBlank()) putString(KEY_SESSION_COOKIE, sessionCookie)
+            if (!csrfToken.isNullOrBlank()) putString(KEY_CSRF_TOKEN, csrfToken)
+        }
     }
 
     override fun savePersistedCookies(serialized: String?) {
         inMemoryPersistedCookies = serialized
-        val secure = securePrefsOrNull() ?: return
-        val editor = secure.edit()
-        if (serialized.isNullOrBlank()) {
-            editor.remove(KEY_PERSISTED_COOKIES)
-        } else {
-            editor.putString(KEY_PERSISTED_COOKIES, serialized)
+        securePrefsOrNull()?.edit {
+            if (serialized.isNullOrBlank()) remove(KEY_PERSISTED_COOKIES)
+            else putString(KEY_PERSISTED_COOKIES, serialized)
         }
-        editor.apply()
     }
 
     override fun getPersistedCookies(): String? =
@@ -270,12 +287,11 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         if (!schoolName.isNullOrBlank()) inMemorySchoolName = schoolName
         if (!className.isNullOrBlank()) inMemoryClassName = className
 
-        val secure = securePrefsOrNull() ?: return
-        val editor = secure.edit()
-        if (!pupilName.isNullOrBlank()) editor.putString(KEY_PUPIL_NAME, pupilName)
-        if (!schoolName.isNullOrBlank()) editor.putString(KEY_SCHOOL_NAME, schoolName)
-        if (!className.isNullOrBlank()) editor.putString(KEY_CLASS_NAME, className)
-        editor.apply()
+        securePrefsOrNull()?.edit {
+            if (!pupilName.isNullOrBlank()) putString(KEY_PUPIL_NAME, pupilName)
+            if (!schoolName.isNullOrBlank()) putString(KEY_SCHOOL_NAME, schoolName)
+            if (!className.isNullOrBlank()) putString(KEY_CLASS_NAME, className)
+        }
     }
 
     override fun getSubdomain(): String? =
@@ -305,12 +321,18 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun setDemoMode(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DEMO_MODE, enabled).apply()
+        securePrefsOrNull()?.edit { putBoolean(KEY_DEMO_MODE, enabled) }
+            ?: run { temporaryDemoMode = enabled }
     }
 
-    override fun isDemoMode(): Boolean = prefs.getBoolean(KEY_DEMO_MODE, false)
+    override fun isDemoMode(): Boolean =
+        securePrefsOrNull()?.getBoolean(KEY_DEMO_MODE, false) ?: temporaryDemoMode
 
     override fun isLoggedIn(): Boolean {
+        // The portal can set cookies before it confirms a pupil. Keep an expired
+        // profile signed out until saveSession completes, even across restarts.
+        val confirmed = confirmedLogin ?: securePrefsOrNull()?.getBoolean(KEY_IS_LOGGED_IN, false)
+        if (confirmed != true) return false
         val hasAccount = !getSubdomain().isNullOrBlank() && !getPupilId().isNullOrBlank()
         if (!hasAccount) return false
         if (isDemoMode()) return true
@@ -320,25 +342,21 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun expireSession() {
+        confirmedLogin = false
         inMemorySessionCookie = null
         inMemoryCsrfToken = null
         inMemoryPersistedCookies = null
-        prefs.edit()
-            .remove(KEY_SESSION_COOKIE)
-            .remove(KEY_CSRF_TOKEN)
-            .remove(KEY_PERSISTED_COOKIES)
-            .apply()
-        securePrefsOrNull()?.edit()
-            ?.remove(KEY_SESSION_COOKIE)
-            ?.remove(KEY_CSRF_TOKEN)
-            ?.remove(KEY_PERSISTED_COOKIES)
-            ?.apply()
+        prefs.edit {
+            putBoolean(KEY_IS_LOGGED_IN, false)
+            remove(KEY_SESSION_COOKIE)
+            remove(KEY_CSRF_TOKEN)
+            remove(KEY_PERSISTED_COOKIES)
+        }
     }
 
     override fun clearCompletedHomework() {
         synchronized(setMutationLock) {
-            prefs.edit().remove(KEY_COMPLETED_HOMEWORK).apply()
-            securePrefsOrNull()?.edit()?.remove(KEY_COMPLETED_HOMEWORK)?.apply()
+            prefs.edit { remove(KEY_COMPLETED_HOMEWORK) }
             if (completedHomeworkKeysFlowLazy.isInitialized()) {
                 _completedHomeworkKeysFlow.value = emptySet()
             }
@@ -346,6 +364,10 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun clearSession() {
+        confirmedLogin = false
+        temporaryDemoMode = false
+        temporaryLastSync = 0L
+        temporaryVerificationPause = 0L
         inMemorySubdomain = null
         inMemoryPupilId = null
         inMemoryPupilName = null
@@ -357,22 +379,22 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         synchronized(setMutationLock) {
             // Remove from the fallback file too: older app versions may have written
             // plaintext copies there, and logout must always scrub them.
-            prefs.edit()
-                .remove(KEY_SUBDOMAIN)
-                .remove(KEY_PUPIL_ID)
-                .remove(KEY_PUPIL_NAME)
-                .remove(KEY_SCHOOL_NAME)
-                .remove(KEY_CLASS_NAME)
-                .remove(KEY_SESSION_COOKIE)
-                .remove(KEY_CSRF_TOKEN)
-                .remove(KEY_PERSISTED_COOKIES)
-                .remove(KEY_COMPLETED_HOMEWORK)
-                .remove(KEY_UNSEEN_NEW_MARKS)
-                .remove(KEY_LAST_SYNC)
-                .remove(KEY_VERIFICATION_PAUSE_UNTIL)
-                .remove(KEY_DEMO_MODE)
-                .putBoolean(KEY_IS_LOGGED_IN, false)
-                .apply()
+            prefs.edit {
+                remove(KEY_SUBDOMAIN)
+                remove(KEY_PUPIL_ID)
+                remove(KEY_PUPIL_NAME)
+                remove(KEY_SCHOOL_NAME)
+                remove(KEY_CLASS_NAME)
+                remove(KEY_SESSION_COOKIE)
+                remove(KEY_CSRF_TOKEN)
+                remove(KEY_PERSISTED_COOKIES)
+                remove(KEY_COMPLETED_HOMEWORK)
+                remove(KEY_UNSEEN_NEW_MARKS)
+                remove(KEY_LAST_SYNC)
+                remove(KEY_VERIFICATION_PAUSE_UNTIL)
+                remove(KEY_DEMO_MODE)
+                putBoolean(KEY_IS_LOGGED_IN, false)
+            }
             if (completedHomeworkKeysFlowLazy.isInitialized()) {
                 _completedHomeworkKeysFlow.value = emptySet()
             }
@@ -383,77 +405,82 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
     }
 
     override fun setAutoSyncEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_AUTO_SYNC, enabled).apply()
+        prefs.edit { putBoolean(KEY_AUTO_SYNC, enabled) }
     }
 
     override fun isAutoSyncEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_SYNC, true)
 
     override fun setSyncIntervalMinutes(minutes: Int) {
-        prefs.edit().putInt(KEY_SYNC_INTERVAL, minutes).apply()
+        prefs.edit { putInt(KEY_SYNC_INTERVAL, minutes) }
     }
 
     override fun getSyncIntervalMinutes(): Int = prefs.getInt(KEY_SYNC_INTERVAL, 30)
 
     override fun setLastSyncTimestamp(timestamp: Long) {
-        prefs.edit().putLong(KEY_LAST_SYNC, timestamp).apply()
+        securePrefsOrNull()?.edit { putLong(KEY_LAST_SYNC, timestamp) }
+            ?: run { temporaryLastSync = timestamp }
     }
 
-    override fun getLastSyncTimestamp(): Long = prefs.getLong(KEY_LAST_SYNC, 0L)
+    override fun getLastSyncTimestamp(): Long =
+        securePrefsOrNull()?.getLong(KEY_LAST_SYNC, 0L) ?: temporaryLastSync
 
     override fun setVerificationPauseUntil(timestamp: Long) {
-        prefs.edit().putLong(KEY_VERIFICATION_PAUSE_UNTIL, timestamp).apply()
+        securePrefsOrNull()?.edit { putLong(KEY_VERIFICATION_PAUSE_UNTIL, timestamp) }
+            ?: run { temporaryVerificationPause = timestamp }
     }
 
-    override fun getVerificationPauseUntil(): Long = prefs.getLong(KEY_VERIFICATION_PAUSE_UNTIL, 0L)
+    override fun getVerificationPauseUntil(): Long =
+        securePrefsOrNull()?.getLong(KEY_VERIFICATION_PAUSE_UNTIL, 0L) ?: temporaryVerificationPause
 
     override fun clearVerificationPause() {
-        prefs.edit().remove(KEY_VERIFICATION_PAUSE_UNTIL).apply()
+        securePrefsOrNull()?.edit { remove(KEY_VERIFICATION_PAUSE_UNTIL) }
+        temporaryVerificationPause = 0L
     }
 
     override fun setThemeMode(mode: Int) {
-        prefs.edit().putInt(KEY_THEME_MODE, mode).apply()
+        prefs.edit { putInt(KEY_THEME_MODE, mode) }
     }
 
     override fun getThemeMode(): Int = prefs.getInt(KEY_THEME_MODE, THEME_SYSTEM)
 
     override fun setAccentId(accentId: String) {
-        prefs.edit().putString(KEY_ACCENT_ID, accentId).apply()
+        prefs.edit { putString(KEY_ACCENT_ID, accentId) }
     }
 
     override fun getAccentId(): String = prefs.getString(KEY_ACCENT_ID, DEFAULT_ACCENT) ?: DEFAULT_ACCENT
 
     override fun setMarkStyleId(styleId: String) {
-        prefs.edit().putString(KEY_MARK_STYLE_ID, styleId).apply()
+        prefs.edit { putString(KEY_MARK_STYLE_ID, styleId) }
     }
 
     override fun getMarkStyleId(): String = prefs.getString(KEY_MARK_STYLE_ID, DEFAULT_MARK_STYLE) ?: DEFAULT_MARK_STYLE
 
     override fun setPowerSavingEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_POWER_SAVING, enabled).apply()
+        prefs.edit { putBoolean(KEY_POWER_SAVING, enabled) }
     }
 
     override fun isPowerSavingEnabled(): Boolean = prefs.getBoolean(KEY_POWER_SAVING, false)
 
     override fun setReduceTransparency(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_REDUCE_TRANSPARENCY, enabled).apply()
+        prefs.edit { putBoolean(KEY_REDUCE_TRANSPARENCY, enabled) }
     }
 
     override fun isReduceTransparencyEnabled(): Boolean = prefs.getBoolean(KEY_REDUCE_TRANSPARENCY, false)
 
     override fun setIncreaseContrast(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_INCREASE_CONTRAST, enabled).apply()
+        prefs.edit { putBoolean(KEY_INCREASE_CONTRAST, enabled) }
     }
 
     override fun isIncreaseContrastEnabled(): Boolean = prefs.getBoolean(KEY_INCREASE_CONTRAST, false)
 
     override fun setGlassClarity(value: Float) {
-        prefs.edit().putFloat(KEY_GLASS_CLARITY, value.coerceIn(0f, 1f)).apply()
+        prefs.edit { putFloat(KEY_GLASS_CLARITY, value.coerceIn(0f, 1f)) }
     }
 
     override fun getGlassClarity(): Float = prefs.getFloat(KEY_GLASS_CLARITY, 0.5f)
 
     override fun setLanguageCode(code: String) {
-        prefs.edit().putString(KEY_LANGUAGE_CODE, code).apply()
+        prefs.edit { putString(KEY_LANGUAGE_CODE, code) }
     }
 
     override fun getLanguageCode(): String = prefs.getString(KEY_LANGUAGE_CODE, DEFAULT_LANGUAGE) ?: DEFAULT_LANGUAGE
@@ -471,7 +498,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
                 current.remove(lessonKey)
             }
             val frozen = current.toSet()
-            securePrefsOrNull()?.edit()?.putStringSet(KEY_COMPLETED_HOMEWORK, frozen)?.apply()
+            securePrefsOrNull()?.edit { putStringSet(KEY_COMPLETED_HOMEWORK, frozen) }
             _completedHomeworkKeysFlow.value = frozen
         }
     }
@@ -486,7 +513,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
             val current = currentStringSet(KEY_UNSEEN_NEW_MARKS, unseenNewMarkKeysFlowLazy).toMutableSet()
             if (current.addAll(keys)) {
                 val frozen = current.toSet()
-                securePrefsOrNull()?.edit()?.putStringSet(KEY_UNSEEN_NEW_MARKS, frozen)?.apply()
+                securePrefsOrNull()?.edit { putStringSet(KEY_UNSEEN_NEW_MARKS, frozen) }
                 _unseenNewMarkKeysFlow.value = frozen
             }
         }
@@ -494,7 +521,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
 
     override fun clearUnseenNewMarkKeys() {
         synchronized(setMutationLock) {
-            securePrefsOrNull()?.edit()?.remove(KEY_UNSEEN_NEW_MARKS)?.apply()
+            securePrefsOrNull()?.edit { remove(KEY_UNSEEN_NEW_MARKS) }
             _unseenNewMarkKeysFlow.value = emptySet()
         }
     }
@@ -504,7 +531,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
             val current = currentStringSet(KEY_UNSEEN_NEW_MARKS, unseenNewMarkKeysFlowLazy).toMutableSet()
             if (current.remove(key)) {
                 val frozen = current.toSet()
-                securePrefsOrNull()?.edit()?.putStringSet(KEY_UNSEEN_NEW_MARKS, frozen)?.apply()
+                securePrefsOrNull()?.edit { putStringSet(KEY_UNSEEN_NEW_MARKS, frozen) }
                 _unseenNewMarkKeysFlow.value = frozen
             }
         }
@@ -514,7 +541,7 @@ class EncryptedSessionStorage(context: Context) : SessionStorage {
         prefs.getBoolean(KEY_NOTIF_PERMISSION_ASKED, false)
 
     override fun setNotificationPermissionAsked() {
-        prefs.edit().putBoolean(KEY_NOTIF_PERMISSION_ASKED, true).apply()
+        prefs.edit { putBoolean(KEY_NOTIF_PERMISSION_ASKED, true) }
     }
 
     companion object {

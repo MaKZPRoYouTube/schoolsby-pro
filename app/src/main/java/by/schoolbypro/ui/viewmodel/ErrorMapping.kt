@@ -6,6 +6,7 @@ import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.NotAuthenticatedException
 import by.schoolbypro.data.network.SessionExpiredException
 import by.schoolbypro.data.network.TlsCertificateException
+import by.schoolbypro.data.repository.EmptyNewsResponseException
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
@@ -38,6 +39,7 @@ internal fun Throwable.toAppError(): AppError {
             is AuthenticationException -> return AppError.LOGIN_FAILED
             is NotAuthenticatedException -> return AppError.NOT_AUTHENTICATED
             is TlsCertificateException -> return AppError.TLS_CERTIFICATE
+            is EmptyNewsResponseException -> return AppError.CACHED_NEWS
             is SecurityException,
             is IllegalArgumentException -> return AppError.INVALID_INPUT
             is IOException -> return AppError.NETWORK

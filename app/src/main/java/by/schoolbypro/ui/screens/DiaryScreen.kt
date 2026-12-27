@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
@@ -71,6 +72,7 @@ import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.security.SessionStorage
 import by.schoolbypro.domain.model.DayWithLessons
+import by.schoolbypro.formatDiaryDay
 import by.schoolbypro.ui.components.AppleSprings
 import by.schoolbypro.ui.components.AppleChecklistButton
 import by.schoolbypro.ui.components.AppleGroupedDivider
@@ -118,7 +120,7 @@ import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import by.schoolbypro.ui.components.LocalTabBarMinimizeState
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 
 @Composable
 internal fun localizedQuarterTabLabel(quarter: QuarterTab, index: Int): String {
@@ -219,7 +221,7 @@ fun DiaryScreen(
             modifier = Modifier
                 .layerBackdrop(listLayerBackdrop)
                 .graphicsLayer { translationY = refreshShift.toPx() }
-                .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
+                .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
@@ -770,6 +772,7 @@ private fun DaySectionHeader(
     day: DayWithLessons,
     modifier: Modifier = Modifier
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -778,13 +781,9 @@ private fun DaySectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = day.dateIso?.let { iso ->
-                runCatching {
-                    LocalDate.parse(iso).format(
-                        DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.getDefault())
-                    ).replaceFirstChar { it.uppercase() }
-                }.getOrNull()
-            } ?: day.label ?: stringResource(R.string.diary_title),
+            text = remember(day.dateIso, day.label, locale) {
+                formatDiaryDay(day.dateIso, day.label, locale)
+            } ?: stringResource(R.string.diary_title),
             style = MaterialTheme.typography.titleMedium,
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
@@ -856,7 +855,7 @@ private fun DiaryLessonRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = lesson.homework ?: "",
+                        text = lesson.homework,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
                             alpha = if (isCompleted) 0.5f else 0.9f

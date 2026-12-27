@@ -2,20 +2,16 @@
 
 ## 1. Ключ подписи
 
-Ключ создаётся **один раз** и используется для всех будущих версий. Потеря ключа или пароля
-означает, что обновить уже установленное приложение будет невозможно — пользователям придётся
-удалять его и ставить заново.
+Для обновления Scholar используйте тот же ключ, которым подписан предыдущий APK. Android сравнивает
+сертификаты. Новый ключ с тем же именем не позволит установить обновление поверх прежней версии.
 
-```bash
-mkdir -p keystore
-keytool -genkeypair -v \
-  -keystore keystore/scholar-release.jks \
-  -alias scholar \
-  -keyalg RSA -keysize 4096 -validity 10950 \
-  -dname "CN=Scholar, O=School.by PRO, L=Minsk, C=BY"
-```
+Ориентиры для [официального beta34](https://github.com/MaKZPRoYouTube/schoolsby-pro/releases/tag/v1.0.0-beta34) (`versionCode = 35`):
 
-Затем создайте `keystore.properties` в корне репозитория (файл в `.gitignore`):
+- SHA-256 сертификата Scholar, общий для обновлений: `b0d69f65facaca43e71cac8275bf139fb33a5dcf254b0f8e0f31ec7003920b5a`.
+- SHA-256 файла `Scholar-v1.0.0-beta34.apk`: `1c633c5100c1422c8f3e275352919dcb779322157383cbe79637c998e60fec8d`. У нового APK будет своя контрольная сумма.
+
+Если ключ доступен только в GitHub Actions, перейдите к разделу 4. Для локальной подписи создайте
+`keystore.properties` в корне репозитория (файл в `.gitignore`):
 
 ```properties
 storeFile=keystore/scholar-release.jks
@@ -36,21 +32,30 @@ keytool -list -v -keystore keystore/scholar-release.jks -alias scholar
 ## 2. Локальная сборка
 
 ```bash
-./gradlew testDebugUnitTest
+python3 -B -m unittest discover -s scripts
+./gradlew testDebugUnitTest lintDebug lintRelease
 ./gradlew assembleRelease
 ```
 
 Готовый файл: `app/build/outputs/apk/release/app-release.apk`.
 `mapping.txt` для расшифровки стектрейсов: `app/build/outputs/mapping/release/mapping.txt`.
 
-Проверка подписи:
+Для проверки обновления положите APK предыдущего выпуска в `dist/` и добавьте в `PATH` каталог
+Android SDK Build Tools 35 или новее с `apksigner`, `aapt2` и `zipalign`. Пример для перехода с beta34 на RC1:
 
 ```bash
-$ANDROID_HOME/build-tools/<version>/apksigner verify --print-certs \
-  app/build/outputs/apk/release/app-release.apk
+export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"  # укажите установленную версию
+python3 -B scripts/verify_update.py dist/Scholar-v1.0.0-beta34.apk \
+  app/build/outputs/apk/release/app-release.apk v1.0.0-rc1 --previous-tag v1.0.0-beta34
 ```
 
-Отпечаток должен совпадать с release-ключом и **не** содержать `CN=Android Debug`.
+Скрипт проверяет подписи обоих APK по отпечатку сертификата Scholar, пакет `by.schoolbypro`,
+отсутствие отладочного режима, соответствие версий тегам и рост `versionCode` и `versionName`.
+Версии сравниваются в том же порядке, что и в приложении: `alpha` → `beta` → `rc` → стабильная.
+Повышение `minSdk` или потеря поддерживаемой архитектуры (ABI) останавливает выпуск.
+Для нового APK `zipalign -c -P 16 4` проверяет выравнивание несжатых библиотек в архиве.
+Скрипт работает без сети и без доступа к ключу. Перенос данных и запуск на устройствах со страницами
+памяти 16 КБ нужно проверить отдельно.
 
 ## 3. Секреты GitHub Actions
 
@@ -74,12 +79,19 @@ base64 -w0 keystore/scholar-release.jks > keystore.b64
 
 1. Поднимите `versionCode` (обязательно) и `versionName` в `app/build.gradle.kts`.
 2. Обновите `CHANGELOG.md`.
-3. Прогоните локально `./gradlew testDebugUnitTest lintDebug assembleRelease`.
-4. Убедитесь, что release-APK подписан правильным ключом.
-5. Запустите *Actions → Release APK → Run workflow* и укажите тег, например `v1.0.0-beta32`.
-6. Проверьте опубликованный Release: APK, `mapping.txt`, заметки.
-7. Установите APK поверх предыдущей версии на тестовом устройстве — обновление должно пройти
-   без удаления приложения.
+3. Прогоните проверки из раздела 2. Без локального ключа можно подготовить Debug, проверить R8, итоговый
+   `mapping.txt`, ресурсы и профиль ART командой
+   `./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug :app:mergeReleaseComposeMapping :app:optimizeReleaseResources :app:compileReleaseArtProfile`.
+4. Проверьте подписанный APK по разделу 2, если доступен постоянный ключ. В `Release APK` перед
+   публикацией выполняется та же проверка с последним опубликованным APK, включая предварительные
+   выпуски. Если его не удалось получить, публикация остановится.
+5. После слияния PR запустите *Actions → Release APK → Run workflow* на `main`. Укажите новый тег `v` + `versionName`, например `v1.0.0-rc1`. Существующие теги повторно использовать нельзя. Выберите `mode`:
+   - `draft` (по умолчанию) — сохраняет файлы в черновике GitHub Release. Этот режим подходит для закрытой проверки с последующей публикацией проверенной сборки.
+   - `artifacts` — сохраняет архив `Scholar-<тег>-signed` в Actions на 7 дней без создания тега или релиза. В публичном репозитории артефакты могут скачивать пользователи GitHub с доступом на чтение.
+   - `publish` — сразу публикует выпуск. Используйте только после согласования публикации.
+6. Откройте черновик в *Releases* или распакуйте архив из *Actions*. Проверьте APK, `mapping-<тег>.txt` и файл `.apk.sha256`. В папке с APK выполните `sha256sum -c Scholar-<тег>.apk.sha256`, подставив тег вместо `<тег>`.
+7. Установите подписанный APK поверх предыдущей версии на тестовом устройстве. Проверьте сохранность данных, интерфейс и уведомления по [чек-листу RC1](releases/v1.0.0-rc1.md).
+8. Для режима `draft` сверьте заметки и убедитесь, что после сборки не вышла другая версия. После проверки опубликуйте этот же черновик через *Publish release*. Повторная сборка не требуется. Для `-alphaN`, `-betaN`, `-rcN` сохраните отметку *Pre-release*. Для стабильной версии используйте следующий `versionCode` и тег без суффикса.
 
 ## 5. Прямая публикация APK (без Google Play)
 
@@ -90,26 +102,26 @@ base64 -w0 keystore/scholar-release.jks > keystore.b64
 
    ```bash
    mkdir -p dist
-   cp app/build/outputs/apk/release/app-release.apk dist/Scholar-<version>.apk
-   cp app/build/outputs/mapping/release/mapping.txt dist/mapping-<version>.txt
+   tag=v1.0.0-rc1  # замените на тег выпуска
+   cp app/build/outputs/apk/release/app-release.apk "dist/Scholar-$tag.apk"
+   cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-$tag.txt"
    ```
 
 3. Посчитайте контрольную сумму:
 
    ```bash
-   cd dist && sha256sum Scholar-<version>.apk | tee Scholar-<version>.apk.sha256
+   (cd dist && sha256sum "Scholar-$tag.apk" > "Scholar-$tag.apk.sha256")
    ```
 
 4. Создайте заметки `docs/releases/v<version>.md` и приложите APK, `mapping.txt` и
    контрольную сумму к релизу вручную либо через workflow.
-5. При смене ключа подписи предупредите пользователей: обновление поверх старой
-   debug-подписи невозможно, требуется однократная переустановка.
+5. Сохраните имя `Scholar-<тег>.apk`: при следующем выпуске workflow использует этот файл для проверки совместимости.
 
 ## 6. Чек-лист перед публикацией
 
 - [ ] `versionCode` больше предыдущего
 - [ ] unit-тесты и lint зелёные
-- [ ] APK подписан release-ключом (не debug)
+- [ ] `verify_update.py` подтвердил совпадение сертификатов и совместимость параметров APK
 - [ ] установка поверх прошлой версии проходит успешно
 - [ ] `mapping.txt` сохранён вместе с релизом
 - [ ] проверены ru / be / en и светлая/тёмная тема

@@ -10,6 +10,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
@@ -28,8 +29,20 @@ internal fun dayIdLikePrefix(quarterId: String, weekKey: String): String =
 @Dao
 interface DiaryDao {
 
+    @Query("DELETE FROM quarters")
+    suspend fun clearAllQuarters()
+
+    @Query("DELETE FROM days")
+    suspend fun clearAllDays()
+
+    @Query("DELETE FROM lessons")
+    suspend fun clearAllLessons()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQuarters(quarters: List<QuarterEntity>)
+
+    @Query("DELETE FROM quarters WHERE pupilId = :pupilId")
+    suspend fun clearQuarterTabs(pupilId: String)
 
     // rowid order = insertion order. The repository maps positional ids ("1".."4") onto this
     // list, so the order must be deterministic — without ORDER BY SQLite makes no guarantee.
@@ -74,7 +87,7 @@ interface DiaryDao {
     @Query("SELECT * FROM lessons WHERE quarterId = :quarterId ORDER BY dayId ASC, number ASC")
     fun getAllLessonsForQuarter(quarterId: String): Flow<List<LessonEntity>>
 
-    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND (grade IS NOT NULL OR (mark IS NOT NULL AND mark != ''))")
+    @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND (grade IS NOT NULL OR (mark IS NOT NULL AND mark != '')) ORDER BY dayId, number, rowid")
     suspend fun getAllGradedLessons(quarterId: String): List<LessonEntity>
 
     @Query("SELECT * FROM lessons WHERE quarterId = :quarterId AND looksLikeUpcomingTest = 1")
@@ -131,6 +144,9 @@ interface DiaryDao {
 @Dao
 interface SubjectSummaryDao {
 
+    @Query("DELETE FROM subject_summaries")
+    suspend fun clearAllSummaries()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSummaries(summaries: List<SubjectSummaryEntity>)
 
@@ -165,7 +181,11 @@ interface NewsDao {
     @Query("DELETE FROM news")
     suspend fun clearNews()
 
-    @Query("SELECT * FROM news ORDER BY fetchedAt DESC")
+    @Query("SELECT EXISTS(SELECT 1 FROM news)")
+    suspend fun hasNews(): Boolean
+
+    // A refresh inserts the whole feed in portal order, with one fetch timestamp.
+    @Query("SELECT * FROM news ORDER BY fetchedAt DESC, rowid ASC")
     fun getAllNews(): Flow<List<NewsEntity>>
 
     @Transaction
@@ -179,6 +199,9 @@ interface NewsDao {
 
 @Dao
 interface TermMarkDao {
+
+    @Query("DELETE FROM term_marks")
+    suspend fun clearAllTermMarks()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTermMarks(marks: List<TermMarkEntity>)
@@ -216,10 +239,19 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun newsDao(): NewsDao
     abstract fun termMarkDao(): TermMarkDao
 
-    companion object {
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
+    // Use suspending DAOs so clearing the previous cache and seeding a demo
+    // diary share one rollback boundary, including rows from older school years.
+    internal suspend fun replaceAccountData(seed: suspend () -> Unit) = withTransaction {
+        diaryDao().clearAllLessons()
+        diaryDao().clearAllDays()
+        diaryDao().clearAllQuarters()
+        subjectSummaryDao().clearAllSummaries()
+        termMarkDao().clearAllTermMarks()
+        newsDao().clearNews()
+        seed()
+    }
 
+    companion object {
         /**
          * v4 -> v5: `days.dateIso` and `subject_summaries.rawMarksJoined` were added.
          * Earlier releases used destructive migration, so this is the first schema
@@ -234,21 +266,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun getInstance(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "schools_by_offline.db"
-                ).addMigrations(MIGRATION_4_5)
-                    // Cache-only database: known migrations preserve data, while anything older
-                    // is rebuilt from the portal instead of crashing startup with a
-                    // missing-migration IllegalStateException.
-                    .fallbackToDestructiveMigration()
-                    .build()
-                INSTANCE = instance
-                instance
+        // SchoolByApplication owns the single repository and database for this process.
+        internal fun create(context: Context, inMemory: Boolean): AppDatabase {
+            val app = context.applicationContext
+            if (inMemory) {
+                return Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
             }
+            return Room.databaseBuilder(app, AppDatabase::class.java, "schools_by_offline.db")
+                .addMigrations(MIGRATION_4_5)
+                // Only versions older than the supported migration need a fresh cache.
+                .fallbackToDestructiveMigration(dropAllTables = false)
+                .build()
         }
     }
 }

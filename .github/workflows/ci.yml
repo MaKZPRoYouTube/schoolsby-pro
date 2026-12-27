@@ -37,10 +37,12 @@ jobs:
         run: chmod +x gradlew
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --console=plain --stacktrace
+        run: |
+          python3 -B -m unittest discover -s scripts
+          ./gradlew testDebugUnitTest --console=plain --stacktrace
 
-      - name: Lint (debug)
-        run: ./gradlew lintDebug --console=plain --stacktrace
+      - name: Lint (debug and release)
+        run: ./gradlew lintDebug lintRelease --console=plain --stacktrace
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --console=plain --stacktrace

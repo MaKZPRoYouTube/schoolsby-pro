@@ -2,8 +2,10 @@ package by.schoolbypro.data.parser
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 
 class DiaryWeekParserTest {
@@ -31,6 +33,30 @@ class DiaryWeekParserTest {
     fun `reads prev-next week navigation dates`() {
         assertEquals(LocalDate.of(2026, 9, 21), week.prevWeekDate)
         assertEquals(LocalDate.of(2026, 10, 5), week.nextWeekDate)
+        val padded = DiaryWeekParser.parse("""<a prev_week_id=" 2026-09-21 " next_week_id=" 2026-10-05 "></a>""")
+        assertEquals(week.prevWeekDate, padded.prevWeekDate)
+        assertEquals(week.nextWeekDate, padded.nextWeekDate)
+    }
+
+    @Test
+    fun `a numeric day and month take precedence over the weekday when table ids are absent`() {
+        val monday = LocalDate.of(2026, 9, 7)
+        assertEquals(monday.plusWeeks(1), DiaryWeekParser.parseDayDate(null, "Понедельник, 14.09", monday))
+        assertEquals(monday.plusDays(1), DiaryWeekParser.parseDayDate(null, "Аўторак, 8", monday))
+        val december = LocalDate.of(2026, 12, 28)
+        assertEquals(LocalDate.of(2027, 1, 1), DiaryWeekParser.parseDayDate(null, "Пятніца, 01.01", december))
+    }
+
+    @Test
+    fun `invalid dates cannot turn a broken link into the end of history or a bad date into a weekday`() {
+        val page = loadFixture("dnevnik_quarter_response.html")
+        for ((valid, invalid) in listOf(
+            "2026-09-21" to "2026-09-31",
+            "2026-09-28" to "2026-13-28",
+            "db_table_28.09.26" to "db_table_31.09.26"
+        )) {
+            assertThrows(IOException::class.java) { DiaryWeekParser.parse(page.replace(valid, invalid)) }
+        }
     }
 
     @Test
@@ -41,6 +67,61 @@ class DiaryWeekParserTest {
         val monday = week.days.first { it.label?.contains("28") == true }
         val math = monday.lessons.first { it.subject == "Матем." }
         assertEquals(10, math.grade)
+    }
+
+    @Test
+    fun `week id navigation and absences come from the same visible week as the lessons`() {
+        val visible = loadFixture("dnevnik_quarter_response_duplicate_day.html")
+        val stale = visible.replace("1000001_92", "2000002_93")
+            .replace("2026-09-21", "2026-09-14").replace("2026-10-05", "2026-10-12")
+            .replace("<b>0</b>", "<b>5</b>").replace("<strong>9</strong>", "<strong>6</strong>")
+            .replace("Не подписано", "Подписано")
+        for (html in listOf(
+            "<div hidden>$stale</div>$visible",
+            "$visible<div style='DISPLAY: none !important;'>$stale</div>"
+        )) {
+            val result = DiaryWeekParser.parse(html)
+            assertEquals("db_week_1000001_92_2026-09-28", result.weekId)
+            assertEquals(LocalDate.of(2026, 9, 21), result.prevWeekDate)
+            assertEquals(LocalDate.of(2026, 10, 5), result.nextWeekDate)
+            assertEquals(0, result.missedLessons)
+            assertFalse(result.isSigned)
+            assertEquals(9, result.days.single().lessons.single().grade)
+        }
+        assertThrows(IOException::class.java) { DiaryWeekParser.parse(visible + stale) }
+    }
+
+    @Test
+    fun `a hidden duplicate alone cannot replace the visible timetable`() {
+        val page = loadFixture("dnevnik_quarter_response_duplicate_day.html")
+        val hidden = page.replace("class=\"db_days clearfix\"", "class=\"db_days clearfix\" style=\"display: none\"")
+        assertTrue(DiaryWeekParser.parse(hidden).days.isEmpty())
+    }
+
+    @Test
+    fun `duplicate day formats and hidden navigation do not add grades or change the previous week`() {
+        val html = """
+            <div class="db_week" id="db_week_1000001_92_2026-09-28">
+                <a hidden prev_week_id="2026-09-14"></a><a prev_week_id="2026-09-21"></a>
+                <div class="db_days">
+                    <div class="db_day"><table class="db_table" id="db_table_28.09.26"></table></div>
+                    <div class="db_day"><table class="db_table" id="db_table_28.09.2026">
+                        <tr><td class="lesson"><span>1. Математика</span></td><td class="mark">9</td></tr>
+                    </table></div>
+                    <div class="db_day" hidden><table class="db_table" id="db_table_29.09.26"></table></div>
+                </div>
+            </div>
+        """.trimIndent()
+        val parsed = DiaryWeekParser.parse(html)
+        assertEquals(LocalDate.of(2026, 9, 21), parsed.prevWeekDate)
+        assertEquals(9, parsed.days.single().lessons.single().grade)
+    }
+
+    @Test
+    fun `a Belarusian negative status means the week still awaits a signature`() {
+        val page = loadFixture("dnevnik_quarter_response_duplicate_day.html")
+        assertFalse(DiaryWeekParser.parse(page.replace("Не подписано", "Не падпісана")).isSigned)
+        assertTrue(DiaryWeekParser.parse(page.replace("Не подписано", "Падпісана")).isSigned)
     }
 
     @Test

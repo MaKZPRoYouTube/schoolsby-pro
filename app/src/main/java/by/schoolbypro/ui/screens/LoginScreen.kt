@@ -35,18 +35,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,16 +79,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import by.schoolbypro.R
-import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.scholarLanguages
 import by.schoolbypro.ui.components.AmbientBackdrop
 import by.schoolbypro.ui.components.AppleGroupedDivider
 import by.schoolbypro.ui.components.ApplePrimaryCapsuleButton
@@ -129,16 +131,18 @@ fun LoginScreen(
 
     // rememberSaveable: typed login and open sheets survive rotation. The password
     // deliberately stays in plain remember — secrets must not reach saved state.
-    var username by rememberSaveable { mutableStateOf("") }
+    val username = rememberTextFieldState()
     // HIG keyboards: the Next key must advance focus instead of doing nothing.
     val passwordFocusRequester = remember { FocusRequester() }
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
-    val togglePasswordDesc = stringResource(R.string.login_password_label)
+    val password = remember { TextFieldState() }
+    var passwordVisible by remember { mutableStateOf(false) }
+    val togglePasswordDesc = stringResource(
+        if (passwordVisible) R.string.login_hide_password else R.string.login_show_password
+    )
     var showForgotSheet by rememberSaveable { mutableStateOf(false) }
     var showResetWebDialog by rememberSaveable { mutableStateOf(false) }
 
-    val emptyMsg = stringResource(R.string.login_empty_fields)
+    val submit = { viewModel.login(username.text.toString(), password.text.toString()) }
 
     LaunchedEffect(state.isLoggedIn) {
         if (state.isLoggedIn) {
@@ -165,7 +169,10 @@ fun LoginScreen(
     }
 
     if (showForgotSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
         val rimIntensity = resolveRimIntensity(
             increaseContrast = appearance.increaseContrast,
@@ -190,6 +197,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -305,11 +313,8 @@ fun LoginScreen(
                 ) {
                     Box(modifier = Modifier.width(176.dp)) {
                         AppleSegmentedControl(
-                            options = listOf("ru", "be", "en"),
-                            selected = settingsState.languageCode.takeIf { it != LANGUAGE_SYSTEM }
-                                ?: java.util.Locale.getDefault().language
-                                    .takeIf { it in setOf("ru", "be", "en") }
-                                ?: "en",
+                            options = scholarLanguages,
+                            selected = LocalConfiguration.current.locales[0].language,
                             onSelect = { settingsViewModel.setLanguageCode(it) },
                             labelProvider = { it.uppercase() },
                             optionTagProvider = { "login_lang_$it" }
@@ -447,6 +452,11 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    if (settingsState.hasSecureStorageError) {
+                        LoginStorageNote(temporary = true)
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
                     // iOS Inset Grouped Sign-In Card
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -510,7 +520,7 @@ fun LoginScreen(
                                         modifier = Modifier.weight(1f),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
-                                        if (username.isEmpty()) {
+                                        if (username.text.isEmpty()) {
                                             Text(
                                                 text = stringResource(R.string.login_username_label),
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -518,21 +528,18 @@ fun LoginScreen(
                                             )
                                         }
                                         BasicTextField(
-                                            value = username,
-                                            onValueChange = { username = it },
-                                            singleLine = true,
+                                            state = username,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
                                             enabled = !state.isLoading,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             keyboardOptions = KeyboardOptions(
-                                                autoCorrect = false,
+                                                autoCorrectEnabled = false,
                                                 imeAction = ImeAction.Next
                                             ),
-                                            keyboardActions = KeyboardActions(
-                                                onNext = { passwordFocusRequester.requestFocus() }
-                                            ),
+                                            onKeyboardAction = { passwordFocusRequester.requestFocus() },
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("username_input")
@@ -561,34 +568,30 @@ fun LoginScreen(
                                         modifier = Modifier.weight(1f),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
-                                        if (password.isEmpty()) {
+                                        if (password.text.isEmpty()) {
                                             Text(
                                                 text = stringResource(R.string.login_password_label),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        BasicTextField(
-                                            value = password,
-                                            onValueChange = { password = it },
-                                            singleLine = true,
+                                        BasicSecureTextField(
+                                            state = password,
                                             enabled = !state.isLoading,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            visualTransformation = if (passwordVisible) {
-                                                VisualTransformation.None
+                                            textObfuscationMode = if (passwordVisible) {
+                                                TextObfuscationMode.Visible
                                             } else {
-                                                PasswordVisualTransformation()
+                                                TextObfuscationMode.Hidden
                                             },
                                             keyboardOptions = KeyboardOptions(
                                                 keyboardType = KeyboardType.Password,
                                                 imeAction = ImeAction.Done
                                             ),
-                                            keyboardActions = KeyboardActions(
-                                                onDone = { viewModel.login(username, password, emptyMsg) }
-                                            ),
+                                            onKeyboardAction = { submit() },
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(passwordFocusRequester)
@@ -672,7 +675,7 @@ fun LoginScreen(
                                 )
                             }
 
-                            val authError = state.errorRes?.let { stringResource(it) } ?: state.errorMessage
+                            val authError = state.errorRes?.let { stringResource(it) }
                             AnimatedVisibility(
                                 visible = authError != null,
                                 enter = if (appearance.reduceMotion) EnterTransition.None else expandVertically(tween(180)) + fadeIn(tween(180)),
@@ -702,7 +705,7 @@ fun LoginScreen(
                                 },
                                 isLoading = state.isLoading,
                                 leadingIcon = AppIcons.ArrowForward,
-                                onClick = { viewModel.login(username, password, emptyMsg) },
+                                onClick = submit,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("login_button")
@@ -732,33 +735,37 @@ fun LoginScreen(
                     }
                 }
 
-                // Frosted Security Footer Pill anchored cleanly at the bottom
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 11.dp)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.login_security_note),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                if (!settingsState.hasSecureStorageError) {
+                    LoginStorageNote(temporary = false)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LoginStorageNote(temporary: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)
+        ) {
+            Icon(
+                imageVector = AppIcons.Security,
+                contentDescription = null,
+                tint = if (temporary) colors.error else colors.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(
+                    if (temporary) R.string.settings_security_fallback_warning else R.string.login_security_note
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (temporary) colors.error else colors.onSurfaceVariant
+            )
         }
     }
 }

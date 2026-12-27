@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class PersistentCookieJar(
     private val sessionStorage: SessionStorage
-) : CookieJar {
+) {
 
     private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
 
@@ -26,21 +26,23 @@ class PersistentCookieJar(
     @Volatile
     private var lastPersistedSnapshot: String? = null
 
-    /**
-     * Cookie intake gate. Blocking OkHttp `execute()` calls are not interrupted
-     * by coroutine cancellation, so a response that was already in flight when
-     * the user signed out (or the session expired) can still reach
-     * [saveFromResponse] afterwards. [clear]/[expire] close the gate first, so
-     * such a late response cannot resurrect a session cookie in the store or in
-     * encrypted storage. A fresh login re-opens it via
-     * [acceptCookiesForNewLogin]; the explicit captcha WebView sync in
-     * [updateCookiesFromWeb] re-opens it as a deliberate user-verified action.
-     * Residual window: a response from the previous account landing *after* a
-     * new login re-opened the gate — the login response itself is the last
-     * writer in every normal flow.
-     */
+    // OkHttp can follow redirects or deliver a response after sign-out. Bind each
+    // client to a single sign-in so old calls cannot read or update its successor.
     @Volatile
-    private var acceptingCookies = true
+    internal var requestCookies: CookieJar? = SessionCookies()
+        private set
+
+    private inner class SessionCookies : CookieJar {
+        override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(this@PersistentCookieJar) {
+            if (requestCookies === this) this@PersistentCookieJar.loadForRequest(url) else emptyList()
+        }
+
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            synchronized(this@PersistentCookieJar) {
+                if (requestCookies === this) this@PersistentCookieJar.saveFromResponse(url, cookies)
+            }
+        }
+    }
 
     init {
         restoreFromStorage()
@@ -51,7 +53,7 @@ class PersistentCookieJar(
         return lower == "schools.by" || lower.endsWith(".schools.by")
     }
 
-    fun restoreFromStorage() {
+    private fun restoreFromStorage() {
         try {
             sessionStorage.getSessionCookie()?.takeIf { it.isNotBlank() }?.let { sessionVal ->
                 val cookie = Cookie.Builder()
@@ -152,8 +154,8 @@ class PersistentCookieJar(
         }
     }
 
-    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        if (!acceptingCookies) return
+    internal fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (requestCookies == null) return
         if (!url.isHttps || !isAllowedHost(url.host)) return
         val currentTime = System.currentTimeMillis()
         var newSessionId: String? = null
@@ -190,7 +192,8 @@ class PersistentCookieJar(
         persist()
     }
 
-    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+    internal fun loadForRequest(url: HttpUrl): List<Cookie> {
+        if (requestCookies == null) return emptyList()
         val host = url.host.lowercase(Locale.ROOT)
         if (!url.isHttps || !isAllowedHost(host)) return emptyList()
         val exactMatches = mutableListOf<Cookie>()
@@ -227,13 +230,14 @@ class PersistentCookieJar(
         return exactMatches.distinctBy { Triple(it.name, it.domain, it.path) }
     }
 
+    @Synchronized
     fun updateCookiesFromWeb(url: String) {
         val parsed = url.toHttpUrlOrNull() ?: return
         if (!parsed.isHttps || !isAllowedHost(parsed.host)) return
         // Explicit sync of the captcha WebView the user just verified: a
         // deliberate re-authentication action, so cookie intake re-opens here
         // even if expiry closed it earlier.
-        acceptingCookies = true
+        if (requestCookies == null) requestCookies = SessionCookies()
 
         val cookieManager = runCatching { android.webkit.CookieManager.getInstance() }.getOrNull() ?: return
         val urlsToRead = linkedSetOf(
@@ -320,7 +324,9 @@ class PersistentCookieJar(
     private fun decodeField(value: String): String =
         String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
 
-    fun getCsrfToken(): String? {
+    @Synchronized
+    internal fun getCsrfToken(owner: CookieJar): String? {
+        if (requestCookies !== owner) return null
         for (list in cookieStore.values) {
             val token = synchronized(list) {
                 list.find { it.name == "csrftoken" }?.value
@@ -330,22 +336,21 @@ class PersistentCookieJar(
         return sessionStorage.getCsrfToken()
     }
 
-    /** Re-opens cookie intake for a fresh credential login; see [acceptingCookies]. */
+    @Synchronized
     fun acceptCookiesForNewLogin() {
-        acceptingCookies = true
+        requestCookies = SessionCookies()
     }
 
+    @Synchronized
     fun clear() {
-        // Close the gate before touching storage so a response landing during
-        // the clear cannot write a cookie back after the wipe.
-        acceptingCookies = false
-        sessionStorage.clearSession()
         expire()
+        sessionStorage.clearSession()
     }
 
     /** Forgets cookies only; unlike [clear] it leaves the stored account untouched. */
+    @Synchronized
     fun expire() {
-        acceptingCookies = false
+        requestCookies = null
         cookieStore.clear()
         lastPersistedSnapshot = null
         runCatching {

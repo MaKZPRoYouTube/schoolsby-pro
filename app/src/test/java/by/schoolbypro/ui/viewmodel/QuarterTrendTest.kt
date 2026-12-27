@@ -86,6 +86,24 @@ class QuarterTrendTest {
     }
 
     @Test
+    fun `non graded class hours do not distort the trend or add a chart point`() {
+        val days = listOf(
+            DayWithLessons("d1", null, listOf(
+                Lesson(1, "Физика", null, emptyList(), false, 8, "8", false),
+                Lesson(2, "Кл. час", null, emptyList(), false, 10, "10", false)
+            ), "2026-12-07"),
+            DayWithLessons("d2", null, listOf(
+                Lesson(1, "Класны час", null, emptyList(), false, 9, "9", false)
+            ), "2026-12-08")
+        )
+        val points = buildQuarterGpaTrend(days)
+        assertEquals(1, points.size)
+        assertEquals(1, points.single().marksCount)
+        assertEquals("8", points.single().lastMark)
+        assertEquals(overallAverageOf(computeLiveSubjectSummaries(days)), points.single().average, 0.001)
+    }
+
+    @Test
     fun `computeLiveSubjectSummaries updates GPA dynamically as quarter weeks arrive`() {
         val fixedDate = LocalDate.of(2026, 12, 10)
         val demoWeeks = DemoSchoolData.getWeeksForQuarter("demo_q2", today = fixedDate)

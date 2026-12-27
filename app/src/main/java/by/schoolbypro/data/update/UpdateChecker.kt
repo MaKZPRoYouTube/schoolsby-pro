@@ -1,6 +1,7 @@
 package by.schoolbypro.data.update
 
 import android.content.Context
+import androidx.core.content.edit
 import by.schoolbypro.util.getPackageInfoCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -53,12 +54,12 @@ object UpdateChecker {
                 return@withContext null
             }
             // Record the attempt up front so offline launches do not hammer the API.
-            prefs.edit().putLong(KEY_LAST_CHECK_MS, now).apply()
+            prefs.edit { putLong(KEY_LAST_CHECK_MS, now) }
 
             val localVersion = localVersionName(context) ?: return@withContext null
             val remoteTag = fetchLatestTag() ?: return@withContext null
-            val remoteVersion = remoteTag.removePrefix("v")
-            if (!isNewer(remoteVersion, localVersion)) return@withContext null
+            if (!isNewer(remoteTag, localVersion)) return@withContext null
+            val remoteVersion = remoteTag.trim().removePrefix("v").removePrefix("V")
             if (prefs.getString(KEY_DISMISSED_VERSION, null) == remoteVersion) return@withContext null
 
             UpdateInfo(versionName = remoteVersion, releaseUrl = RELEASES_PAGE)
@@ -70,10 +71,9 @@ object UpdateChecker {
     }
 
     fun dismiss(context: Context, versionName: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_DISMISSED_VERSION, versionName)
-            .apply()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_DISMISSED_VERSION, versionName)
+        }
     }
 
     private fun localVersionName(context: Context): String? =
@@ -88,33 +88,28 @@ object UpdateChecker {
             .build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
-            val body = response.body?.string() ?: return@use null
+            val body = response.body.string()
             JSONObject(body).optString("tag_name").takeIf { it.isNotBlank() }
         }
     }
 
-    /**
-     * Compares versions like `1.0.0-beta26` (leading `v` tolerated).
-     * Numeric core first; a plain release outranks any beta of the same core.
-     */
+    // Order within one version: alpha < beta < rc < stable. Ignore unknown tags.
+    private val tag = Regex("""[vV]?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)(\d+))?""")
+
     internal fun isNewer(remote: String, local: String): Boolean {
-        val (remoteParts, remoteBeta) = parse(remote)
-        val (localParts, localBeta) = parse(local)
-        val size = maxOf(remoteParts.size, localParts.size)
-        for (i in 0 until size) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val l = localParts.getOrElse(i) { 0 }
-            if (r != l) return r > l
+        val candidate = parse(remote.trim()) ?: return false
+        val installed = parse(local.trim().removeSuffix("-debug")) ?: return false
+        for (i in candidate.indices) {
+            if (candidate[i] != installed[i]) return candidate[i] > installed[i]
         }
-        return remoteBeta > localBeta
+        return false
     }
 
-    private fun parse(version: String): Pair<List<Int>, Int> {
-        val clean = version.trim().removePrefix("v").removePrefix("V")
-        val core = clean.substringBefore('-')
-        val parts = core.split('.').mapNotNull { it.toIntOrNull() }
-        val beta = Regex("""beta(\d+)""").find(clean)?.groupValues?.get(1)?.toIntOrNull()
-        // No beta suffix = final release, newer than any beta of the same core.
-        return parts to (beta ?: Int.MAX_VALUE)
+    private fun parse(version: String): List<Int>? {
+        val (major, minor, patch, phase, number) = tag.matchEntire(version)?.destructured ?: return null
+        val rank = listOf("alpha", "beta", "rc", "").indexOf(phase)
+        val core = listOf(major, minor, patch).map { it.toIntOrNull() ?: return null }
+        val sequence = number.ifEmpty { "0" }.toIntOrNull() ?: return null
+        return core + rank + sequence
     }
 }

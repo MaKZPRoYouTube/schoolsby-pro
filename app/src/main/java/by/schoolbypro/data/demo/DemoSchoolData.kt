@@ -36,7 +36,11 @@ object DemoSchoolData {
 
     fun quarters(today: LocalDate = LocalDate.now()): List<QuarterTab> {
         val cal = BelarusSchoolCalendar.getStatus(today = today, className = DEMO_CLASS_NAME)
-        val activeIdx = (cal.quarterNumber ?: cal.nextQuarterNumber ?: 2).coerceIn(1, 4)
+        // Between terms the diary opens on the last lessons, not on a future term.
+        val activeIdx = cal.quarterNumber ?: when (val next = cal.nextQuarterNumber) {
+            null, 1 -> 4
+            else -> next - 1
+        }
         return (1..4).map { q ->
             QuarterTab(
                 id = "demo_q$q",
@@ -60,33 +64,33 @@ object DemoSchoolData {
     }
 
     /**
-     * Returns weeks for a quarter sorted newest-first (`weeks[0]` = current/latest week, `weeks[1..3]` = past weeks).
+     * Up to four weeks, newest first. At the start of a term the history can be shorter.
      * Marks are intentionally arranged so week 0 starts around ~7.80 GPA and climbs progressively to ~8.85 as weeks 1..3 stream in.
      */
     fun getWeeksForQuarter(
         quarterId: String,
         today: LocalDate = LocalDate.now()
     ): List<WeekEntry> {
-        val currentMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val qNum = resolveQuarterNumber(quarterId)
-        val isCurrentQuarter = quarters(today).firstOrNull { it.isCurrent }?.id == quarterId
-
-        val baseMonday = if (isCurrentQuarter) {
-            currentMonday
-        } else {
-            val cal = BelarusSchoolCalendar.getStatus(today = today, className = DEMO_CLASS_NAME)
-            val currentQ = (cal.quarterNumber ?: cal.nextQuarterNumber ?: 2).coerceIn(1, 4)
-            currentMonday.minusWeeks(((currentQ - qNum) * 9L).coerceAtLeast(1L))
+        val range = requireNotNull(BelarusSchoolCalendar.getQuarterDateRange(
+            qNum, today, BelarusSchoolCalendar.extractGradeLevel(DEMO_CLASS_NAME)
+        ))
+        // The demo timetable runs Monday–Friday. A term may start on a weekend.
+        val firstLesson = if (range.start.dayOfWeek.value > 5) {
+            range.start.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
+        } else range.start
+        val baseMonday = today.coerceIn(firstLesson, range.endInclusive)
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weeks = (0..3).mapNotNull { offset ->
+            val monday = baseMonday.minusWeeks(offset.toLong())
+            if (monday.plusDays(4) < firstLesson) return@mapNotNull null
+            val days = buildDaysForWeek(monday, offset, qNum).filter { LocalDate.parse(it.dateIso) in range }
+            if (days.isEmpty()) null else monday to days
         }
-
-        // Build 4 weeks (offset 0, -1, -2, -3)
-        return (0..3).map { offset ->
-            val weekMon = baseMonday.minusWeeks(offset.toLong())
-            val prevMon = if (offset < 3) weekMon.minusWeeks(1) else null
-            val nextMon = if (offset > 0) weekMon.plusWeeks(1) else null
+        return weeks.mapIndexed { offset, (weekMon, days) ->
+            val prevMon = weeks.getOrNull(offset + 1)?.first
+            val nextMon = weeks.getOrNull(offset - 1)?.first
             val weekId = "${DEMO_PUPIL_ID}_${quarterId}_$weekMon"
-
-            val days = buildDaysForWeek(weekMon, offset, qNum)
             WeekEntry(
                 weekId = weekId,
                 weekDate = weekMon,

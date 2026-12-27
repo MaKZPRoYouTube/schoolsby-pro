@@ -19,6 +19,29 @@ class DiaryContainerParserTest {
         assertEquals(listOf("92", "93", "94", "95"), container.quarters.map { it.id })
         assertTrue(container.quarters.first { it.id == "92" }.isCurrent)
         assertFalse(container.quarters.first { it.id == "93" }.isCurrent)
+        assertFalse(container.hasInferredIds)
+    }
+
+    @Test
+    fun `archive links outside a complete menu do not displace the current year`() {
+        val archive = """<a class="active" href="/pupil/1000001/dnevnik/quarter/88">Archive</a>"""
+        val result = DiaryContainerParser.parse(loadFixture("dnevnik_outer_response.html") + archive)
+        assertEquals(listOf("92", "93", "94", "95"), result.quarters.map { it.id })
+        assertEquals("92", result.quarters.single { it.isCurrent }.id)
+    }
+
+    @Test
+    fun `mixed years and an isolated archive link are not usable menus`() {
+        val links = (91..95).map { """<a href="/pupil/501/dnevnik/quarter/$it">$it</a>""" }
+        assertTrue(DiaryContainerParser.parse(links.first()).quarters.isEmpty())
+        assertTrue(DiaryContainerParser.parse(links.joinToString("")).quarters.isEmpty())
+    }
+
+    @Test
+    fun `a response without quarter ids does not invent a replacement menu`() {
+        val result = DiaryContainerParser.parse("<div></div>", "https://schools.by/pupil/501/dnevnik")
+        assertEquals("501", result.pupilId)
+        assertTrue(result.quarters.isEmpty())
     }
 
     @Test
@@ -64,5 +87,6 @@ class DiaryContainerParserTest {
         assertEquals("501", container.pupilId)
         assertEquals(listOf("92", "93", "94", "95"), container.quarters.map { it.id })
         assertTrue(container.quarters[1].isCurrent)
+        assertTrue(container.hasInferredIds)
     }
 }

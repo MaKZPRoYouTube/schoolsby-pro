@@ -438,7 +438,7 @@ object SchoolsByTlsSupport {
                     val location = resp.header("Location")?.trim()
                     if (!location.isNullOrBlank()) FetchOutcome.Redirect(location) else FetchOutcome.Failed
                 } else if (code in 200..299) {
-                    val bodyStream = resp.body?.byteStream() ?: return@use FetchOutcome.Failed
+                    val bodyStream = resp.body.byteStream()
                     FetchOutcome.Body(readBounded(bodyStream, MAX_AIA_RESPONSE_BYTES))
                 } else {
                     FetchOutcome.Failed

@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +32,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,13 +41,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +64,7 @@ import by.schoolbypro.ui.components.openExternalUrl
 import by.schoolbypro.ui.components.rememberFilledLayerBackdrop
 import by.schoolbypro.ui.components.rememberHeaderCollapseFraction
 import by.schoolbypro.ui.components.rememberTopBarFallbackClearance
+import by.schoolbypro.ui.components.sanitizeHttpUrl
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.InterFontFamily
@@ -76,7 +76,8 @@ import by.schoolbypro.ui.components.LocalAmbientBackdrop
 import by.schoolbypro.ui.components.LocalGlassContentBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,8 +138,8 @@ fun NewsScreen(
                 Box(
                     modifier = Modifier
                         .layerBackdrop(newsLayerBackdrop)
-                        .fillMaxSize()
                         .widthIn(max = 640.dp)
+                        .fillMaxSize()
                         .align(Alignment.TopCenter)
                         .padding(
                             start = density.horizontalPadding,
@@ -148,35 +149,25 @@ fun NewsScreen(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                  Column(verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)) {
-                    if (uiState.verificationNeeded) {
-                        VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
-                    }
-                    uiState.errorRes?.let { errorRes ->
-                        GlassCard {
-                            Text(
-                                text = stringResource(errorRes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(density.cardPadding)
-                            )
+                    Column(
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = density.sectionSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)
+                    ) {
+                        if (uiState.verificationNeeded) {
+                            VerificationNeededBanner(onVerify = { viewModel.requestVerification() })
                         }
+                        uiState.errorRes?.let { NewsErrorCard(it) }
+                        EmptyStateIllustrationCard(
+                            imageRes = R.drawable.img_empty_news_1797074169106,
+                            isLoading = uiState.isRefreshing,
+                            title = stringResource(if (uiState.isRefreshing) R.string.news_loading else R.string.empty_news_title),
+                            subtitle = stringResource(R.string.empty_news_subtitle),
+                            actionLabel = stringResource(R.string.common_refresh),
+                            onAction = { viewModel.refresh() }
+                        )
                     }
-                    EmptyStateIllustrationCard(
-                        imageRes = R.drawable.img_empty_news_1797074169106,
-                        isLoading = uiState.isRefreshing,
-                        title = if (uiState.isRefreshing) {
-                            stringResource(R.string.news_loading)
-                        } else {
-                            stringResource(R.string.empty_news_title)
-                        },
-                        subtitle = stringResource(R.string.empty_news_subtitle),
-                        actionLabel = if (!uiState.isRefreshing) stringResource(R.string.common_refresh) else null,
-                        onAction = if (!uiState.isRefreshing) {
-                            { viewModel.refresh(silent = false) }
-                        } else null
-                    )
-                  }
                 }
             } else {
                 PullToRefreshBox(
@@ -197,9 +188,9 @@ fun NewsScreen(
                     state = listState,
                     modifier = Modifier
                         .layerBackdrop(newsLayerBackdrop)
-                        .then(if (topBarHaze != null) Modifier.haze(topBarHaze) else Modifier)
-                        .fillMaxSize()
+                        .hazeSource(topBarHaze)
                         .widthIn(max = 640.dp)
+                        .fillMaxSize()
                         .align(Alignment.TopCenter),
                     contentPadding = PaddingValues(
                         start = density.horizontalPadding,
@@ -223,19 +214,10 @@ fun NewsScreen(
                     }
 
                     uiState.errorRes?.let { errorRes ->
-                        item(key = "news_error") {
-                            GlassCard {
-                                Text(
-                                    text = stringResource(errorRes),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(density.cardPadding)
-                                )
-                            }
-                        }
+                        item(key = "news_error") { NewsErrorCard(errorRes) }
                     }
 
-                    itemsIndexed(news, key = { index, it -> "${index}_${it.id}" }) { _, item ->
+                    items(news, key = { "article:${it.id}" }) { item ->
                         GlassCard(
                             modifier = if (appearance.reduceMotion) Modifier else Modifier.animateItem()
                         ) {
@@ -264,13 +246,16 @@ fun NewsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (!item.url.isNullOrBlank()) {
+                                val destination = remember(item.url) {
+                                    item.url?.let { sanitizeHttpUrl(it, requireHttps = true)?.toHttpUrl() }
+                                }
+                                if (destination != null) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Box(
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .clickable(
-                                                onClick = { openExternalUrl(context, item.url) },
+                                                onClick = { openExternalUrl(context, destination.toString()) },
                                                 role = androidx.compose.ui.semantics.Role.Button
                                             ),
                                         contentAlignment = Alignment.CenterStart
@@ -283,7 +268,8 @@ fun NewsScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "schools.by",
+                                                text = destination.host,
+                                                modifier = Modifier.weight(1f, fill = false),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.SemiBold
@@ -353,6 +339,7 @@ fun NewsScreen(
                         LiquidGlassIconButton(
                             onClick = { viewModel.refresh() },
                             icon = AppIcons.Refresh,
+                            modifier = Modifier.testTag("news_refresh_button"),
                             contentDescription = stringResource(R.string.common_refresh),
                             isLoading = uiState.isRefreshing,
                             hazeState = topBarHaze
@@ -380,5 +367,17 @@ fun NewsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun NewsErrorCard(@androidx.annotation.StringRes errorRes: Int) {
+    GlassCard {
+        Text(
+            text = stringResource(errorRes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(LocalUiDensity.current.cardPadding)
+        )
     }
 }

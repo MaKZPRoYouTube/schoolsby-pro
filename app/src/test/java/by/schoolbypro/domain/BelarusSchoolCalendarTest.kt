@@ -8,6 +8,32 @@ import org.junit.Test
 import java.time.LocalDate
 
 class BelarusSchoolCalendarTest {
+    @Test
+    fun `graduation countdown ends when summer begins`() {
+        for (grade in listOf("9А", "11Б", "10В")) {
+            val last = LocalDate.of(2027, 6, if (grade == "10В") 5 else 11)
+            val status = BelarusSchoolCalendar.getStatus(last, grade)
+            assertEquals(1L, status.daysRemaining)
+            assertEquals(LocalDate.of(2027, 9, 1), status.nextQuarterStart)
+            assertEquals(2L, BelarusSchoolCalendar.getStatus(last.minusDays(1), grade).daysRemaining)
+            val summer = BelarusSchoolCalendar.getStatus(last.plusDays(1), grade)
+            assertEquals(BelarusSchoolCalendar.AcademicPhase.SUMMER_HOLIDAYS, summer.phase)
+            assertEquals(last.plusDays(1), summer.phaseStart)
+        }
+    }
+
+    @Test
+    fun `winter break continues across New Year until third quarter`() {
+        val firstDay = LocalDate.of(2027, 1, 11)
+        for (days in 1L..17L) {
+            val status = BelarusSchoolCalendar.getStatus(firstDay.minusDays(days), "7А")
+            assertEquals(BelarusSchoolCalendar.HolidayType.WINTER, status.holidayType)
+            assertEquals(days, status.daysRemaining)
+            assertEquals(firstDay, status.nextQuarterStart)
+        }
+        assertEquals(3, BelarusSchoolCalendar.getStatus(firstDay, "7А").quarterNumber)
+    }
+
 
     @Test
     fun `extracts grade level from class name`() {
@@ -68,6 +94,18 @@ class BelarusSchoolCalendarTest {
         assertTrue(BelarusSchoolCalendar.is10thGradeDpySubject("Допризывная и медицинская подготовка"))
         assertTrue(BelarusSchoolCalendar.is10thGradeDpySubject("ДПЮ"))
         assertFalse(BelarusSchoolCalendar.is10thGradeDpySubject("Математика"))
+    }
+
+    @Test
+    fun `first week starting in August allows paging forward and back within Q1`() {
+        for (year in 2025..2032) {
+            val first = LocalDate.of(year, 9, 1).with(java.time.DayOfWeek.MONDAY)
+            val second = first.plusWeeks(1)
+            assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(second, 1, first))
+            assertTrue(BelarusSchoolCalendar.doesWeekOverlapQuarter(first, 1, second))
+            assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(first.minusWeeks(1), 1, first))
+            assertFalse(BelarusSchoolCalendar.doesWeekOverlapQuarter(first.minusYears(1), 1, first))
+        }
     }
 
     @Test

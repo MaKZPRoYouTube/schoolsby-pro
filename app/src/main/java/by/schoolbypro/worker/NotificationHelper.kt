@@ -8,13 +8,20 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import by.schoolbypro.R
+import by.schoolbypro.SchoolByApplication
+import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.domain.model.NewMarkEvent
+import by.schoolbypro.formatDiaryDay
+import by.schoolbypro.scholarLocale
 import by.schoolbypro.ui.MainActivity
+import java.util.Locale
 
 object NotificationHelper {
 
@@ -31,45 +38,66 @@ object NotificationHelper {
     const val TARGET_TAB_DIARY = "diary"
 
     fun createNotificationChannel(context: Context) {
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        prepareChannel(context)
+    }
 
-        // Channel names are frozen at creation time by the system. Create only once
-        // instead of rewriting them on every dispatch.
-        if (notificationManager.getNotificationChannel(CHANNEL_ID) != null) return
-
-        val group = NotificationChannelGroup(
-            CHANNEL_GROUP_ID,
-            context.getString(R.string.notif_group_name)
-        )
-        notificationManager.createNotificationChannelGroup(group)
-
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.notif_channel_name),
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = context.getString(R.string.notif_channel_desc)
-            this.group = CHANNEL_GROUP_ID
-            enableVibration(false)
+    // Startup, a language change and WorkManager can race. Read the latest preference
+    // under the same lock and use one resource configuration for the entire message.
+    @Synchronized
+    private fun prepareChannel(context: Context): Context {
+        val app = context.applicationContext
+        val language = (app as? SchoolByApplication)?.sessionStorage?.getLanguageCode() ?: LANGUAGE_SYSTEM
+        val locale = app.resources.configuration.scholarLocale(language)
+        val localized = app.createConfigurationContext(Configuration().apply { setLocale(locale) })
+        val manager = app.getSystemService(NotificationManager::class.java)!!
+        val name = localized.getString(R.string.notif_channel_name)
+        val description = localized.getString(R.string.notif_channel_desc)
+        val groupName = localized.getString(R.string.notif_group_name)
+        val group = manager.notificationChannelGroups.firstOrNull { it.id == CHANNEL_GROUP_ID }
+        // A new group object cannot carry the system-only blocked flag. Defer its
+        // rename until the next registration after the user unblocks it.
+        val blocked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && group?.isBlocked == true
+        if (!blocked && group?.name != groupName) {
+            manager.createNotificationChannelGroup(NotificationChannelGroup(CHANNEL_GROUP_ID, groupName))
         }
-        notificationManager.createNotificationChannel(channel)
+
+        // Re-register with the same IDs. Only change labels on an existing channel;
+        // its importance, sound, vibration and the user's block must survive translation.
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        if (existing == null || existing.name != name || existing.description != description) {
+            val channel = existing ?: NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                this.group = CHANNEL_GROUP_ID
+                enableVibration(false)
+            }
+            channel.name = name
+            channel.description = description
+            manager.createNotificationChannel(channel)
+        }
+        return localized
     }
 
     fun showNewMarksNotification(context: Context, newMarks: List<NewMarkEvent>): Boolean {
         if (newMarks.isEmpty()) return false
+        return postMarks(prepareChannel(context), newMarks)
+    }
+
+    private fun postMarks(context: Context, newMarks: List<NewMarkEvent>): Boolean {
         if (!canPostNotifications(context)) {
             Log.d(TAG, "Skipping notification dispatch: notifications disabled or permission missing")
             return false
         }
 
-        createNotificationChannel(context)
-
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
 
+        // App-wide permission can still be granted when this channel or group is muted.
+        val channel = notificationManager.getNotificationChannel(CHANNEL_ID) ?: return false
+        if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && channel.group != null &&
+            notificationManager.getNotificationChannelGroup(channel.group)?.isBlocked == true
+        ) return false
+
         val firstMark = newMarks.first()
-        val isTest = newMarks.size == 1 && firstMark.isTest
         val title = if (newMarks.size == 1) {
             context.getString(R.string.notif_single_mark_title, firstMark.subject, firstMark.markDisplay)
         } else {
@@ -77,20 +105,18 @@ object NotificationHelper {
         }
 
         val todayLabel = context.getString(R.string.notif_today_default)
+        val testMarkText = context.getString(R.string.notif_test_mark_text)
+        val locale = context.resources.configuration.locales[0]
         fun lineFor(mark: NewMarkEvent): String =
-            "${mark.dayLabel ?: todayLabel}: ${mark.subject} — ${mark.markDisplay}"
+            resolveMarkText(mark, locale, todayLabel, testMarkText)
 
-        val text = when {
-            newMarks.size == 1 -> resolveSingleMarkText(
-                isTest = isTest,
-                testMarkText = context.getString(R.string.notif_test_mark_text),
-                todayLabel = todayLabel,
-                event = firstMark
-            )
-            else -> newMarks.take(3).joinToString(", ") { "${it.subject}: ${it.markDisplay}" }
+        val text = if (newMarks.size == 1) {
+            lineFor(firstMark)
+        } else {
+            newMarks.take(3).joinToString(", ") { "${it.subject}: ${it.markDisplay}" }
         }
 
-        val style: NotificationCompat.Style = if (newMarks.size == 1 || isTest) {
+        val style: NotificationCompat.Style = if (newMarks.size == 1) {
             NotificationCompat.BigTextStyle().bigText(text)
         } else {
             // `apply` cannot be used here: InboxStyle declares its own `apply(builder)`
@@ -152,7 +178,7 @@ object NotificationHelper {
      * [NotificationManagerCompat.areNotificationsEnabled]) is the only gate.
      */
     fun isNotificationPermissionGranted(context: Context): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
@@ -165,26 +191,27 @@ object NotificationHelper {
     }
 
     fun sendTestNotification(context: Context): Boolean {
+        val localized = prepareChannel(context)
         val testMarks = listOf(
             NewMarkEvent(
-                subject = context.getString(R.string.notif_test_subject),
+                subject = localized.getString(R.string.notif_test_subject),
                 grade = 9,
                 dayLabel = null,
                 markDisplay = "9",
                 isTest = true
             )
         )
-        return showNewMarksNotification(context, testMarks)
+        return postMarks(localized, testMarks)
     }
 
-    internal fun resolveSingleMarkText(
-        isTest: Boolean,
-        testMarkText: String,
+    internal fun resolveMarkText(
+        event: NewMarkEvent,
+        locale: Locale,
         todayLabel: String,
-        event: NewMarkEvent
-    ): String = if (isTest) {
-        testMarkText
-    } else {
-        "${event.dayLabel ?: todayLabel}: ${event.subject} — ${event.markDisplay}"
+        testMarkText: String
+    ): String {
+        if (event.isTest) return testMarkText
+        val day = formatDiaryDay(event.dateIso, event.dayLabel, locale) ?: todayLabel
+        return "$day: ${event.subject} — ${event.markDisplay}"
     }
 }
