@@ -29,15 +29,20 @@ import by.schoolbypro.worker.DiarySyncWorker
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +83,7 @@ class RepositorySyncTest {
 
     @After
     fun tearDown() {
+        repository.expireSession()
         database.close()
     }
 
@@ -289,6 +295,84 @@ class RepositorySyncTest {
         assertTrue(result.isSuccess)
         assertTrue(result.getOrThrow().isEmpty())
         assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+    }
+
+    @Test
+    fun `a cancelled prefetch finishing late cannot hide the next refresh indicator`() = runTest(timeout = 15.seconds) {
+        seedQuarter()
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null).copy(nextWeekDate = null))
+        val first = CompletableDeferred<Job>()
+        val second = CompletableDeferred<Job>()
+        val finishFirst = CompletableDeferred<Unit>()
+        val finishSecond = CompletableDeferred<Unit>()
+        remote.onProfileRequest = {
+            val request = currentCoroutineContext().job
+            if (first.complete(request)) {
+                // Simulate a network call that returns after cancellation.
+                withContext(NonCancellable) { finishFirst.await() }
+            } else {
+                second.complete(request)
+                finishSecond.await()
+            }
+        }
+        try {
+            repository.syncDiary(force = true).getOrThrow()
+            val oldJob = first.await()
+            repository.syncDiary(force = true).getOrThrow()
+            val newJob = second.await()
+            finishFirst.complete(Unit)
+            oldJob.join()
+            assertTrue(oldJob.isCancelled)
+            assertTrue(repository.isPrefetchingWeeksFlow.value)
+            finishSecond.complete(Unit)
+            newJob.join()
+            assertFalse(repository.isPrefetchingWeeksFlow.value)
+        } finally {
+            finishFirst.complete(Unit)
+            finishSecond.complete(Unit)
+        }
+    }
+
+    @Test
+    fun `prefetch ignores a repeated next week and still saves missing history`() = runTest(timeout = 15.seconds) {
+        seedQuarter()
+        val monday = LocalDate.of(2020, 9, 14)
+        val previous = monday.minusWeeks(1)
+        val current = week(monday, previous)
+        val repeated = current.copy(days = listOf(DayEntry("Empty", emptyList(), monday.toString())))
+        remote.weekResults[null] = Result.success(current)
+        remote.weekResults[monday.plusWeeks(1)] = Result.success(repeated)
+        remote.weekResults[previous] = Result.success(week(previous, null))
+        val prefetch = CompletableDeferred<Job>()
+        remote.onProfileRequest = { prefetch.complete(currentCoroutineContext().job) }
+
+        repository.syncDiary(force = true).getOrThrow()
+        prefetch.await().join()
+        val days = repository.getAllDaysWithLessons("93").first()
+        assertEquals(listOf(previous.toString(), monday.toString()), days.map { it.dateIso })
+        assertEquals(listOf("9", "9"), days.map { it.lessons.single().mark })
+        assertEquals(listOf(9, 9), repository.getSubjectSummaries("93").first().single().grades)
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+    }
+
+    @Test
+    fun `a failed demo quarter refresh preserves the previous timetable`() = runTest {
+        storage.setDemoMode(true)
+        val quarter = "demo_q1"
+        val day = DayEntryEntity("cached", quarter, "2026-09-07", "Понедельник", 0, "2026-09-07")
+        database.diaryDao().insertDays(listOf(day))
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_demo BEFORE INSERT ON lessons BEGIN SELECT RAISE(ABORT, 'demo write error'); END"
+        )
+        val error = runCatching { repository.syncAllWeeksForQuarter(quarter).getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("demo write error"))
+        assertEquals(listOf(day), database.diaryDao().getAllDaysForQuarter(quarter).first())
+        assertEquals(0L, storage.storedLastSync)
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_demo")
+        repository.syncAllWeeksForQuarter(quarter).getOrThrow()
+        val saved = database.diaryDao().getAllDaysForQuarter(quarter).first()
+        assertTrue(saved.isNotEmpty() && day !in saved)
+        assertTrue(storage.storedLastSync > 0L)
     }
 
     @Test
@@ -702,6 +786,7 @@ class RepositorySyncTest {
         var containerResult: Result<DiaryContainer> = Result.failure(IOException("unused"))
         var termResult: Result<List<TermMarkItem>> = Result.failure(IOException("unused"))
         var onTermRequest: suspend () -> Unit = {}
+        var onProfileRequest: suspend () -> Unit = {}
         var onWeekRequest: () -> Unit = {}
         var requestedQuarter: String? = null
 
@@ -710,8 +795,10 @@ class RepositorySyncTest {
         override suspend fun login(username: String, password: String): Result<LoginResult> =
             loginResult
 
-        override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> =
-            Result.failure(IOException("unused"))
+        override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> {
+            onProfileRequest()
+            return Result.failure(IOException("unused"))
+        }
 
         override suspend fun getDiaryContainer(subdomain: String, pupilId: String): Result<DiaryContainer> = containerResult
 

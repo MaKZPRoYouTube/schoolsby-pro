@@ -32,6 +32,7 @@ import by.schoolbypro.domain.model.SubjectSummary
 import by.schoolbypro.forecast.GradeForecastCalculator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -117,9 +118,9 @@ class SchoolsByRepositoryImpl(
     private val termMarkDao = database.termMarkDao()
 
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefetchLock = Any()
     private var backgroundPrefetchJob: Job? = null
     private var backgroundTermMarksJob: Job? = null
-    private val prefetchGeneration = AtomicLong(0L)
     private val sessionGeneration = AtomicLong(0L)
 
     private val _currentWeek = MutableStateFlow<LoadedWeek?>(null)
@@ -296,11 +297,41 @@ class SchoolsByRepositoryImpl(
         return result.map { Unit }
     }
 
+    private fun replacePrefetch(next: Job?) {
+        val previous = synchronized(prefetchLock) {
+            val old = backgroundPrefetchJob
+            backgroundPrefetchJob = next
+            _isPrefetchingWeeks.value = next != null
+            old
+        }
+        previous?.cancel()
+    }
+
+    private fun startWeekPrefetch(fetch: suspend () -> Unit) {
+        val job = repoScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                fetch()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // Optional history must not interrupt the already loaded week.
+            }
+        }
+        replacePrefetch(job)
+        // This also runs when cancelled before the coroutine starts. A late
+        // completion from a replaced request must not hide its successor.
+        job.invokeOnCompletion {
+            synchronized(prefetchLock) {
+                if (backgroundPrefetchJob === job) {
+                    backgroundPrefetchJob = null
+                    _isPrefetchingWeeks.value = false
+                }
+            }
+        }
+        job.start()
+    }
+
     private fun cancelActiveBackgroundWork() {
-        prefetchGeneration.incrementAndGet()
-        backgroundPrefetchJob?.cancel()
-        backgroundPrefetchJob = null
-        _isPrefetchingWeeks.value = false
+        replacePrefetch(null)
         backgroundTermMarksJob?.cancel()
         backgroundTermMarksJob = null
     }
@@ -705,49 +736,31 @@ class SchoolsByRepositoryImpl(
         recalculateSummaries(pupilId, effectiveQuarterId)
 
         if (weekDate == null) {
-            backgroundPrefetchJob?.cancel()
-            prefetchGeneration.incrementAndGet()
-            backgroundPrefetchJob = repoScope.launch {
-                // The flag is raised inside the job: a coroutine cancelled before its first
-                // suspension point never enters try/finally, so raising it outside would leak
-                // a permanent "loading" state.
-                _isPrefetchingWeeks.value = true
-                try {
-                    if (!sessionStorage.isLoggedIn()) return@launch
-                    if (sessionStorage.getClassName().isNullOrBlank()) {
-                        refreshProfile()
-                    }
-                    val today = LocalDate.now()
-                    val hasFutureDayInCurrentWeek = week.days.any { day ->
-                        val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                        date != null && date.isAfter(today) && day.lessons.isNotEmpty()
-                    }
-                    val nextDate = week.nextWeekDate
-                    if (!hasFutureDayInCurrentWeek && nextDate != null) {
-                        delay(300)
-                        if (!sessionStorage.isLoggedIn()) return@launch
-                        fetchDiaryWeek(subdomain, pupilId, effectiveQuarterId, nextDate).onSuccess { nextWeek ->
-                            val nextKey = extractCanonicalWeekKey(nextWeek, nextDate)
-                            syncMutex.withLock {
-                                if (!sessionStorage.isLoggedIn()) return@withLock
-                                val newKeys = saveWeekData(effectiveQuarterId, nextKey, nextWeek, subdomain, knownGradeKeysForPrefetch, mutableListOf())
-                                if (newKeys.isNotEmpty()) sessionStorage.addUnseenNewMarkKeys(newKeys)
-                                recalculateSummaries(pupilId, effectiveQuarterId)
-                            }
+            startWeekPrefetch {
+                if (!sessionStorage.isLoggedIn()) return@startWeekPrefetch
+                if (sessionStorage.getClassName().isNullOrBlank()) refreshProfile()
+                val today = LocalDate.now()
+                val hasFutureDayInCurrentWeek = week.days.any { day ->
+                    val date = day.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    date != null && date.isAfter(today) && day.lessons.isNotEmpty()
+                }
+                val nextDate = week.nextWeekDate
+                if (!hasFutureDayInCurrentWeek && nextDate != null) {
+                    delay(300)
+                    if (!sessionStorage.isLoggedIn()) return@startWeekPrefetch
+                    fetchDiaryWeek(subdomain, pupilId, effectiveQuarterId, nextDate).onSuccess { nextWeek ->
+                        val nextKey = extractCanonicalWeekKey(nextWeek, nextDate)
+                        if (nextKey == currentWeekKey) return@onSuccess
+                        syncMutex.withLock {
+                            if (!sessionStorage.isLoggedIn()) return@startWeekPrefetch
+                            val newKeys = saveWeekData(effectiveQuarterId, nextKey, nextWeek, subdomain, knownGradeKeysForPrefetch, mutableListOf())
+                            if (newKeys.isNotEmpty()) sessionStorage.addUnseenNewMarkKeys(newKeys)
+                            recalculateSummaries(pupilId, effectiveQuarterId)
                         }
                     }
-                    syncPastWeeksOfQuarter(
-                        subdomain = subdomain,
-                        pupilId = pupilId,
-                        quarterId = effectiveQuarterId,
-                        initialPrevDate = week.prevWeekDate,
-                        currentCanonicalKey = currentWeekKey,
-                        holdLockPerWeek = true
-                    )
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                } finally {
-                    _isPrefetchingWeeks.value = false
+                }
+                week.prevWeekDate?.let { prevDate ->
+                    syncPastWeeksOfQuarter(subdomain, pupilId, effectiveQuarterId, prevDate, currentWeekKey)
                 }
             }
         }
@@ -834,32 +847,15 @@ class SchoolsByRepositoryImpl(
         _currentWeek.value = LoadedWeek(effectiveQuarterId, firstKey, firstWeek)
         recalculateSummaries(pupilId, effectiveQuarterId)
 
-        backgroundPrefetchJob?.cancel()
-        prefetchGeneration.incrementAndGet()
-        backgroundPrefetchJob = repoScope.launch {
-            _isPrefetchingWeeks.value = true
-            try {
-                for (pastWeek in weeks.drop(1)) {
-                    delay(1100)
-                    if (!sessionStorage.isLoggedIn() || !sessionStorage.isDemoMode()) return@launch
-                    val weekKey = extractCanonicalWeekKey(pastWeek, pastWeek.weekDate)
-                    syncMutex.withLock {
-                        if (!sessionStorage.isLoggedIn() || !sessionStorage.isDemoMode()) return@withLock
-                        saveWeekData(
-                            quarterId = effectiveQuarterId,
-                            weekKey = weekKey,
-                            week = pastWeek,
-                            subdomain = subdomain,
-                            existingGradeKeys = emptySet(),
-                            newMarkEvents = mutableListOf()
-                        )
-                        recalculateSummaries(pupilId, effectiveQuarterId)
-                    }
+        startWeekPrefetch {
+            for (pastWeek in weeks.drop(1)) {
+                delay(1100)
+                val weekKey = extractCanonicalWeekKey(pastWeek, pastWeek.weekDate)
+                syncMutex.withLock {
+                    if (!sessionStorage.isLoggedIn() || !sessionStorage.isDemoMode()) return@startWeekPrefetch
+                    saveWeekData(effectiveQuarterId, weekKey, pastWeek, subdomain, emptySet(), mutableListOf())
+                    recalculateSummaries(pupilId, effectiveQuarterId)
                 }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-            } finally {
-                _isPrefetchingWeeks.value = false
             }
         }
 
@@ -989,14 +985,11 @@ class SchoolsByRepositoryImpl(
         if (sessionStorage.isDemoMode()) {
             val subdomain = sessionStorage.getSubdomain() ?: DemoSchoolData.DEMO_SUBDOMAIN
             val cachedQuarters = diaryDao.getQuarters(pupilId).firstOrNull().orEmpty()
-            val effectiveQuarterId = cachedQuarters.find { it.id == quarterId }?.id ?: quarterId
-            val weeks = DemoSchoolData.getWeeksForQuarter(effectiveQuarterId)
-            diaryDao.replaceQuarterWeeks(effectiveQuarterId, emptyList(), emptyList())
-            weeks.forEach { week ->
-                delay(350)
-                val key = extractCanonicalWeekKey(week, week.weekDate)
-                saveWeekData(effectiveQuarterId, key, week, subdomain, emptySet(), mutableListOf())
+            val effectiveQuarterId = resolveQuarterId(quarterId, cachedQuarters)
+            val weeks = DemoSchoolData.getWeeksForQuarter(effectiveQuarterId).map { week ->
+                extractCanonicalWeekKey(week, week.weekDate) to week
             }
+            replaceQuarterData(effectiveQuarterId, subdomain, weeks)
             recalculateSummaries(pupilId, effectiveQuarterId)
             sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
             return@withLock Result.success(Unit)
@@ -1039,87 +1032,59 @@ class SchoolsByRepositoryImpl(
             prevDate = nextPrev
         }
 
-        // One transaction: cancellation or process death between the delete and
-        // the inserts must not leave the cached quarter empty or half-written.
-        // saveWeekData joins this transaction (Room @Transaction methods nest);
-        // only callers that report new marks update preferences after commit. Summaries are
-        // recalculated afterwards: recalculateSummaries reads through a Flow,
-        // which must not run inside the transaction.
-        database.withTransaction {
-            diaryDao.replaceQuarterWeeks(effectiveQuarterId, emptyList(), emptyList())
-            fetchedWeeks.forEach { (key, week) ->
-                saveWeekData(effectiveQuarterId, key, week, subdomain, emptySet(), mutableListOf())
-            }
-        }
+        replaceQuarterData(effectiveQuarterId, subdomain, fetchedWeeks)
         recalculateSummaries(pupilId, effectiveQuarterId)
         sessionStorage.setLastSyncTimestamp(System.currentTimeMillis())
         sessionStorage.clearVerificationPause()
         return@withLock Result.success(Unit)
     }
 
+    // Keep the old quarter intact until all weeks are written. Summaries use a
+    // Room Flow, so callers recalculate those after the transaction commits.
+    private suspend fun replaceQuarterData(
+        quarterId: String,
+        subdomain: String,
+        weeks: List<Pair<String, WeekEntry>>
+    ) = database.withTransaction {
+        diaryDao.replaceQuarterWeeks(quarterId, emptyList(), emptyList())
+        weeks.forEach { (key, week) ->
+            saveWeekData(quarterId, key, week, subdomain, emptySet(), mutableListOf())
+        }
+    }
+
     private suspend fun syncPastWeeksOfQuarter(
         subdomain: String,
         pupilId: String,
         quarterId: String,
-        initialPrevDate: LocalDate?,
-        currentCanonicalKey: String? = null,
-        holdLockPerWeek: Boolean = false
+        initialPrevDate: LocalDate,
+        currentCanonicalKey: String
     ) {
         var prevDate = initialPrevDate
         val loadedWeekIds = diaryDao.getLoadedWeekIds(quarterId).toMutableSet()
-        val visitedKeys = mutableSetOf<String>()
-        if (currentCanonicalKey != null) visitedKeys.add(currentCanonicalKey)
-        var safetyCounter = 0
-
-        while (prevDate != null && safetyCounter < 12) {
+        val visitedKeys = mutableSetOf(currentCanonicalKey)
+        repeat(12) {
             if (!sessionStorage.isLoggedIn()) return
-            safetyCounter++
             val weekDateStr = prevDate.toString()
-            if (!loadedWeekIds.contains(weekDateStr)) {
-                delay(400)
-                if (!sessionStorage.isLoggedIn()) return
-                val result = fetchDiaryWeek(subdomain, pupilId, quarterId, prevDate)
-                if (result.isSuccess) {
-                    val pastWeek = result.getOrThrow()
-                    val canonicalKey = extractCanonicalWeekKey(pastWeek, prevDate)
-
-                    if (visitedKeys.contains(canonicalKey)) break
-
-                    visitedKeys.add(canonicalKey)
-                    loadedWeekIds.add(canonicalKey)
-                    loadedWeekIds.add(weekDateStr)
-
-                    if (holdLockPerWeek) {
-                        syncMutex.withLock {
-                            if (!sessionStorage.isLoggedIn()) return@withLock
-                            saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
-                            recalculateSummaries(pupilId, quarterId)
-                        }
-                    } else {
-                        saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
-                        recalculateSummaries(pupilId, quarterId)
-                    }
-
-                    val nextPrev = pastWeek.prevWeekDate
-                    if (nextPrev == null || nextPrev >= prevDate || (pastWeek.weekDate != null && nextPrev >= pastWeek.weekDate)) {
-                        break
-                    }
-                    prevDate = nextPrev
-                } else {
-                    break
-                }
-            } else {
+            if (weekDateStr in loadedWeekIds) {
                 prevDate = prevDate.minusWeeks(1)
+                return@repeat
             }
-        }
-        if (holdLockPerWeek) {
+            delay(400)
+            if (!sessionStorage.isLoggedIn()) return
+            val pastWeek = fetchDiaryWeek(subdomain, pupilId, quarterId, prevDate).getOrNull() ?: return
+            val canonicalKey = extractCanonicalWeekKey(pastWeek, prevDate)
+            if (!visitedKeys.add(canonicalKey)) return
+            loadedWeekIds.add(canonicalKey)
+            loadedWeekIds.add(weekDateStr)
+
             syncMutex.withLock {
-                if (sessionStorage.isLoggedIn()) {
-                    recalculateSummaries(pupilId, quarterId)
-                }
+                if (!sessionStorage.isLoggedIn()) return
+                saveWeekData(quarterId, canonicalKey, pastWeek, subdomain, emptySet(), mutableListOf())
+                recalculateSummaries(pupilId, quarterId)
             }
-        } else {
-            recalculateSummaries(pupilId, quarterId)
+            val earlier = pastWeek.prevWeekDate ?: return
+            if (earlier >= prevDate || (pastWeek.weekDate != null && earlier >= pastWeek.weekDate)) return
+            prevDate = earlier
         }
     }
 
