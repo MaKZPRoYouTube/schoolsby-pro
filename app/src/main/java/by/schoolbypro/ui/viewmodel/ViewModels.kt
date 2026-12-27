@@ -12,6 +12,7 @@ import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.network.CaptchaRequiredException
 import by.schoolbypro.data.network.SessionExpiredException
+import by.schoolbypro.data.repository.LoadedWeek
 import by.schoolbypro.data.repository.SchoolsByRepository
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.data.security.SessionStorage
@@ -695,7 +696,6 @@ class DiaryViewModel(
     init {
         observeCompletedHomework()
         observeQuarters()
-        observeCurrentWeek()
         // Opening the diary must not interrupt the user with a captcha dialog:
         // cached days render first, verification becomes a passive banner.
         sync(force = false, silent = true)
@@ -793,79 +793,65 @@ class DiaryViewModel(
     }
 
     private fun observeQuarters() {
-        repository.getQuarters().onEach { quarters ->
-            val current = resolveCurrentQuarterId(quarters)
-            val selected = if (userSelectedQuarterExplicitly &&
-                _uiState.value.selectedQuarterId != null &&
-                quarters.any { it.id == _uiState.value.selectedQuarterId }
-            ) {
-                _uiState.value.selectedQuarterId
-            } else {
-                current
+        // Room and the week StateFlow can deliver the result of one sync in either order.
+        combine(repository.getQuarters(), repository.currentWeek) { quarters, loaded ->
+            quarters to loaded
+        }.onEach { (quarters, loaded) ->
+            val previous = _uiState.value.selectedQuarterId
+            if (quarters.none { it.id == previous }) userSelectedQuarterExplicitly = false
+            val selected = if (userSelectedQuarterExplicitly) previous else resolveCurrentQuarterId(quarters)
+            val changed = selected != previous
+            if (changed) explicitWeekNavigation = false
+            updateState { state ->
+                val next = if (changed) state.resetWeek() else state
+                next.copy(quarters = quarters, selectedQuarterId = selected)
             }
-            updateState {
-                it.copy(
-                    quarters = quarters,
-                    selectedQuarterId = selected
-                )
-            }
-            if (quarterDataJob == null && selected != null) {
-                observeQuarterData(selected)
+            if (loaded != null && loaded.quarterId == selected &&
+                (!explicitWeekNavigation || loaded.key == _uiState.value.currentWeekKey)) {
+                displayWeek(loaded)
+            } else if ((changed || quarterDataJob == null) && selected != null) {
+                observeQuarterData(selected, null)
             }
         }.launchIn(viewModelScope)
     }
 
-    private fun observeCurrentWeek() {
-        repository.currentWeek.onEach { week ->
-            if (week != null) {
-                val weekKey = week.weekDate?.toString()
-                    ?: Regex("\\d{4}-\\d{2}-\\d{2}").find(week.weekId.orEmpty())?.value
-                    ?: _uiState.value.currentWeekDate?.toString()
-                    ?: "week_current"
-                updateState {
-                    it.copy(
-                        prevWeekDate = week.prevWeekDate,
-                        nextWeekDate = week.nextWeekDate,
-                        currentWeekKey = weekKey,
-                        currentWeekDate = week.weekDate ?: it.currentWeekDate,
-                        missedLessons = week.missedLessons,
-                        missedUnexcused = week.missedUnexcused,
-                        isSigned = week.isSigned,
-                        hasWeekMetadata = true
-                    )
-                }
-                _uiState.value.selectedQuarterId?.let { qId ->
-                    observeQuarterData(qId, weekKey)
-                }
-            }
-        }.launchIn(viewModelScope)
+    private fun DiaryUiState.resetWeek() = copy(
+        days = emptyList(), upcomingTests = emptyList(),
+        currentWeekDate = null, currentWeekKey = null,
+        prevWeekDate = null, nextWeekDate = null,
+        missedLessons = null, missedUnexcused = null, isSigned = false,
+        hasWeekMetadata = false, weekTransitionDirection = 0
+    )
+
+    private fun displayWeek(loaded: LoadedWeek) {
+        val week = loaded.entry
+        val needsObserver = _uiState.value.currentWeekKey != loaded.key || quarterDataJob == null
+        updateState {
+            it.copy(
+                prevWeekDate = week.prevWeekDate,
+                nextWeekDate = week.nextWeekDate,
+                currentWeekKey = loaded.key,
+                currentWeekDate = week.weekDate ?: it.currentWeekDate,
+                missedLessons = week.missedLessons,
+                missedUnexcused = week.missedUnexcused,
+                isSigned = week.isSigned,
+                hasWeekMetadata = true
+            )
+        }
+        if (needsObserver) observeQuarterData(loaded.quarterId, loaded.key)
     }
 
     fun selectQuarter(quarterId: String) {
         userSelectedQuarterExplicitly = true
         explicitWeekNavigation = false
-        quarterDataJob?.cancel()
         updateState {
-            it.copy(
-                selectedQuarterId = quarterId,
-                currentWeekDate = null,
-                currentWeekKey = null,
-                syncError = null,
-                syncErrorRes = null,
-                prevWeekDate = null,
-                nextWeekDate = null,
-                missedLessons = null,
-                missedUnexcused = null,
-                isSigned = false,
-                hasWeekMetadata = false,
-                weekTransitionDirection = 0
-            )
+            it.resetWeek().copy(selectedQuarterId = quarterId, syncError = null, syncErrorRes = null)
         }
         observeQuarterData(quarterId, null)
         sync(quarterId = quarterId, weekDate = null, force = false)
     }
 
-    private fun observeQuarterData(quarterId: String, weekKey: String? = _uiState.value.currentWeekKey) {
+    private fun observeQuarterData(quarterId: String, weekKey: String?) {
         quarterDataJob?.cancel()
         quarterDataJob = combine(
             repository.getDaysWithLessons(quarterId, weekKey),
@@ -895,13 +881,12 @@ class DiaryViewModel(
     }
 
     fun sync(
-        quarterId: String? = null,
-        weekDate: LocalDate? = _uiState.value.currentWeekDate,
+        quarterId: String? = _uiState.value.selectedQuarterId.takeIf { userSelectedQuarterExplicitly || explicitWeekNavigation },
+        weekDate: LocalDate? = _uiState.value.currentWeekDate.takeIf { explicitWeekNavigation },
         force: Boolean = false,
         silent: Boolean = false
     ) {
-        val targetQuarterId = quarterId ?: _uiState.value.selectedQuarterId
-        val target = targetQuarterId to weekDate
+        val target = quarterId to weekDate
         if (_uiState.value.isSyncing && !force && activeSyncTarget == target) return
         syncJob?.cancel()
         activeSyncTarget = target
@@ -910,13 +895,11 @@ class DiaryViewModel(
                 it.copy(
                     isSyncing = true,
                     syncError = null,
-                    syncErrorRes = null,
-                    currentWeekDate = weekDate,
-                    selectedQuarterId = targetQuarterId
+                    syncErrorRes = null
                 )
             }
             val result = captureResult {
-                repository.syncDiary(quarterId = targetQuarterId, force = force, weekDate = weekDate)
+                repository.syncDiary(quarterId = quarterId, force = force, weekDate = weekDate)
             }
             if (coroutineContext[Job]?.isActive == false) return@launch
             if (result.isFailure) {
@@ -935,6 +918,9 @@ class DiaryViewModel(
                     )
                 }
             } else {
+                // Re-selecting an already loaded week does not emit a new StateFlow value.
+                repository.currentWeek.value?.takeIf { it.quarterId == _uiState.value.selectedQuarterId }
+                    ?.let(::displayWeek)
                 updateState {
                     it.copy(
                         isSyncing = false,
@@ -988,27 +974,17 @@ class DiaryViewModel(
         userSelectedQuarterExplicitly = false
         explicitWeekNavigation = false
         updateState {
-            it.copy(
-                selectedQuarterId = currentQuarterId,
-                currentWeekDate = null,
-                currentWeekKey = null,
-                syncError = null,
-                syncErrorRes = null,
-                prevWeekDate = null,
-                nextWeekDate = null,
-                hasWeekMetadata = false,
-                weekTransitionDirection = 0
-            )
+            it.resetWeek().copy(selectedQuarterId = currentQuarterId, syncError = null, syncErrorRes = null)
         }
         if (currentQuarterId != null) {
             observeQuarterData(currentQuarterId, null)
         }
-        sync(quarterId = currentQuarterId, weekDate = null, force = true)
+        sync(force = true)
     }
 
     fun onCaptchaSolved(verifiedUrl: String? = null) {
         updateState { it.copy(showCaptchaDialog = false, captchaUrl = null, verificationNeeded = false, syncError = null, syncErrorRes = null) }
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = _uiState.value.currentWeekDate, force = true)
+        sync(force = true)
     }
 
     /** Opens the verification sheet from the passive banner. */

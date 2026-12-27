@@ -18,20 +18,21 @@ object DiaryContainerParser {
 
     fun parse(html: String, responseUrl: String? = null, today: LocalDate = LocalDate.now()): DiaryContainer {
         val doc = Jsoup.parse(html)
-        val menu = doc.select("ul[id^=db_quarters_menu_], ul[id*=quarters], ul.tabs2, .tabs2_wrap ul").firstOrNull()
+        val menu = doc.selectFirst("[id^=db_quarters_menu_]")
+            ?: doc.selectFirst("ul[id*=quarters], ul.tabs2, .tabs2_wrap ul")
         val pupilId = menu?.id()?.let { QUARTERS_MENU_ID.find(it)?.groupValues?.get(1) }
             ?: PUPIL_REGEX.find(html)?.groupValues?.get(1)
             ?: responseUrl?.let { PUPIL_REGEX.find(it)?.groupValues?.get(1) }
 
         // 1. Current quarter ID from response URL (when server redirects to /quarter/XX)
-        val currentQuarterIdFromUrl = responseUrl?.let { QUARTER_REGEX.find(it)?.groupValues?.get(1) }
+        val urlQuarter = responseUrl?.let { QUARTER_REGEX.find(it)?.groupValues?.get(1) }
 
         // 2. Discover quarter IDs and detect if any element has class="current"
         val discoveredIds = mutableSetOf<String>()
         var currentQuarterIdFromHtml: String? = null
 
         // Links with quarter_id or href/src
-        val linkElements = menu?.select("a[quarter_id], a[src*='/quarter/'], a[href*='/quarter/'], li a, a")
+        val linkElements = menu?.select("a")
             ?: doc.select("a[quarter_id], a[src*='/dnevnik/quarter/'], a[href*='/dnevnik/quarter/']")
 
         linkElements.forEach { a ->
@@ -45,8 +46,9 @@ object DiaryContainerParser {
             }
         }
 
-        // Check if any element with class="current" or class="active" has quarter_id attribute
-        doc.select(".current, .active").forEach { el ->
+        // With all four tabs present, ignore archive links elsewhere on the page.
+        val completeMenu = menu != null && discoveredIds.size == 4
+        (menu ?: doc).select(".current, .active").forEach { el ->
             val id = el.attr("quarter_id").takeIf { it.isNotBlank() }
                 ?: QUARTER_REGEX.find(el.attr("src") + " " + el.attr("href"))?.groupValues?.get(1)
             if (id != null) {
@@ -55,15 +57,18 @@ object DiaryContainerParser {
             }
         }
 
-        // Search raw HTML for all quarter numbers (e.g. /quarter/92, /quarter/93, etc.)
-        QUARTER_REGEX.findAll(html).forEach { match ->
-            discoveredIds.add(match.groupValues[1])
+        if (!completeMenu) {
+            QUARTER_REGEX.findAll(menu?.html() ?: html).forEach { match ->
+                discoveredIds.add(match.groupValues[1])
+            }
+            val weekQuarter = Regex("db_(?:week|current_week_link)_\\d+_(\\d+)").find(html)?.groupValues?.get(1)
+            if (weekQuarter != null) {
+                discoveredIds.add(weekQuarter)
+                if (currentQuarterIdFromHtml == null) currentQuarterIdFromHtml = weekQuarter
+            }
         }
 
-        // Also check week ID or current week link in HTML
-        Regex("db_week_\\d+_(\\d+)_").find(html)?.groupValues?.get(1)?.let { discoveredIds.add(it) }
-        Regex("db_current_week_link_\\d+_(\\d+)").find(html)?.groupValues?.get(1)?.let { discoveredIds.add(it) }
-
+        val currentQuarterIdFromUrl = urlQuarter?.takeIf { !completeMenu || it in discoveredIds }
         currentQuarterIdFromUrl?.let { discoveredIds.add(it) }
 
         // 3. Current quarter index by calendar date (Belarus school year rules)
@@ -71,40 +76,24 @@ object DiaryContainerParser {
         val currentQuarterIndexByDate = ((calStatus.quarterNumber ?: calStatus.nextQuarterNumber ?: 1) - 1)
             .coerceIn(0, 3)
 
-        val numericIds = discoveredIds.mapNotNull { it.toIntOrNull() }.sorted()
+        val numericIds = discoveredIds.mapNotNull { it.toIntOrNull() }.distinct().sorted()
         val activeAnchorId = (currentQuarterIdFromUrl ?: currentQuarterIdFromHtml)?.toIntOrNull()
+        // Do not infer a new school year from an isolated archive link, mixed menus
+        // or an incomplete list with no indication of the active quarter.
+        if (numericIds.size != discoveredIds.size || numericIds.size !in 1..4 ||
+            numericIds.first() <= 0 || (numericIds.size < 4 &&
+                (activeAnchorId == null || numericIds.last() - numericIds.first() > 3))) {
+            return DiaryContainer(pupilId, emptyList())
+        }
 
-        // Reconstruct the 4 sequential quarter IDs
-        val finalQuarterIds: List<String> = if (numericIds.isNotEmpty()) {
-            val minId = numericIds.first()
-            val maxId = numericIds.last()
-            if (maxId - minId == 3) {
-                // Exactly 4 quarters in range [minId..maxId] (e.g. 92, 93, 94, 95)
-                (minId..maxId).map { it.toString() }
-            } else if (numericIds.size >= 4) {
-                numericIds.take(4).map { it.toString() }
-            } else if (activeAnchorId != null) {
-                // Anchor around the known active quarter ID so prior/future quarters stay aligned
-                var base = activeAnchorId - currentQuarterIndexByDate
-                if (numericIds.size == 2 && activeAnchorId == maxId) {
-                    // Incomplete menus may expose only quarters 1–2. The URL anchor
-                    // belongs to the second quarter; keep the reconstructed block
-                    // consecutive and numeric without calendar-derived shifting.
-                    base = maxId - 1
-                }
-                if (minId < base) base = minId
-                if (maxId > base + 3) base = maxId - 3
-                (0..3).map { (base + it).toString() }
-            } else if (maxId - minId in 1..3) {
-                val base = maxOf(1, maxId - 3)
-                (0..3).map { (base + it).toString() }
-            } else {
-                val anchor = numericIds.first()
-                val base = anchor - currentQuarterIndexByDate
-                (0..3).map { (base + it).toString() }
-            }
+        val finalQuarterIds = if (numericIds.size == 4) {
+            numericIds.map { it.toString() }
         } else {
-            listOf("1", "2", "3", "4")
+            // A mobile redirect may omit the current link or expose only quarters 1–2.
+            val anchor = activeAnchorId ?: return DiaryContainer(pupilId, emptyList())
+            val index = if (numericIds.size == 2 && anchor == numericIds.last()) 1 else currentQuarterIndexByDate
+            val base = (anchor - index).coerceIn(maxOf(1, numericIds.last() - 3), numericIds.first())
+            (0..3).map { (base + it).toString() }
         }
 
         // Determine which quarter is current:
@@ -125,6 +114,6 @@ object DiaryContainerParser {
             )
         }
 
-        return DiaryContainer(pupilId = pupilId, quarters = quarters)
+        return DiaryContainer(pupilId, quarters, hasInferredIds = numericIds.size < 4)
     }
 }

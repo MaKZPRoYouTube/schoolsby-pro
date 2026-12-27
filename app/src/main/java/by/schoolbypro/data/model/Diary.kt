@@ -81,4 +81,6 @@ data class QuarterTab(
 data class DiaryContainer(
     val pupilId: String?,
     val quarters: List<QuarterTab>,
+    /** Some mobile responses expose only the active id and a subset of the tabs. */
+    val hasInferredIds: Boolean = false,
 )

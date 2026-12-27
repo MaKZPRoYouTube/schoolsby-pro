@@ -1,5 +1,6 @@
 package by.schoolbypro.data.repository
 
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import by.schoolbypro.data.db.AppDatabase
@@ -12,16 +13,27 @@ import by.schoolbypro.data.model.LoginResult
 import by.schoolbypro.data.model.MessageDialog
 import by.schoolbypro.data.model.NewsItem
 import by.schoolbypro.data.model.PupilProfile
+import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.data.network.PersistentCookieJar
 import by.schoolbypro.data.network.SchoolsByRemoteDataSource
+import by.schoolbypro.data.network.SessionExpiredException
+import by.schoolbypro.data.parser.DiaryContainerParser
+import by.schoolbypro.data.parser.DiaryWeekParser
 import by.schoolbypro.data.security.SessionStorage
+import by.schoolbypro.ui.viewmodel.DiaryViewModel
 import by.schoolbypro.worker.DiarySyncWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -274,6 +286,216 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `refresh replaces last year's quarter tabs and subsequent sync keeps the new current term`() = runTest {
+        val dao = database.diaryDao()
+        dao.insertQuarters((93..96).map { QuarterEntity("$it", "1000001", "${it - 92}", it == 96) })
+        val other = QuarterEntity("other", "2000002", "1", true)
+        dao.insertQuarters(listOf(other))
+        seedCachedDay("2026-05-18")
+        val current = (97..100).map { QuarterTab("$it", "${it - 96}", it == 97) }
+        remote.containerResult = Result.success(DiaryContainer("1000001", current))
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null, "97").copy(nextWeekDate = null))
+
+        repository.syncDiary(force = true).getOrThrow()
+        assertEquals(current, repository.getQuarters().first())
+        assertEquals(listOf(other), dao.getQuarters(other.pupilId).first())
+        assertEquals("2026-05-18", dao.getAllDaysForQuarter("93").first().single().dateIso)
+        remote.containerResult = Result.failure(IOException("offline"))
+        repository.syncDiary(force = true).getOrThrow()
+        assertEquals("97", remote.requestedQuarter)
+        assertEquals(current, repository.getQuarters().first())
+    }
+
+    @Test
+    fun `cold start updates a complete cache when the current quarter changes`() = runTest {
+        val old = (93..96).map { QuarterEntity("$it", "1000001", "${it - 92}", it == 93) }
+        database.diaryDao().insertQuarters(old)
+        val next = old.map { QuarterTab(it.id, it.label, it.id == "94") }
+        remote.containerResult = Result.success(DiaryContainer("1000001", next))
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 11, 9), null, "94").copy(nextWeekDate = null))
+
+        repository.syncDiary().getOrThrow()
+        assertEquals("94", remote.requestedQuarter)
+        assertEquals(next, repository.getQuarters().first())
+        assertEquals("2026-11-09", repository.getDaysWithLessons("94").first().single().dateIso)
+    }
+
+    @Test
+    fun `a new menu without its week cannot hide the last usable diary`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-05-18")
+        val next = (97..100).map { QuarterTab("$it", "${it - 96}", it == 97) }
+        remote.containerResult = Result.success(DiaryContainer("1000001", next))
+        remote.weekResults[null] = Result.failure(IOException("offline"))
+        assertTrue(repository.syncDiary(force = true).isFailure)
+        assertEquals("97", remote.requestedQuarter)
+        assertEquals("93", repository.getQuarters().first().single().id)
+
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null, "98").copy(nextWeekDate = null))
+        assertTrue(repository.syncDiary(force = true).isFailure)
+        assertEquals("93", repository.getQuarters().first().single().id)
+        assertEquals("2026-05-18", repository.getDaysWithLessons("93").first().single().dateIso)
+        assertTrue(repository.getDaysWithLessons("97").first().isEmpty())
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
+    fun `missing menu uses existing ids without saving placeholder quarters`() = runTest {
+        seedQuarter()
+        remote.containerResult = Result.success(DiaryContainer("1000001", emptyList()))
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null).copy(nextWeekDate = null))
+        repository.syncDiary(force = true).getOrThrow()
+        assertEquals("93", remote.requestedQuarter)
+        assertEquals("93", repository.getQuarters().first().single().id)
+    }
+
+    @Test
+    fun `partial mobile menu updates the current tab without shifting the year`() = runTest {
+        val old = (93..96).map { QuarterEntity("$it", "1000001", "${it - 92}", it == 93) }
+        database.diaryDao().insertQuarters(old)
+        val menu = DiaryContainerParser.parse(
+            """<a href="/pupil/1000001/dnevnik/quarter/94">2</a>""",
+            "https://schools.by/m/pupil/1000001/dnevnik/quarter/95"
+        )
+        remote.containerResult = Result.success(menu)
+        val january = week(LocalDate.of(2027, 1, 11), null, "95").copy(nextWeekDate = null)
+        remote.weekResults[null] = Result.success(january)
+        repository.syncDiary(force = true).getOrThrow()
+        assertEquals(old.map { it.copy(isCurrent = it.id == "95") }, database.diaryDao().getQuarters("1000001").first())
+    }
+
+    @Test
+    fun `a different pupil's tabs or week cannot replace the diary`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val tabs = (93..96).map { QuarterTab("$it", "${it - 92}", it == 93) }
+        remote.containerResult = Result.success(DiaryContainer("2000002", tabs))
+        assertTrue(repository.syncDiary(force = true).isFailure)
+        assertEquals(null, remote.requestedQuarter)
+
+        remote.containerResult = Result.success(DiaryContainer("1000001", tabs))
+        val foreign = week(LocalDate.of(2026, 9, 7), null).copy(weekId = "db_week_2000002_93_2026-09-07")
+        remote.weekResults[null] = Result.success(foreign)
+        assertTrue(repository.syncDiary(force = true).isFailure)
+        assertEquals("93", repository.getQuarters().first().single().id)
+        assertEquals("Понедельник", repository.getDaysWithLessons("93").first().single().label)
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
+    fun `a repeated or foreign week midway through the quarter leaves the entire cache intact`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val monday = LocalDate.of(2026, 9, 14)
+        val previous = monday.minusWeeks(1)
+        val current = week(monday, previous)
+        remote.weekResults[null] = Result.success(current)
+        for (invalid in listOf(current, week(previous, null, "92"), week(previous, previous))) {
+            remote.weekResults[previous] = Result.success(invalid)
+            assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
+            assertEquals("Понедельник", repository.getAllDaysWithLessons("93").first().single().label)
+            assertEquals(0L, storage.storedLastSync)
+        }
+    }
+
+    @Test
+    fun `a day with no lessons is still a valid diary response`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 9, 7)
+        val day = DayEntry("Понедельник", emptyList(), monday.toString())
+        remote.weekResults[null] = Result.success(week(monday, null).copy(days = listOf(day), nextWeekDate = null))
+        repository.syncDiary().getOrThrow()
+        val saved = repository.getDaysWithLessons("93").first().single()
+        assertEquals(monday.toString(), saved.dateIso)
+        assertTrue(saved.lessons.isEmpty())
+    }
+
+    @Test
+    fun `unrecognized successful response cannot erase a cached week or quarter`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val emptyResponse = Result.success(DiaryWeekParser.parse("<html><body>Maintenance</body></html>"))
+        val monday = LocalDate.of(2026, 9, 7)
+        remote.weekResults[monday] = emptyResponse
+        remote.weekResults[null] = emptyResponse
+        assertTrue(repository.syncDiary("93", weekDate = monday).isFailure)
+        assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
+        remote.weekResults[null] = Result.success(week(monday.plusWeeks(1), monday))
+        assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
+        assertEquals("2026-09-07", repository.getDaysWithLessons("93").first().single().dateIso)
+        assertEquals(null, repository.currentWeek.value)
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
+    fun `failed lesson insert rolls back the new menu and does not flag marks as unseen`() = runTest {
+        seedQuarter()
+        seedCachedDay("2026-09-07")
+        val tabs = (93..96).map { QuarterTab("$it", "${it - 92}", it == 93) }
+        remote.containerResult = Result.success(DiaryContainer("1000001", tabs))
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null).copy(nextWeekDate = null))
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_lesson BEFORE INSERT ON lessons BEGIN SELECT RAISE(ABORT, 'write error'); END"
+        )
+
+        val error = runCatching { repository.syncDiary(force = true).getOrThrow() }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("write error"))
+        assertEquals("93", repository.getQuarters().first().single().id)
+        assertEquals("Понедельник", repository.getDaysWithLessons("93").first().single().label)
+        assertTrue(storage.getUnseenNewMarkKeys().isEmpty())
+        assertEquals(null, repository.currentWeek.value)
+        assertEquals(0L, storage.storedLastSync)
+    }
+
+    @Test
+    fun `an expired session when reading tabs is surfaced even with a cached menu`() = runTest {
+        seedQuarter()
+        remote.containerResult = Result.failure(SessionExpiredException())
+        assertTrue(repository.syncDiary(force = true).exceptionOrNull() is SessionExpiredException)
+        assertEquals(null, remote.requestedQuarter)
+        assertEquals("93", repository.getQuarters().first().single().id)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `diary follows a new current term but keeps a manually selected term during background sync`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        fun setCurrent(id: String, date: String) {
+            val menu = (93..96).map { QuarterTab("$it", "${it - 92}", "$it" == id) }
+            remote.containerResult = Result.success(DiaryContainer("1000001", menu))
+            remote.weekResults[null] = Result.success(week(LocalDate.parse(date), null, id).copy(nextWeekDate = null))
+        }
+        setCurrent("93", "2026-09-07")
+        val diary = DiaryViewModel(repository)
+        try {
+            suspend fun assertWeek(id: String, date: String) {
+                val state = diary.uiState.first { !it.isSyncing && it.selectedQuarterId == id &&
+                    it.days.singleOrNull()?.dateIso == date && it.hasWeekMetadata }
+                assertEquals(date, state.currentWeekKey)
+                assertEquals(date, state.currentWeekDate.toString())
+                assertEquals("Математика", state.days.single().lessons.single().subject)
+            }
+            assertWeek("93", "2026-09-07")
+            setCurrent("94", "2026-11-09")
+            diary.sync(force = true)
+            assertWeek("94", "2026-11-09")
+
+            remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null, "93").copy(nextWeekDate = null))
+            diary.selectQuarter("93")
+            assertWeek("93", "2026-09-07")
+            setCurrent("95", "2027-01-11")
+            repository.syncDiary(force = true).getOrThrow()
+            diary.uiState.first { state -> state.quarters.any { it.id == "95" && it.isCurrent } }
+            assertWeek("93", "2026-09-07")
+            diary.loadCurrentWeek()
+            assertWeek("95", "2027-01-11")
+        } finally {
+            diary.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun `quick return to current week after paging does not reuse the previous week`() = runTest {
         seedQuarter()
         val monday = LocalDate.of(2026, 9, 14)
@@ -281,11 +503,11 @@ class RepositorySyncTest {
         remote.weekResults[null] = Result.success(week(monday, null).copy(nextWeekDate = null))
         remote.weekResults[previous] = Result.success(week(previous, null))
         repository.syncDiary().getOrThrow()
-        assertEquals(monday, repository.currentWeek.value?.weekDate)
+        assertEquals(monday, repository.currentWeek.value?.entry?.weekDate)
         repository.syncDiary(quarterId = "93", weekDate = previous).getOrThrow()
-        assertEquals(previous, repository.currentWeek.value?.weekDate)
+        assertEquals(previous, repository.currentWeek.value?.entry?.weekDate)
         repository.syncDiary(quarterId = "93").getOrThrow()
-        assertEquals(monday, repository.currentWeek.value?.weekDate)
+        assertEquals(monday, repository.currentWeek.value?.entry?.weekDate)
     }
 
     @Test
@@ -308,6 +530,8 @@ class RepositorySyncTest {
 
     private class FakeRemoteDataSource : SchoolsByRemoteDataSource {
         val weekResults = mutableMapOf<LocalDate?, Result<WeekEntry>>()
+        var containerResult: Result<DiaryContainer> = Result.failure(IOException("unused"))
+        var requestedQuarter: String? = null
 
         var loginResult: Result<LoginResult> = Result.failure(IOException("unused"))
 
@@ -317,16 +541,17 @@ class RepositorySyncTest {
         override suspend fun getPupilProfile(subdomain: String, pupilId: String): Result<PupilProfile> =
             Result.failure(IOException("unused"))
 
-        override suspend fun getDiaryContainer(subdomain: String, pupilId: String): Result<DiaryContainer> =
-            Result.failure(IOException("unused"))
+        override suspend fun getDiaryContainer(subdomain: String, pupilId: String): Result<DiaryContainer> = containerResult
 
         override suspend fun getDiaryWeek(
             subdomain: String,
             pupilId: String,
             quarterId: String,
             weekDate: LocalDate?
-        ): Result<WeekEntry> = weekResults[weekDate]
-            ?: Result.failure(IOException("no fixture for weekDate=$weekDate"))
+        ): Result<WeekEntry> {
+            requestedQuarter = quarterId
+            return weekResults[weekDate] ?: Result.failure(IOException("no fixture for weekDate=$weekDate"))
+        }
 
         override suspend fun getSchoolNews(subdomain: String): Result<List<NewsItem>> =
             Result.failure(IOException("unused"))

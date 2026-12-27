@@ -31,6 +31,9 @@ interface DiaryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQuarters(quarters: List<QuarterEntity>)
 
+    @Query("DELETE FROM quarters WHERE pupilId = :pupilId")
+    suspend fun clearQuarterTabs(pupilId: String)
+
     // rowid order = insertion order. The repository maps positional ids ("1".."4") onto this
     // list, so the order must be deterministic — without ORDER BY SQLite makes no guarantee.
     @Query("SELECT * FROM quarters WHERE pupilId = :pupilId ORDER BY rowid ASC")
