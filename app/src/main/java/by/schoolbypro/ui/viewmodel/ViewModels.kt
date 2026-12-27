@@ -831,7 +831,7 @@ class DiaryViewModel(
                 prevWeekDate = week.prevWeekDate,
                 nextWeekDate = week.nextWeekDate,
                 currentWeekKey = loaded.key,
-                currentWeekDate = week.weekDate ?: it.currentWeekDate,
+                currentWeekDate = week.weekDate ?: runCatching { LocalDate.parse(loaded.key) }.getOrNull(),
                 missedLessons = week.missedLessons,
                 missedUnexcused = week.missedUnexcused,
                 isSigned = week.isSigned,
@@ -938,35 +938,28 @@ class DiaryViewModel(
     }
 
     fun loadPrevWeek() {
-        val state = _uiState.value
-        val date = computePrevWeekCandidate(state) ?: return
-        val key = date.toString()
-        explicitWeekNavigation = true
-        updateState {
-            it.copy(
-                currentWeekDate = date,
-                currentWeekKey = key,
-                weekTransitionDirection = -1
-            )
-        }
-        _uiState.value.selectedQuarterId?.let { qId -> observeQuarterData(qId, key) }
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = date)
+        loadWeek(computePrevWeekCandidate(_uiState.value) ?: return, direction = -1)
     }
 
     fun loadNextWeek() {
-        val state = _uiState.value
-        val date = computeNextWeekCandidate(state) ?: return
+        loadWeek(computeNextWeekCandidate(_uiState.value) ?: return, direction = 1)
+    }
+
+    private fun loadWeek(date: LocalDate, direction: Int) {
+        val quarterId = _uiState.value.selectedQuarterId ?: return
         val key = date.toString()
         explicitWeekNavigation = true
+        // Server navigation links, absences and signatures apply only to the
+        // week that supplied them. Offline paging falls back to date arithmetic.
         updateState {
-            it.copy(
+            it.resetWeek().copy(
                 currentWeekDate = date,
                 currentWeekKey = key,
-                weekTransitionDirection = 1
+                weekTransitionDirection = direction
             )
         }
-        _uiState.value.selectedQuarterId?.let { qId -> observeQuarterData(qId, key) }
-        sync(quarterId = _uiState.value.selectedQuarterId, weekDate = date)
+        observeQuarterData(quarterId, key)
+        sync(quarterId = quarterId, weekDate = date)
     }
 
     fun loadCurrentWeek() {
@@ -1076,11 +1069,9 @@ class AnalyticsViewModel(
         repository.getQuarters().onEach { quarters ->
             val currentIdx = quarters.indexOfFirst { it.isCurrent }.takeIf { it >= 0 } ?: 0
             val currentId = quarters.getOrNull(currentIdx)?.id ?: quarters.firstOrNull()?.id
-            val selected = if (userSelectedQuarterExplicitly && _uiState.value.selectedQuarterId != null && quarters.any { it.id == _uiState.value.selectedQuarterId }) {
-                _uiState.value.selectedQuarterId
-            } else {
-                currentId
-            }
+            val previous = _uiState.value.selectedQuarterId
+            if (quarters.none { it.id == previous }) userSelectedQuarterExplicitly = false
+            val selected = if (userSelectedQuarterExplicitly) previous else currentId
             _uiState.value = _uiState.value.copy(
                 quarters = quarters,
                 currentQuarterIndex = currentIdx,

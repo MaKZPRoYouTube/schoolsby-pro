@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import by.schoolbypro.data.db.AppDatabase
 import by.schoolbypro.data.db.DayEntryEntity
 import by.schoolbypro.data.db.QuarterEntity
+import by.schoolbypro.data.db.TermMarkEntity
 import by.schoolbypro.data.model.DayEntry
 import by.schoolbypro.data.model.DiaryContainer
 import by.schoolbypro.data.model.Lesson
@@ -36,6 +37,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -496,6 +498,77 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `an empty report card cannot erase cached marks and a retry is not throttled`() = runTest {
+        val subject = "История"
+        database.termMarkDao().insertTermMarks(listOf(TermMarkEntity("test", "1000001", subject, quarter1 = "8")))
+        remote.termResult = Result.success(emptyList())
+        assertTrue(repository.syncTermMarks().isFailure)
+        assertEquals("8", repository.getTermMarks().first().single().quarter1)
+        remote.termResult = Result.success(listOf(TermMarkItem(subject, quarter1 = "9")))
+        repository.syncTermMarks().getOrThrow()
+        assertEquals("9", repository.getTermMarks().first().single().quarter1)
+    }
+
+    @Test
+    fun `only a confirmed new school year retires the old report card`() = runTest {
+        val dao = database.diaryDao()
+        val old = (93..96).map { QuarterEntity("$it", "1000001", "${it - 92}", it == 95) }
+        dao.insertQuarters(old)
+        remote.termResult = Result.success(listOf(TermMarkItem("Физика", quarter1 = "8")))
+        repository.syncTermMarks().getOrThrow()
+        remote.termResult = Result.failure(IOException("offline"))
+        remote.containerResult = Result.success(DiaryContainer("1000001", old.map { QuarterTab(it.id, it.label, it.id == "96") }))
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 5, 18), null, "96").copy(nextWeekDate = null))
+        repository.syncDiary(force = true).getOrThrow()
+        assertEquals("8", repository.getTermMarks().first().single().quarter1)
+
+        val next = (97..100).map { QuarterTab("$it", "${it - 96}", it == 97) }
+        remote.containerResult = Result.success(DiaryContainer("1000001", next))
+        assertTrue(repository.syncDiary(force = true).isFailure)
+        assertEquals("8", repository.getTermMarks().first().single().quarter1)
+        remote.weekResults[null] = Result.success(week(LocalDate.of(2026, 9, 7), null, "97").copy(nextWeekDate = null))
+        repository.syncDiary(force = true).getOrThrow()
+        assertTrue(repository.getTermMarks().first().isEmpty())
+        assertEquals("9", repository.getDaysWithLessons("96").first().single().lessons.single().mark)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `offline paging uses the dates of cached weeks and drops stale navigation and absences`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 9, 21)
+        val previous = monday.minusWeeks(1)
+        seedCachedDay(previous.toString())
+        seedCachedDay(previous.minusWeeks(1).toString())
+        remote.weekResults[null] = Result.success(week(monday, previous).copy(nextWeekDate = null, missedLessons = 3))
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val diary = DiaryViewModel(repository)
+        try {
+            diary.uiState.first { !it.isSyncing && it.missedLessons == 3 && it.canPrevWeek }
+            suspend fun assertCachedWeek(date: LocalDate) {
+                val state = diary.uiState.first { !it.isSyncing && it.syncErrorRes != null &&
+                    it.days.singleOrNull()?.dateIso == date.toString() }
+                assertEquals(date, state.currentWeekDate)
+                assertFalse(state.hasWeekMetadata)
+                assertEquals(null, state.missedLessons)
+                assertTrue(state.canNextWeek)
+                assertTrue(state.canPrevWeek)
+            }
+            diary.loadPrevWeek()
+            assertCachedWeek(previous)
+            diary.loadPrevWeek()
+            assertCachedWeek(previous.minusWeeks(1))
+            diary.loadNextWeek()
+            assertCachedWeek(previous)
+            diary.loadCurrentWeek()
+            diary.uiState.first { !it.isSyncing && it.missedLessons == 3 && it.currentWeekDate == monday }
+        } finally {
+            diary.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun `quick return to current week after paging does not reuse the previous week`() = runTest {
         seedQuarter()
         val monday = LocalDate.of(2026, 9, 14)
@@ -531,6 +604,7 @@ class RepositorySyncTest {
     private class FakeRemoteDataSource : SchoolsByRemoteDataSource {
         val weekResults = mutableMapOf<LocalDate?, Result<WeekEntry>>()
         var containerResult: Result<DiaryContainer> = Result.failure(IOException("unused"))
+        var termResult: Result<List<TermMarkItem>> = Result.failure(IOException("unused"))
         var requestedQuarter: String? = null
 
         var loginResult: Result<LoginResult> = Result.failure(IOException("unused"))
@@ -562,7 +636,7 @@ class RepositorySyncTest {
         override suspend fun getDiaryLastPage(
             subdomain: String,
             pupilId: String
-        ): Result<List<TermMarkItem>> = Result.failure(IOException("unused"))
+        ): Result<List<TermMarkItem>> = termResult
     }
 
     private class FakeSessionStorage(

@@ -540,8 +540,10 @@ class SchoolsByRepositoryImpl(
 
         val result = remoteDataSource.getDiaryLastPage(subdomain, pupilId)
         if (result.isSuccess) {
-            lastTermMarksSyncAt = System.currentTimeMillis()
             val items = result.getOrThrow()
+            // A real report card without grades still lists the subjects. Never
+            // replace a saved report or throttle retries for an unrecognized page.
+            if (items.isEmpty()) return@withLock Result.failure(IOException("Report card has no subjects"))
             val entities = items.map {
                 TermMarkEntity(
                     id = "${pupilId}_${it.subject}",
@@ -557,6 +559,7 @@ class SchoolsByRepositoryImpl(
                 )
             }
             termMarkDao.replaceTermMarks(pupilId, entities)
+            lastTermMarksSyncAt = System.currentTimeMillis()
             return@withLock Result.success(Unit)
         }
         return@withLock Result.failure(result.exceptionOrNull() ?: IOException("Failed to load the last page"))
@@ -672,18 +675,28 @@ class SchoolsByRepositoryImpl(
         // existingGradeKeys is empty — the first real marks must still notify. Only a
         // quarter with no cached weeks at all (initial bulk load) stays silent.
         val hadCachedWeeks = diaryDao.getLoadedWeekIds(effectiveQuarterId).isNotEmpty()
-        val discoveredGradeKeys = database.withTransaction {
+        val previousTerm = cachedQuarters.firstOrNull { it.isCurrent }
+        val newSchoolYear = previousTerm != null && activeQuarters.none { it.id == previousTerm.id }
+        suspend fun commitWeek() = database.withTransaction {
             // Only switch the menu when the matching week is available. Keep older
             // lessons intact and never publish an intermediate set of zero or eight tabs.
             if (activeQuarters != cachedQuarters) {
                 diaryDao.clearQuarterTabs(pupilId)
                 diaryDao.insertQuarters(activeQuarters)
             }
+            // Report-card columns are positional and carry no school year. Old
+            // weekly lessons remain in Room under their original quarter ids.
+            if (newSchoolYear) termMarkDao.clearTermMarks(pupilId)
             saveWeekData(
                 effectiveQuarterId, currentWeekKey, week, subdomain, existingGradeKeys, newMarkEvents,
                 reportNewMarks = existingGradeKeys.isNotEmpty() || hadCachedWeeks
             )
         }
+        val discoveredGradeKeys = if (newSchoolYear) {
+            // Finish any in-flight report request before retiring the previous year.
+            backgroundTermMarksJob?.cancel()
+            termMarksMutex.withLock { commitWeek().also { lastTermMarksSyncAt = 0L } }
+        } else commitWeek()
         _currentWeek.value = LoadedWeek(effectiveQuarterId, currentWeekKey, week)
         if (discoveredGradeKeys.isNotEmpty()) sessionStorage.addUnseenNewMarkKeys(discoveredGradeKeys)
         // Prefetch must not re-report marks discovered while saving the current week.
