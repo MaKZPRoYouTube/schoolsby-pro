@@ -582,6 +582,29 @@ class RepositorySyncTest {
     }
 
     @Test
+    fun `a valid week id around a placeholder table cannot erase saved lessons`() = runTest {
+        seedQuarter()
+        val monday = LocalDate.of(2026, 9, 7)
+        remote.weekResults[null] = Result.success(week(monday, null).copy(nextWeekDate = null))
+        repository.syncDiary().getOrThrow()
+        val loaded = repository.currentWeek.value
+        storage.setLastSyncTimestamp(1234L)
+        val placeholder = DiaryWeekParser.parse("""
+            <div class="db_week" id="db_week_1000001_93_2026-09-07">
+                <div class="db_days"><div class="db_day">
+                    <table class="db_table" id="placeholder"></table>
+                </div></div>
+            </div>
+        """.trimIndent())
+        remote.weekResults[null] = Result.success(placeholder)
+        assertTrue(repository.syncDiary(force = true).isFailure)
+        assertTrue(repository.syncAllWeeksForQuarter("93").isFailure)
+        assertEquals(loaded, repository.currentWeek.value)
+        assertEquals("9", repository.getAllDaysWithLessons("93").first().single().lessons.single().mark)
+        assertEquals(1234L, storage.storedLastSync)
+    }
+
+    @Test
     fun `a partial school week can start on Tuesday when the requested Monday is in August`() = runTest {
         seedQuarter()
         val monday = LocalDate.of(2026, 8, 31)

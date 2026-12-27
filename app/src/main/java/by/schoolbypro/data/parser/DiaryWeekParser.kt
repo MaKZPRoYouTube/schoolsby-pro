@@ -31,36 +31,43 @@ object DiaryWeekParser {
     private val LESSON_NUMBER = Regex("^(\\d+)\\.\\s*(.*)$", RegexOption.DOT_MATCHES_ALL)
     private val FULL_DATE = Regex("""(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)""")
     private val DAY_MONTH = Regex("""(?<!\d)(\d{1,2})\.(\d{1,2})(?!\d|\.\d)""")
+    private val DISPLAY_NONE = Regex("""(?:^|;)\s*display\s*:\s*none\b""", RegexOption.IGNORE_CASE)
+    private val UNSIGNED = Regex("""не\s+(?:подписан|падпісан)""", RegexOption.IGNORE_CASE)
+
+    private fun Element.isHidden(): Boolean = generateSequence(this) { it.parent() }.any {
+        it.hasAttr("hidden") || DISPLAY_NONE.containsMatchIn(it.attr("style"))
+    }
 
     fun parse(html: String): WeekEntry = try {
         val doc = Jsoup.parse(html)
 
-        val hasExtendedPackage = doc.selectFirst("div.db_limited_message") == null
+        // Desktop and mobile copies can coexist. The owner of the visible days
+        // supplies the pupil id, navigation and signature as a single unit.
+        val dayBlocks = doc.select("div.db_days").filterNot { it.isHidden() }
+        val owners = dayBlocks.map { it.closest("div.db_week") }.distinct()
+        if (owners.size > 1) throw IOException("Multiple visible diary weeks")
+        val week = owners.singleOrNull()
+        val scope = week ?: doc
+        val hasExtendedPackage = doc.select("div.db_limited_message").all { it.isHidden() }
 
-        val weekId = doc.selectFirst("div.db_week")?.id()
+        val weekId = week?.id()
 
-        val absenceNumbers = doc.select("div.db_absences > p > b")
+        val absenceNumbers = scope.select("div.db_absences > p > b").filterNot { it.isHidden() }
         val missedLessons = absenceNumbers.getOrNull(0)?.text()?.trim()?.toIntOrNull()
         val missedUnexcused = absenceNumbers.getOrNull(1)?.text()?.trim()?.toIntOrNull()
 
-        val signedText = doc.selectFirst("div.db_signature .signed")?.text()?.trim()
-        val isSigned = signedText != null && !signedText.lowercase(Locale.ROOT).contains("не подписано")
+        val signedText = scope.select("div.db_signature .signed").firstOrNull { !it.isHidden() }?.text().orEmpty()
+        val isSigned = signedText.isNotBlank() && !UNSIGNED.containsMatchIn(signedText)
 
-        val prevWeek = doc.selectFirst("a[prev_week_id]")
+        val prevWeek = scope.select("a[prev_week_id]").firstOrNull { !it.isHidden() }
             ?.attr("prev_week_id")?.trim()?.takeIf { it.isNotEmpty() }
-        val nextWeek = doc.selectFirst("a[next_week_id]")
+        val nextWeek = scope.select("a[next_week_id]").firstOrNull { !it.isHidden() }
             ?.attr("next_week_id")?.trim()?.takeIf { it.isNotEmpty() }
 
         val dateMatch = Regex("\\d{4}-\\d{2}-\\d{2}").find(weekId.orEmpty())
         val parsedWeekDate = dateMatch?.let { LocalDate.parse(it.value).with(DayOfWeek.MONDAY) }
 
-        val dayBlocks = doc.select("div.db_days")
-        val visibleBlocks = dayBlocks.filterNot {
-            it.attr("style").replace(" ", "").contains("display:none")
-        }
-        val chosenBlock = visibleBlocks.lastOrNull() ?: dayBlocks.lastOrNull()
-
-        val days = dedupedDays(chosenBlock, parsedWeekDate)
+        val days = dedupedDays(dayBlocks.lastOrNull(), parsedWeekDate)
 
         WeekEntry(
             weekId = weekId,
@@ -82,11 +89,13 @@ object DiaryWeekParser {
     private fun dedupedDays(block: Element?, weekMonday: LocalDate?): List<DayEntry> {
         val byKey = LinkedHashMap<String, DayEntry>()
         block?.select("div.db_day")?.forEach { dayDiv ->
-            val table = dayDiv.selectFirst("table.db_table") ?: return@forEach
-            val dayLabel = table.selectFirst("thead th.lesson")?.text()?.trim()
+            val table = dayDiv.select("table.db_table").firstOrNull { !it.isHidden() } ?: return@forEach
+            val dayLabel = table.selectFirst("thead th.lesson")?.text()?.trim()?.takeIf { it.isNotEmpty() }
             val tableId = table.id().takeIf { it.isNotBlank() }
-            val key = tableId ?: dayLabel ?: return@forEach
             val parsedDate = parseDayDate(tableId, dayLabel, weekMonday)
+            // An arbitrary table id is not evidence of a school day. A real
+            // dated day can be empty, and may occur twice with different ids.
+            val key = parsedDate?.toString() ?: dayLabel ?: return@forEach
             val lessons = table.select("tbody tr").mapNotNull { parseLesson(it) }
             byKey[key] = DayEntry(
                 label = dayLabel,
