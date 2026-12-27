@@ -11,10 +11,12 @@ minSdkVersion:'26'
 targetSdkVersion:'36'
 native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64'
 """
-CERTS = f"""Signer #1 certificate DN: CN=Scholar, O=School.by PRO, L=Minsk, C=BY
+CERTS = f"""Number of signers: 1
+Signer #1 certificate DN: CN=Scholar, O=School.by PRO, L=Minsk, C=BY
 Signer #1 certificate SHA-256 digest: {SCHOLAR_CERTIFICATE}
 Signer #1 public key SHA-256 digest: {'cd' * 32}
 """
+CERTS_37 = CERTS.replace("Signer #1", "V2 Signer:")
 
 
 class ReleaseCheckTest(unittest.TestCase):
@@ -32,6 +34,25 @@ class ReleaseCheckTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "previous APK"):
             verify_update(self.previous, self.candidate, "v1.0.0-rc1", previous_tag="v1.0.0-beta33")
 
+    def test_build_tools_37_v2_signer_matches_older_format(self):
+        self.assertEqual(parse_release(BADGING, CERTS_37), self.previous)
+        other = parse_release(BADGING, CERTS_37.replace(SCHOLAR_CERTIFICATE, "ef" * 32))
+        with self.assertRaisesRegex(ValueError, "certificate differs"):
+            verify_update(other, self.candidate, "v1.0.0-rc1")
+
+    def test_both_formats_require_one_signer_and_one_unambiguous_certificate(self):
+        for report in (CERTS, CERTS_37):
+            for invalid in (
+                report.replace("Number of signers: 1", "Number of signers: 2"),
+                report.replace("Number of signers: 1", ""),
+                report.replace("certificate SHA-256", "public key SHA-256"),
+                report + f"V2 Signer: certificate SHA-256 digest: {SCHOLAR_CERTIFICATE}\n",
+                report + f"Signer #2 certificate SHA-256 digest: {'ab' * 32}\n",
+                report.replace(SCHOLAR_CERTIFICATE, "z" * 64),
+            ):
+                with self.subTest(report=invalid), self.assertRaisesRegex(ValueError, "certificate"):
+                    parse_release(BADGING, invalid)
+
     def test_architectures_must_be_preserved_in_the_universal_apk(self):
         self.assertEqual(self.previous.abis, {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"})
         with self.assertRaisesRegex(ValueError, "native ABIs"):
@@ -47,7 +68,7 @@ class ReleaseCheckTest(unittest.TestCase):
         run.side_effect = [subprocess.CalledProcessError(1, "apksigner")]
         with self.assertRaises(subprocess.CalledProcessError):
             inspect_apk("previous.apk")
-        self.assertEqual(run.call_count, 1)
+        run.assert_called_once_with(["apksigner", "verify", "--verbose", "--print-certs", "previous.apk"], encoding="utf-8")
         run.side_effect = [CERTS, BADGING, subprocess.CalledProcessError(1, "zipalign")]
         with self.assertRaises(subprocess.CalledProcessError):
             inspect_apk("candidate.apk", check_alignment=True)

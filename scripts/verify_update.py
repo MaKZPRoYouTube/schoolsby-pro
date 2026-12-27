@@ -31,10 +31,15 @@ def parse_release(badging: str, certificates: str) -> Release:
     if package[1] != "by.schoolbypro" or "application-debuggable" in badging.splitlines():
         raise ValueError("Expected a non-debuggable by.schoolbypro APK")
 
-    # Compare the signing certificates, not their display names or public key hashes.
-    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)", certificates, re.M)
-    if len(digests) != 1 or not re.fullmatch(r"[0-9a-fA-F]{64}", digests[0]):
+    # Build Tools 37 labels the v2 signer by scheme instead of index. Check the
+    # signer count independently and never substitute a public-key digest.
+    counts = re.findall(r"^Number of signers: (.*)$", certificates, re.M)
+    lines = [line for line in certificates.splitlines() if "certificate SHA-256 digest:" in line]
+    if counts != ["1"] or len(lines) != 1:
         raise ValueError("Expected exactly one APK signing certificate")
+    signer = re.fullmatch(r"(?:Signer #1|V2 Signer:) certificate SHA-256 digest: ([0-9a-fA-F]{64})", lines[0])
+    if not signer:
+        raise ValueError("Unexpected APK signing certificate format")
     if "CN=Android Debug" in certificates:
         raise ValueError("APK signed with the Android debug key")
     # Scholar ships native AndroidX libraries in a single universal APK.
@@ -42,7 +47,7 @@ def parse_release(badging: str, certificates: str) -> Release:
     abis = frozenset(re.findall(r"'([^']+)'", native[1])) if native else frozenset()
     if not abis:
         raise ValueError("Missing native ABIs in aapt2 output")
-    return Release(package[3], int(package[2]), int(sdk[1]), digests[0].lower(), abis)
+    return Release(package[3], int(package[2]), int(sdk[1]), signer[1].lower(), abis)
 
 
 def inspect_apk(path: str, *, check_alignment: bool = False) -> Release:
@@ -52,7 +57,7 @@ def inspect_apk(path: str, *, check_alignment: bool = False) -> Release:
             raise ValueError(f"Add Android SDK build-tools to PATH: missing {tool}")
         return subprocess.check_output([executable, *args, path], encoding="utf-8")
 
-    certificates = run("apksigner", "verify", "--print-certs")
+    certificates = run("apksigner", "verify", "--verbose", "--print-certs")
     release = parse_release(run("aapt2", "dump", "badging"), certificates)
     if check_alignment:
         # Check the final signed file without changing any bytes.
