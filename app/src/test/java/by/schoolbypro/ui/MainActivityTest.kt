@@ -12,20 +12,27 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.edit
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkManager
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
+import by.schoolbypro.data.demo.DemoSchoolData
 import by.schoolbypro.data.security.LANGUAGE_SYSTEM
 import by.schoolbypro.ui.theme.ThemeMode
 import by.schoolbypro.worker.NotificationHelper
@@ -137,9 +144,16 @@ class MainActivityTest {
 
     @Test
     @Config(qualifiers = "en-w360dp-h740dp-port")
-    fun `opening a marks notification from news shows the diary and consumes the request once`() {
+    fun `opening a marks notification from news after rotation shows the current diary once`() {
+        val quarters = DemoSchoolData.quarters()
+        val current = quarters.single { it.isCurrent }.id
+        val other = quarters.first { !it.isCurrent }.id
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             enterDemo()
+            compose.onNodeWithTag("nav_diary").performClick()
+            waitForTag("diary_quarter_$current")
+            compose.onNodeWithTag("diary_quarter_$other").performTouchInput { click() }
+            compose.onNodeWithTag("diary_quarter_$other").assertIsSelected()
             compose.onNodeWithTag("nav_profile").performClick()
             val profile = compose.onNodeWithTag("profile_list")
             profile.performScrollToNode(hasTestTag("language_ru"))
@@ -152,12 +166,14 @@ class MainActivityTest {
             compose.onNodeWithTag("nav_home").performClick()
             compose.onNodeWithTag("home_news_button").assertIsDisplayed().performTouchInput { click() }
             compose.onNodeWithTag("news_refresh_button").assertIsDisplayed().performTouchInput { click() }
+            scenario.recreate()
             compose.onNodeWithTag("news_close_button").assertIsDisplayed()
 
             val intent = marksIntent()
             scenario.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, intent) }
             compose.onNodeWithTag("news_close_button").assertDoesNotExist()
             compose.onNodeWithTag("nav_diary").assertIsSelected()
+            compose.onNodeWithTag("diary_quarter_$current").assertIsSelected()
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithTag("nav_home").assertIsSelected()
             scenario.recreate()
@@ -167,9 +183,58 @@ class MainActivityTest {
 
     private fun enterDemo() {
         compose.onNodeWithTag("demo_login_button").performScrollTo().performClick()
+        waitForTag("nav_home")
+    }
+
+    private fun waitForTag(tag: String) {
         compose.waitUntil(timeoutMillis = 15000) {
             shadowOf(Looper.getMainLooper()).idle()
-            compose.onAllNodes(hasTestTag("nav_home")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    @Config(sdk = [26, 35], qualifiers = "en-w360dp-h740dp-port")
+    fun `diary and forecast keep independent quarter choices on recreation and reset on logout`() {
+        // Robolectric may skip the Startup provider used by WorkManager on devices.
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+        }
+        val quarters = DemoSchoolData.quarters()
+        val current = quarters.single { it.isCurrent }.id
+        val (diary, forecast) = quarters.filterNot { it.isCurrent }.map { it.id }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            enterDemo()
+            compose.onNodeWithTag("nav_diary").performClick()
+            waitForTag("diary_quarter_$current")
+            compose.onNodeWithTag("diary_quarter_$diary").performTouchInput { click() }
+            compose.onNodeWithTag("diary_quarter_$diary").assertIsSelected()
+            compose.onNodeWithTag("nav_subjects").performClick()
+            waitForTag("subjects_quarter_$current")
+            compose.onNodeWithTag("subjects_quarter_$forecast").performTouchInput { click() }
+            compose.onNodeWithTag("subjects_quarter_$forecast").assertIsSelected()
+            scenario.recreate()
+            compose.onNodeWithTag("nav_subjects").assertIsSelected()
+            waitForTag("subjects_quarter_$forecast")
+            compose.onNodeWithTag("subjects_quarter_$forecast").assertIsSelected()
+            compose.onNodeWithTag("nav_diary").performClick()
+            compose.onNodeWithTag("diary_quarter_$diary").assertIsSelected()
+
+            marksIntent()
+            compose.onNodeWithTag("nav_profile").performClick()
+            compose.onNodeWithTag("profile_list").performScrollToKey("logout_row")
+            compose.onNodeWithTag("logout_button").assertIsDisplayed().performClick()
+            compose.onNode(hasText(app.getString(R.string.settings_logout)) and hasClickAction() and
+                hasAnyAncestor(isDialog())).performClick()
+            waitForTag("demo_login_button")
+            assertTrue(app.getSystemService(NotificationManager::class.java)!!.activeNotifications.isEmpty())
+            enterDemo()
+            compose.onNodeWithTag("nav_home").assertIsSelected()
+            for (tab in listOf("diary", "subjects")) {
+                compose.onNodeWithTag("nav_$tab").performClick()
+                waitForTag("${tab}_quarter_$current")
+                compose.onNodeWithTag("${tab}_quarter_$current").assertIsSelected()
+            }
         }
     }
 
@@ -182,7 +247,7 @@ class MainActivityTest {
             for (tab in NavigationTab.entries) {
                 compose.onNodeWithTag(tab.testTag).assertIsDisplayed().performTouchInput { click() }
                 compose.onNodeWithTag(tab.testTag).assertIsSelected()
-                if (tab == NavigationTab.SUBJECTS) exerciseForecast()
+                if (tab == NavigationTab.SUBJECTS) exerciseForecast(scenario)
             }
             scenario.recreate()
             compose.onNodeWithTag("nav_profile").assertIsSelected()
@@ -203,7 +268,7 @@ class MainActivityTest {
         }
     }
 
-    private fun exerciseForecast() {
+    private fun exerciseForecast(scenario: ActivityScenario<MainActivity>) {
         // The first listed subject depends on which week of the school year is being shown.
         val simulate = SemanticsMatcher("forecast button") {
             it.config.getOrElse(SemanticsProperties.TestTag) { "" }.startsWith("simulate_button_")
@@ -211,6 +276,8 @@ class MainActivityTest {
         compose.onNodeWithTag("subjects_list").performScrollToNode(simulate)
         compose.onAllNodes(simulate)[0].performClick()
         compose.onNodeWithTag("sim_add_10").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("sim_added_mark_0").performScrollTo().assertIsDisplayed()
+        scenario.recreate()
         compose.onNodeWithTag("sim_added_mark_0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("sim_reset_button").performScrollTo().performClick()
         compose.onNodeWithTag("sim_added_mark_0").assertDoesNotExist()

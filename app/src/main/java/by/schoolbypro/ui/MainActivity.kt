@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import by.schoolbypro.R
 import by.schoolbypro.SchoolByApplication
@@ -104,8 +105,6 @@ import by.schoolbypro.ui.viewmodel.NewsViewModel
 import by.schoolbypro.ui.viewmodel.SettingsViewModel
 import by.schoolbypro.worker.DiarySyncWorker
 import by.schoolbypro.worker.NotificationHelper
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.MaterialTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -299,10 +298,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val authViewModel: AuthViewModel = viewModel {
-                        AuthViewModel(repository, this@MainActivity.applicationContext) {
+                        AuthViewModel(repository, app) {
                             if (sessionStorage.isAutoSyncEnabled()) {
                                 DiarySyncWorker.schedulePeriodicSync(
-                                    this@MainActivity.applicationContext,
+                                    app,
                                     sessionStorage.getSyncIntervalMinutes().toLong()
                                 )
                             }
@@ -490,19 +489,9 @@ internal fun MainAppContent(
         }
     }
 
-    // Scoped store for the logged-in area: these ViewModels are created fresh on every
-    // login (init blocks re-run their silent refreshes against the new pupil) and
-    // cleared when this content leaves composition on logout, instead of surviving
-    // in the Activity store bound to the previous account. Auth/Settings VMs live
-    // in the parent Activity store and are unaffected.
-    val mainStoreOwner = remember {
-        object : ViewModelStoreOwner {
-            override val viewModelStore = ViewModelStore()
-        }
-    }
-    DisposableEffect(mainStoreOwner) {
-        onDispose { mainStoreOwner.viewModelStore.clear() }
-    }
+    // Keep the selected weeks, quarters and running forecast through rotation.
+    // Leaving the signed-in content on logout releases this child store.
+    val mainStoreOwner = rememberViewModelStoreOwner()
 
     val homeViewModel: HomeViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { HomeViewModel(repository) }
     val diaryViewModel: DiaryViewModel = viewModel(viewModelStoreOwner = mainStoreOwner) { DiaryViewModel(repository) }
@@ -540,9 +529,12 @@ internal fun MainAppContent(
     LaunchedEffect(pendingTabRequest) {
         val request = pendingTabRequest ?: return@LaunchedEffect
         showNewsOverlay = false
-        val wasDiaryAlreadyVisited = visitedTabs.contains(NavigationTab.DIARY)
         currentTab = request.tab
-        if (request.tab == NavigationTab.DIARY && wasDiaryAlreadyVisited) {
+        // Rotation rebuilds the tab list, but the diary may still be showing a
+        // different week. A notification should always open the current one.
+        if (request.tab == NavigationTab.DIARY &&
+            (NavigationTab.DIARY in visitedTabs || !diaryState.isOnCurrentQuarterAndWeek)
+        ) {
             diaryViewModel.loadCurrentWeek()
         }
         onConsumeTabRequest()
