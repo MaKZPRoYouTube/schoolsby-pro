@@ -90,7 +90,7 @@ function appearance() {
   const show = prefs.snow && !reduced && isWinter();
   if (!show) snow.replaceChildren();
   else if (!snow.childElementCount) snow.innerHTML = Array.from({length:28},(_,i) =>
-    `<i style="left:${(i*37)%100}%;animation-delay:-${i*2.3}s;animation-duration:${10+i%7}s"></i>`).join('');
+    `<i style="left:${(i*37)%100}%;--size:${2.8+i%9*.55}px;--drift:${1.2+i%6*.44}vw;opacity:${.14+i%8*.025};animation-delay:-${i*2.3}s;animation-duration:${18/(.55+i%11*.075)}s"></i>`).join('');
   if (reduced) document.getAnimations().forEach(anim => anim.cancel());
 }
 
@@ -114,17 +114,19 @@ function calendarCard() {
   const detail = quarter ? (remaining ? t('cal_days_to_quarter_end',q+1,remaining) : t('cal_quarter_last_day',q+1)) :
     camp ? t('cal_camp_10_desc',short(end)) : t('cal_days_to_new_quarter',(q+1)%4+1,remaining);
   const january = Diary.date(cal.current).getUTCMonth() === 0;
-  return `<section class="card accent calendar"><div class="spread"><div class="inline"><span class="tile">${icon('CalendarToday')}</span>
+  return `<section class="card accent calendar"><div class="spread"><div class="inline"><span class="tile">${icon(camp?'School':'CalendarToday')}</span>
     <div><h2>${title}</h2><small>${detail}</small></div></div><span class="chip">${short(start)}–${short(end)}</span></div>
-    <progress aria-label="${attrs(title)}" value="${progress}"></progress></section>` +
-    (isWinter() ? `<section class="card accent winter"><div class="inline"><span class="tile" aria-hidden="true">❄</span><div>
+    <progress aria-label="${attrs(title)}" value="${progress}"></progress>
+    ${quarter && q===3?`<small class="camp">${t('cal_camp_10_upcoming')}</small>`:''}</section>` +
+    (isWinter() ? `<section class="card accent winter"><div class="garland" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
+    <div class="inline"><span class="tile" aria-hidden="true"><svg viewBox="0 0 20 20">${Array.from({length:6},(_,i)=>`<path transform="rotate(${i*60} 10 10)" d="M10 10H18.4 M17.1 8.6L15.2 10L17.1 11.4"/>`).join('')}</svg></span><div>
     <h3>${t(january ? 'new_year_title_arrived' : phase === 'winter' ? 'winter_break_title' : 'new_year_title_upcoming')}</h3>
     <small>${phase === 'winter' ? t('winter_break_remaining',remaining) : january ? t('new_year_subtitle') : t('new_year_countdown',32-Diary.date(cal.current).getUTCDate())}</small></div></div></section>` : '');
 }
 
 function chart(points) {
   const name = t('chart_quarter_trend');
-  if (points.length < 2) return `<h3>${name}</h3><small>${t('chart_need_more_points')}</small>`;
+  if (points.length < 2) return `<h3>${name}</h3><small class="chart empty">${t('chart_need_more_points')}</small>`;
   const delta = points.at(-1).average - points.at(-2).average;
   const data = points.map(p => p.average);
   const min = Math.max(1,Math.min(...data)-.35), max = Math.min(10,Math.max(...data)+.35);
@@ -156,11 +158,14 @@ function highlightPoint() {
 }
 const currentSummary = () => Diary.summary(Diary.weeks(cal,state.tab === 'subjects' ? state.subjects : cal.q));
 function overview(data, home) {
+  const badge = data.gpa ? grade(Math.round(data.gpa)) : '';
+  const trailing = home ? button('tab:subjects',badge+icon('KeyboardArrowRight'),'inline jump',`aria-label="${t('tab_subjects')}"`) :
+    badge && `<div class="jump">${badge}</div>`;
   return `<section class="card overview ${home?'':'accent'}"><div class="spread">
     <div><small>${t('home_quarter_gpa')}</small>${gpa(data.gpa)}
       ${home?'':`<small>${t('report_subjects_count',data.rows.length)}</small>${button('refresh',icon('Refresh')+t('subjects_sync_all'))}`}</div>
-    ${home ? button('tab:subjects',grade(Math.round(data.gpa))+icon('KeyboardArrowRight'),'inline jump',`aria-label="${t('tab_subjects')}"`) : `<div class="jump">${grade(Math.round(data.gpa))}</div>`}</div>
-    <hr>${chart(data.points)}</section>` + (data.risk.length ? `<section class="card warning"><h3 class="inline">${icon('WarningAmber')}${t('home_at_risk_title')}</h3>
+    ${trailing}</div>
+    ${data.points.length ? '<hr>'+chart(data.points) : ''}</section>` + (data.risk.length ? `<section class="card warning"><h3 class="inline">${icon('WarningAmber')}${t('home_at_risk_title')}</h3>
     <small>${t('home_at_risk_subtitle')}</small><ul>${data.risk.map(x=>`<li>${x.subject}: ${x.grades.length}/3</li>`).join('')}</ul></section>` : '');
 }
 
@@ -183,7 +188,9 @@ function home() {
   return calendarCard()+overview(data,true)+heading('home_today_title',day)+
     (day ? lessons(day.lessons,true) : `<small class="card">${t('home_no_lessons_today')}</small>`) + heading('home_tomorrow_title',next)+
     (next ? lessons(next.lessons,true) : `<small class="card">${t('home_no_hw_tomorrow')}</small>`) +
-    `<h2>${t('home_marks_title')}</h2><section class="card list">${data.feed.slice(0,state.expanded?undefined:5).map(r =>
+    `<h2>${t('home_marks_title')}</h2><section class="card list">
+      ${data.feed.length ? '' : `<small>${t('home_no_marks_yet')}</small>`}
+      ${data.feed.slice(0,state.expanded?undefined:5).map(r =>
       `<div class="lesson"><div class="description"><h3>${r.subject}</h3><small>${long(r.day)}</small></div>${grade(r.mark)}</div>`).join('')}
       ${data.feed.length>5?button('expand',state.expanded?t('home_marks_hide'):t('home_marks_show_rest',data.feed.length-5),'link',`aria-expanded="${state.expanded}"`):''}</section>`;
 }
@@ -193,22 +200,24 @@ function diary() {
   const week = weeks[state.week];
   const back = state.week || state.diary !== cal.q;
   const range = `${short(week[0].day)} – ${short(week.at(-1).day)}`;
-  const tests = week.flatMap(d=>d.lessons).filter(r=>r.test&&!r.mark);
+  const rows = week.flatMap(d=>d.lessons);
+  const tests = rows.filter(r=>r.test&&!r.mark);
+  const absences = rows.filter(r=>/^[нn]$/i.test(r.mark)).length;
   return quarters()+`<div class="week glass">${round('prev','KeyboardArrowLeft',t('diary_prev_week'),state.week === weeks.length-1)}
     ${back ? button('current',range+`<small>${t('diary_back_to_current')}</small>`) : `<strong>${range}</strong>`}
     ${round('next','KeyboardArrowRight',t('diary_next_week'),!state.week)}</div>
     <div class="spread card meta"><span class="inline ${state.week?'ok':''}">${icon(state.week?'CheckCircle':'Schedule')}${t(state.week?'diary_signed':'diary_not_signed')}</span>
-    <span>${t('diary_absences',state.week?0:1,0)}</span></div>` +
+    <span>${t('diary_absences',absences,0)}</span></div>` +
     (tests.length?`<div class="card warning inline">${icon('WarningAmber')}<div><h3>${t('diary_upcoming_tests')}</h3><small>${tests.map(r=>r.subject).join(', ')}</small></div></div>`:'')+
     week.map(d=>`<div class="spread day"><h2>${long(d.day)}</h2><small>${t('diary_lessons_count',d.lessons.length)}</small></div>${lessons(d.lessons)}`).join('');
 }
 function report() {
-  const data = Diary.report(currentSummary(),cal.q);
+  const data = Diary.report(currentSummary(),cal);
   const cell = (key,n,forecast) => `<div class="cell"><small>${t(key)}</small>${grade(n,forecast)}</div>`;
-  return `<section class="card accent spread annual"><div><small>${t('report_avg')}</small>${gpa(data.gpa)}
+  return `<section class="card accent spread annual"><div><small>${t(data.gpa?'report_avg':'home_quarter_gpa')}</small>${gpa(data.gpa)}
     <small>${t('report_subjects_count',data.rows.length)}</small></div><span class="chip inline">${grade(9,true)}${t('report_forecast_legend')}</span></section>`+
-    data.rows.sort((a,b)=>a.subject.localeCompare(b.subject,lang)).map(r=>`<section class="card"><h3>${r.subject}</h3><div class="cells">${r.quarter.map((n,i)=>cell('report_q'+(i+1),n,i>0&&n)).join('')}
-      ${cell('report_year_forecast',r.year,true)}</div>${r.subject.includes('ДПЮ')?`<small>${t('report_dpy_camp_note')}</small>`:''}</section>`).join('');
+    data.rows.sort((a,b)=>a.subject.localeCompare(b.subject,lang)).map(r=>`<section class="card"><h3>${r.subject}</h3><div class="cells">${r.quarter.map((n,i)=>cell('report_q'+(i+1),n,i===data.forecastQuarter)).join('')}
+      ${cell(r.year?'report_year_forecast':'report_year',r.year,true)}</div>${r.subject.includes('ДПЮ')?`<small>${t('report_dpy_camp_note')}</small>`:''}</section>`).join('');
 }
 function subjects() {
   const data = currentSummary();

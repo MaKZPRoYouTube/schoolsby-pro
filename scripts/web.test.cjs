@@ -31,6 +31,7 @@ test('All demo weeks fall within the chosen quarter; holidays never claim lesson
       assert.ok(weeks.length>=1 && weeks.length<=4);
       const days=weeks.flat();
       assert.ok(days.every(x=>x.day>=start && x.day<=end && x.lessons.length>0));
+      assert.ok(days.every(x=>x.day<=current || x.lessons.every(row=>row.mark===null)));
       assert.equal(new Set(days.map(x=>x.day)).size,days.length);
       if(cal.phase!=='quarter') assert.ok(days.every(x=>x.day!==current));
     }
@@ -39,6 +40,42 @@ test('All demo weeks fall within the chosen quarter; holidays never claim lesson
   assert.equal(weeks[0][0].day,D.day(2026,12,21));
   assert.equal(weeks[2][0].day,D.day(2026,12,7));
   assert.notEqual(weeks[0][0].lessons[0].id,weeks[1][0].lessons[0].id);
+});
+
+test('Weekday homework keeps the same ID but marks and absences start on the lesson date', () => {
+  const monday=D.calendar(D.day(2026,11,9));
+  const tuesday=D.calendar(monday.current+1);
+  const data=D.summary(D.weeks(monday,monday.q));
+  const next=D.nextSchoolDay(monday,data.days);
+  const actual=D.weeks(tuesday,tuesday.q)[0][1];
+  assert.equal(next.day,tuesday.current);
+  assert.deepEqual(structuredClone(next.lessons),structuredClone(actual.lessons).map(r=>({...r,mark:null})));
+  assert.ok(next.lessons.some(row=>row.test && row.hw));
+  assert.equal(actual.lessons.map(row=>row.mark).join(','),'8,,7,н,');
+  assert.equal(data.feed.map(row=>row.mark).join(','),'8,7,8,9,7');
+  assert.equal(data.gpa,7.8);
+  assert.equal(data.points.length,1);
+  assert.equal(data.points[0].day,monday.current);
+  const future=D.summary(D.weeks(monday,2));
+  assert.equal(future.feed.length+future.points.length+future.gpa,0);
+});
+
+test('First-term forecasts use only available grades until the last day of the term', () => {
+  const report = day => {
+    const cal=D.calendar(day);
+    return D.report(D.summary(D.weeks(cal,cal.q)),cal);
+  };
+  const start=report(D.day(2025,9,1));
+  assert.equal(start.forecastQuarter,0);
+  assert.equal(start.rows.filter(r=>r.year).length,5);
+  assert.equal(start.gpa,7.8);
+  assert.equal(start.rows.find(r=>r.subject==='Математика').quarter[0],8);
+  for(const end of [D.day(2025,11,1),D.day(2026,10,31)]) {
+    assert.equal(report(end-1).forecastQuarter,0);
+    assert.equal(report(end).forecastQuarter,null);
+    assert.ok(report(end).rows.every(r=>r.quarter[0]===Number(S.demo.terms[r.subject])));
+    assert.deepEqual(report(end),report(end+1));
+  }
 });
 
 test('Weekend homework previews Monday without future marks or crossing holidays', () => {
@@ -70,7 +107,8 @@ test('Subject averages, double marks, annual forecasts and graph agree', () => {
   assert.deepEqual([1,2,3,4].map(n=>D.summary(weeks.slice(0,n)).gpa.toFixed(2)),['7.75','8.71','8.82','8.88']);
   assert.equal(data.gpa.toFixed(2),'8.88');
   assert.equal(data.points.at(-1).average,data.gpa);
-  const report=D.report(data,1);
+  const report=D.report(data,winter);
+  assert.equal(report.forecastQuarter,1);
   assert.equal(report.gpa.toFixed(2),'8.87');
   assert.equal(report.rows.find(x=>x.subject==='Английский язык').quarter.join(','),'9,9,0,0');
   assert.equal(D.grades('н').length,0);

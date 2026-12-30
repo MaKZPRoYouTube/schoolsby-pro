@@ -43,7 +43,8 @@ const Diary = (() => {
     return Scholar.demo.weeks.map((week, offset) => week.map(([weekday, rows]) => {
       const day = monday - offset * 7 + weekday;
       const lessons = rows.map(([subject, hw, mark, test, links], i) => ({
-        id: `${day}-${i}`, n: i + 1, day, subject, hw: hw.replace('$qNum', q + 1), mark, test, links
+        id: `${day}-${i}`, n: i + 1, day, subject, hw: hw.replace('$qNum', q + 1),
+        mark: day <= cal.current ? mark : null, test, links
       }));
       return { day, lessons };
     }).filter(({day}) => day >= start && day <= end)).filter(week => week.length);
@@ -87,13 +88,17 @@ const Diary = (() => {
     return { rows, points, days, feed, gpa: gpa(), risk: rows.filter(x => x.grades.length < 3) };
   }
 
-  function report(current, q) {
+  function report(current, cal) {
+    const firstTermComplete = cal.current >= cal.terms[0][1];
+    const forecastQuarter = cal.q === 0 && firstTermComplete ? null : cal.q;
     const rows = Object.entries(Scholar.demo.terms).map(([subject, mark]) => {
-      const quarter = [Number(mark), 0, 0, 0];
-      if (q !== 0) quarter[q] = Math.round(current.rows.find(x => x.subject === subject)?.average || 0);
+      const quarter = [firstTermComplete ? Number(mark) : 0, 0, 0, 0];
+      if (forecastQuarter !== null) {
+        quarter[forecastQuarter] = Math.round(current.rows.find(x => x.subject === subject)?.average || 0);
+      }
       return { subject, quarter, year: Math.round(average(quarter.filter(Boolean))) };
     });
-    return { rows, gpa: average(rows.map(r => r.year)) };
+    return { rows, forecastQuarter, gpa: average(rows.map(r => r.year).filter(Boolean)) };
   }
 
   function tens(values, goal) {

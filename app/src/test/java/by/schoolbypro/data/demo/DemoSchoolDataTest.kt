@@ -8,6 +8,30 @@ import java.time.LocalDate
 
 class DemoSchoolDataTest {
     @Test
+    fun `a Monday preview keeps homework and tests but grades and absences wait until the lesson day`() {
+        val monday = LocalDate.of(2026, 11, 9)
+        val week = DemoSchoolData.getWeekForDate("demo_q2", monday, monday)
+        val updated = DemoSchoolData.getWeekForDate("demo_q2", monday, monday.plusDays(1))
+        assertEquals(listOf(8, 7, 8, 9, 7), week.days.first().lessons.flatMap { it.numericGrades })
+        assertEquals(0, week.missedLessons)
+        assertEquals(1, updated.missedLessons)
+        assertEquals(updated.days[1].copy(lessons = updated.days[1].lessons.map { it.copy(grade = null, mark = null) }), week.days[1])
+        assertTrue(week.days[1].lessons.any { it.looksLikeUpcomingTest && !it.homework.isNullOrBlank() })
+        assertEquals(listOf(8, 7), updated.days[1].lessons.flatMap { it.numericGrades })
+        assertTrue(updated.days.drop(2).flatMap { it.lessons }.all { it.mark == null && it.grade == null })
+    }
+
+    @Test
+    fun `first quarter results are forecasts until the end of the quarter`() {
+        for (end in listOf(LocalDate.of(2025, 11, 1), LocalDate.of(2026, 10, 31))) {
+            val results = DemoSchoolData.getTermMarks(end)
+            assertTrue(results.isNotEmpty() && results.all { it.quarter1 != null })
+            assertEquals(results.map { it.copy(quarter1 = null) }, DemoSchoolData.getTermMarks(end.minusDays(1)))
+            assertEquals(results, DemoSchoolData.getTermMarks(end.plusDays(1)))
+        }
+    }
+
+    @Test
     fun `weekend homework belongs to next Monday and never crosses into a break`() {
         val monday = LocalDate.of(2026, 12, 21)
         val actual = DemoSchoolData.getWeeksForQuarter("demo_q2", monday).first().days.first()
@@ -53,7 +77,11 @@ class DemoSchoolDataTest {
                     assertTrue(week.days.isNotEmpty())
                     for (day in week.days) {
                         assertTrue("${day.dateIso} outside $range", LocalDate.parse(day.dateIso) in range)
+                        if (LocalDate.parse(day.dateIso) > today) {
+                            assertTrue(day.lessons.all { it.grade == null && it.mark == null })
+                        }
                     }
+                    assertEquals(week.days.sumOf { day -> day.lessons.count { it.isAbsent } }, week.missedLessons)
                 }
             }
         }
