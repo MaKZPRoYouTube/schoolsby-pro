@@ -401,12 +401,13 @@ fun LiquidGlassTopBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                // Lists start at the window edge, so their clearance includes the status bar.
                 .onSizeChanged { size ->
                     if (onHeightMeasured != null) {
                         onHeightMeasured(with(density) { size.height.toDp() })
                     }
                 }
+                .statusBarsPadding()
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(),

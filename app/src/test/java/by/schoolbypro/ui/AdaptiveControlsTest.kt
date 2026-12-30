@@ -1,5 +1,6 @@
 package by.schoolbypro.ui
 
+import android.view.View
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,12 +12,16 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import by.schoolbypro.ui.components.*
 import by.schoolbypro.ui.icons.AppIcons
 import by.schoolbypro.ui.theme.SchoolByTheme
@@ -32,6 +37,31 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "en-w412dp-h915dp-port-mdpi")
 class AdaptiveControlsTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun `top bar clearance includes the status bar when insets change`() {
+        lateinit var view: View
+        var clearance = 0.dp
+        compose.setContent {
+            view = LocalView.current
+            SchoolByTheme(reduceMotion = true) {
+                LiquidGlassTopBar(Modifier.testTag("bar"), onHeightMeasured = { clearance = it }) {
+                    Spacer(Modifier.size(48.dp).testTag("actions"))
+                }
+            }
+        }
+        for (inset in listOf(44, 24, 0)) {
+            compose.runOnIdle {
+                val insets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, inset, 0, 0))
+                    .build()
+                ViewCompat.dispatchApplyWindowInsets(view, insets)
+            }
+            val actions = compose.onNodeWithTag("actions").getUnclippedBoundsInRoot()
+            assertEquals(inset.dp, actions.top)
+            assertEquals(compose.onNodeWithTag("bar").getUnclippedBoundsInRoot().bottom, clearance)
+            assertTrue("Clearance $clearance must cover $actions", clearance >= actions.bottom)
+        }
+    }
 
     @Test @Config(qualifiers = "ru-w320dp-h568dp-port-mdpi", fontScale = 2f)
     fun `lesson number fits a full line at double font scale`() {
