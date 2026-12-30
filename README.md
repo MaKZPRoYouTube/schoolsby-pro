@@ -6,7 +6,7 @@
 [schools.by](https://schools.by). Посмотрите расписание, отметьте сделанное домашнее задание
 и проверьте, как следующая отметка повлияет на средний балл. Загруженные недели доступны без сети.
 
-**[Скачать APK](https://github.com/MaKZPRoYouTube/schoolsby-pro/releases)** · [Что изменилось](CHANGELOG.md) · [Веб-демо](web/README.md) · [Конфиденциальность](PRIVACY.md) · [Сообщить об ошибке](https://github.com/MaKZPRoYouTube/schoolsby-pro/issues/new?template=bug_report.yml)
+**[Скачать Scholar для Android](https://github.com/MaKZPRoYouTube/schoolsby-pro/releases/latest)** · **[Открыть веб-демо](https://makzproyoutube.github.io/schoolsby-pro/)** · [Что изменилось в 1.0.0](docs/releases/v1.0.0.md) · [Конфиденциальность](PRIVACY.md) · [Сообщить об ошибке](https://github.com/MaKZPRoYouTube/schoolsby-pro/issues/new?template=bug_report.yml)
 
 ## Первый запуск
 
@@ -29,7 +29,7 @@ Scholar обращается к сайту школы напрямую. Паро
 - **Уведомления.** Фоновая синхронизация и оповещения о новых отметках. Частота проверки настраивается в профиле.
 - **Оформление.** Русский, белорусский и английский языки, выбор темы и палитры, повышенный контраст и уменьшение анимации.
 
-Дневник с реальными данными доступен в Android-приложении. [Веб-версия](web/README.md) работает с демонстрационными данными.
+Дневник с реальными данными доступен в Android-приложении. В [веб-демо](https://makzproyoutube.github.io/schoolsby-pro/) можно попробовать пять разделов на примере вымышленного ученика. [Как устроен сайт](web/README.md).
 
 ## Помощь
 
@@ -37,10 +37,12 @@ Scholar обращается к сайту школы напрямую. Паро
 
 ## Разработка
 
-Откройте корень проекта в Android Studio. Нужны **JDK 21**, Android SDK Platform **37** и Python 3 для проверки выпуска. Путь к SDK задайте через `ANDROID_HOME` или `sdk.dir` в `local.properties`. В репозитории есть Gradle Wrapper.
+Откройте корень проекта в Android Studio. Нужны **JDK 21**, Android SDK Platform **37**, Python 3 для проверки выпуска и Node.js 22+ для тестов сайта. Путь к SDK задайте через `ANDROID_HOME` или `sdk.dir` в `local.properties`. В репозитории есть Gradle Wrapper.
 
 ```bash
 python3 -B -m unittest discover -s scripts
+python3 -B scripts/web_resources.py --check
+node --test scripts/web.test.cjs
 ./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug
 ```
 
@@ -49,6 +51,8 @@ python3 -B -m unittest discover -s scripts
 
 ```powershell
 python -B -m unittest discover -s scripts
+python -B scripts/web_resources.py --check
+node --test scripts/web.test.cjs
 .\gradlew.bat testDebugUnitTest lintDebug lintRelease assembleDebug
 ```
 

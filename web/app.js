@@ -1,419 +1,526 @@
 "use strict";
-/* Scholar Web — demo client mirroring the Android app's information
-   architecture (Home / Diary / Report Card / Subjects / Profile).
-   schools.by exposes no CORS API, so this web build ships demo data;
-   the native Android app performs the real portal login. */
 
-const $ = (s, r) => (r || document).querySelector(s);
-const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
-
-const I18N = {
-  ru: {
-    skip: "Перейти к содержимому", demo: "Демо-режим", nav_label: "Навигация",
-    tab_home: "Главная", tab_diary: "Дневник", tab_report: "Табель",
-    tab_subjects: "Предметы", tab_profile: "Профиль",
-    sidebar_foot: "Зимнее обновление · iOS 27 Liquid Glass",
-    today: "Сегодня", quarter_gpa: "Средний балл четверти",
-    marks_feed: "Последние отметки", this_week: "Эта неделя",
-    prev_week: "Предыдущая неделя", next_week: "Следующая неделя",
-    subject: "Предмет", year: "Год",
-    forecast_target: "Цель четверти", forecast_hint: "Сколько десяток понадобится, чтобы достичь цели.",
-    appearance: "Оформление", theme: "Тема", theme_system: "Авто",
-    theme_light: "Светлая", theme_dark: "Тёмная", language: "Язык",
-    snowfall: "Снегопад", reduce_motion: "Уменьшить движение", high_contrast: "Высокий контраст",
-    about_web: "О веб-версии",
-    about_web_text: "Веб-приложение работает на iPhone, iPad, Mac и ПК. Оно показывает демо-данные: портал schools.by не предоставляет публичный CORS API, поэтому настоящий вход выполняется в Android-приложении Scholar.",
-    profile_demo_note: "Демо-ученица · 9 «Б» класс",
-    home_subtitle: "9 «Б» класс · гимназия №27, Минск",
-    hw_label: "Отметить домашнее задание выполненным",
-    hw_done: "Домашнее задание выполнено",
-    forecast_reached: "Цель уже достигнута",
-    forecast_need: "Понадобится отметок «10»:",
-    winter_title_upcoming: "С наступающим Новым годом!",
-    winter_title_arrived: "С Новым годом!",
-    winter_title_break: "Зимние каникулы!",
-    winter_subtitle: "Пусть новый год радует отличными отметками и лёгкой учёбой.",
-    lessons_word: "урока"
-  },
-  be: {
-    skip: "Перайсці да зместу", demo: "Дэма-рэжым", nav_label: "Навігацыя",
-    tab_home: "Галоўная", tab_diary: "Дзённік", tab_report: "Табель",
-    tab_subjects: "Прадметы", tab_profile: "Профіль",
-    sidebar_foot: "Зімовае абнаўленне · iOS 27 Liquid Glass",
-    today: "Сёння", quarter_gpa: "Сярэдні бал чвэрці",
-    marks_feed: "Апошнія адзнакі", this_week: "Гэты тыдзень",
-    prev_week: "Папярэдні тыдзень", next_week: "Наступны тыдзень",
-    subject: "Прадмет", year: "Год",
-    forecast_target: "Мэта чвэрці", forecast_hint: "Колькі дзясятак спатрэбіцца, каб дасягнуць мэты.",
-    appearance: "Афармленне", theme: "Тэма", theme_system: "Аута",
-    theme_light: "Светлая", theme_dark: "Цёмная", language: "Мова",
-    snowfall: "Снегапад", reduce_motion: "Паменшыць рух", high_contrast: "Высокі кантраст",
-    about_web: "Пра вэб-версію",
-    about_web_text: "Вэб-праграма працуе на iPhone, iPad, Mac і ПК. Яна паказвае дэма-даныя: партал schools.by не прадастаўляе публічны CORS API, таму сапраўдны ўваход выконваецца ў Android-праграме Scholar.",
-    profile_demo_note: "Дэма-вучаніца · 9 «Б» клас",
-    home_subtitle: "9 «Б» клас · гімназія №27, Мінск",
-    hw_label: "Адзначыць дамашняе заданне выкананым",
-    hw_done: "Дамашняе заданне выканана",
-    forecast_reached: "Мэта ўжо дасягнута",
-    forecast_need: "Спатрэбіцца адзнак «10»:",
-    winter_title_upcoming: "З надыходзячым Новым годам!",
-    winter_title_arrived: "З Новым годам!",
-    winter_title_break: "Зімовыя канікулы!",
-    winter_subtitle: "Няхай новы год радуе выдатнымі адзнакамі і лёгкай вучобай.",
-    lessons_word: "урока"
-  },
-  en: {
-    skip: "Skip to content", demo: "Demo mode", nav_label: "Navigation",
-    tab_home: "Home", tab_diary: "Diary", tab_report: "Report Card",
-    tab_subjects: "Subjects", tab_profile: "Profile",
-    sidebar_foot: "Winter update · iOS 27 Liquid Glass",
-    today: "Today", quarter_gpa: "Quarter average",
-    marks_feed: "Recent marks", this_week: "This week",
-    prev_week: "Previous week", next_week: "Next week",
-    subject: "Subject", year: "Year",
-    forecast_target: "Quarter target", forecast_hint: "How many 10s you need to reach the target.",
-    appearance: "Appearance", theme: "Theme", theme_system: "Auto",
-    theme_light: "Light", theme_dark: "Dark", language: "Language",
-    snowfall: "Snowfall", reduce_motion: "Reduce Motion", high_contrast: "High Contrast",
-    about_web: "About the web app",
-    about_web_text: "This web app runs on iPhone, iPad, Mac and PC. It shows demo data: schools.by offers no public CORS API, so the real sign-in happens in the native Android Scholar app.",
-    profile_demo_note: "Demo student · Grade 9B",
-    home_subtitle: "Grade 9B · Gymnasium №27, Minsk",
-    hw_label: "Mark homework as done",
-    hw_done: "Homework done",
-    forecast_reached: "Target already reached",
-    forecast_need: "Marks of 10 needed:",
-    winter_title_upcoming: "Happy Holidays!",
-    winter_title_arrived: "Happy New Year!",
-    winter_title_break: "Winter Break!",
-    winter_subtitle: "Wishing you great marks and an inspiring new year.",
-    lessons_word: "lessons"
-  }
+const $ = (selector, parent = document) => parent.querySelector(selector);
+const all = (selector, parent = document) => [...parent.querySelectorAll(selector)];
+const root = document.documentElement;
+const dialog = $('dialog');
+const main = $('main');
+const repo = 'https://github.com/MaKZPRoYouTube/schoolsby-pro';
+const tabs = ['home', 'diary', 'report', 'subjects', 'profile'];
+const tabIcons = ['Home', 'CalendarMonth', 'TableChart', 'Assessment', 'Person'];
+const languages = ['system', 'ru', 'be', 'en'];
+const themes = ['system', 'light', 'dark'];
+const media = {
+  dark: matchMedia('(prefers-color-scheme: dark)'),
+  motion: matchMedia('(prefers-reduced-motion: reduce)'),
+  solid: matchMedia('(prefers-reduced-transparency: reduce)'),
+  contrast: matchMedia('(prefers-contrast: more)')
 };
-
-const SUBJECTS = [
-  { id: "math", names: { ru: "Математика", be: "Матэматыка", en: "Mathematics" }, hw: "§ 12 · № 3–7", marks: [9, 9, 8, 10, 9, 8], q: [9, 9, 8, null, 9] },
-  { id: "rus", names: { ru: "Русский язык", be: "Руская мова", en: "Russian" }, hw: "§ 21 · упр. 4", marks: [8, 7, 8, 9, 8], q: [8, 8, 8, null, 8] },
-  { id: "bel", names: { ru: "Беларуская мова", be: "Беларуская мова", en: "Belarusian" }, hw: "§ 9 · практыкаванне 2", marks: [9, 10, 9, 9], q: [9, 9, 9, null, 9] },
-  { id: "eng", names: { ru: "Английский язык", be: "Англійская мова", en: "English" }, hw: "Unit 5 · Ex. 3", marks: [10, 9, 10, 9, 10], q: [10, 9, 10, null, 10] },
-  { id: "hist", names: { ru: "История", be: "Гісторыя", en: "History" }, hw: "§ 14 · карта", marks: [8, 8, 7], q: [8, 8, 8, null, 8] },
-  { id: "phys", names: { ru: "Физика", be: "Фізіка", en: "Physics" }, hw: "§ 18 · задача 5", marks: [7, 8, 8, 9], q: [8, 8, 8, null, 8] },
-  { id: "chem", names: { ru: "Химия", be: "Хімія", en: "Chemistry" }, hw: "§ 11 · формулы", marks: [9, 8], q: [9, 9, null, null, null] },
-  { id: "bio", names: { ru: "Биология", be: "Біялогія", en: "Biology" }, hw: "§ 16 · рисунок", marks: [10, 9, 9, 10], q: [10, 9, 10, null, 10] }
-];
-const byId = Object.fromEntries(SUBJECTS.map((s) => [s.id, s]));
-const WEEK_TEMPLATE = [
-  ["math", "rus", "eng", "phys", "hist"],
-  ["bel", "math", "chem", "rus", "eng"],
-  ["math", "eng", "rus", "bio", "phys"],
-  ["hist", "math", "bel", "chem", "rus"],
-  ["eng", "phys", "math", "rus", "bio"]
-];
-
-const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+const copy = {
+  ru: ['Перейти к содержимому','Разделы','Скачать для Android','Четверть','Сортировка','Задание','Уменьшить движение','Снег зимой','Сбросить демо','Удалить отметки о выполнении заданий и вернуть исходное оформление?','Демоданные обновлены','О приложении'],
+  be: ['Перайсці да змесціва','Раздзелы','Спампаваць для Android','Чвэрць','Сартаванне','Заданне','Паменшыць рух','Снег зімой','Скінуць дэма','Выдаліць пазнакі выкананых заданняў і аднавіць зыходнае афармленне?','Дэмаданыя абноўлены','Пра праграму'],
+  en: ['Skip to content','Sections','Download for Android','Quarter','Sort by','Homework','Reduce motion','Winter snow','Reset demo','Clear completed homework and restore the original appearance?','Demo data refreshed','About Scholar']
 };
+const storage = {
+  read(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
+  save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Private browsing */ } }
+};
+const defaults = { theme:'system', lang:'system', accent:0, style:0, clarity:50, snow:true,
+  reduceMotion:false, power:false, highContrast:false, solid:false };
+const settingsKey = 'scholar-web-settings-v1', hwKey = 'scholar-web-homework-v1';
+const prefs = {...defaults, ...storage.read(settingsKey, {})};
+if (!themes.includes(prefs.theme)) prefs.theme = 'system';
+if (!languages.includes(prefs.lang)) prefs.lang = 'system';
+if (!Number.isInteger(prefs.accent) || !Scholar.palettes[prefs.accent]) prefs.accent = 0;
+if (![0,1,2,3].includes(prefs.style)) prefs.style = 0;
+prefs.clarity = Math.max(0, Math.min(100, Number(prefs.clarity) || 0));
+const cached = storage.read(hwKey, []);
+const completed = new Set(Array.isArray(cached) ? cached : []);
+let cal = Diary.calendar(Diary.today());
+const state = { tab:'home', diary:cal.q, subjects:cal.q, week:0, sort:0, expanded:false, offsets:{} };
+let lang, text, reduced, dark, sim, toastTimer;
+const t = (key, ...args) => {
+  const resource = Scholar.strings[lang][key];
+  const value = typeof resource === 'string' ? resource :
+    resource[new Intl.PluralRules(lang).select(args.at(-1))] || resource.other;
+  return value.replace(/%(?:(\d+)\$)?[ds]/g, (_, i) => args[(i || 1) - 1]);
+};
+const fmt = n => n ? n.toLocaleString(lang, {minimumFractionDigits:2, maximumFractionDigits:2}) : '—';
+const short = day => Diary.date(day).toISOString().slice(5,10).split('-').reverse().join('.');
+const long = day => {
+  const s = Diary.date(day).toLocaleDateString(lang, {weekday:'long', day:'numeric', month:'long', timeZone:'UTC'});
+  return s[0].toLocaleUpperCase(lang) + s.slice(1);
+};
+const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24">${Scholar.icons[name].map(d => `<path d="${d}"/>`).join('')}</svg>`;
+const attrs = value => String(value).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+const button = (action, label, cls = 'tinted', extra = '') => `<button type="button" data-do="${action}" class="${cls}" ${extra}>${label}</button>`;
+const round = (action, name, label, disabled = false) => button(action,icon(name),'round',
+  `aria-label="${attrs(label)}" title="${attrs(label)}" ${disabled ? 'disabled' : ''}`);
+const download = () => `<a class="primary" href="${repo}/releases/download/v${Scholar.version}/Scholar-v${Scholar.version}.apk">${text[2]} · ${Scholar.version}</a>`;
+const isWinter = () => (Diary.date(cal.current).getUTCMonth() === 11 && Diary.date(cal.current).getUTCDate() >= 20) ||
+  (Diary.date(cal.current).getUTCMonth() === 0 && Diary.date(cal.current).getUTCDate() <= 10);
 
-const settings = Object.assign(
-  { theme: "system", lang: "ru", snow: true, reduceMotion: false, highContrast: false },
-  store.get("scholar-web-settings-v1", {})
-);
-let homeworkDone = new Set(store.get("scholar-web-homework-v1", []));
-let weekOffset = 0;
-let targetMark = 9;
-
-const tr = (k) => (I18N[settings.lang] && I18N[settings.lang][k]) || I18N.ru[k] || k;
-const locale = () => ({ ru: "ru-RU", be: "be-BY", en: "en-US" })[settings.lang] || "ru-RU";
-const fmtNum = (v) => v.toFixed(1).replace(".", settings.lang === "en" ? "." : ",");
-
-function el(tag, cls, text) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text != null) n.textContent = text;
-  return n;
-}
-function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
-function mondayOf(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return x; }
-function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
-function iso(d) { return d.toISOString().slice(0, 10); }
-
-/* ---------- plural helpers (ru/be/en day-count phrases) ---------- */
-function dayForms(n) {
-  if (settings.lang === "en") return n === 1 ? "day" : "days";
-  if (n % 10 === 1 && n % 100 !== 11) return settings.lang === "be" ? "дзень" : "день";
-  if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return settings.lang === "be" ? "дні" : "дня";
-  return settings.lang === "be" ? "дзён" : "дней";
-}
-function countdownNewYear(n) {
-  if (settings.lang === "en") return `${n} ${dayForms(n)} until New Year`;
-  if (settings.lang === "be") return `Да Новага года ${n} ${dayForms(n)}`;
-  const verb = (n % 10 === 1 && n % 100 !== 11) ? "остался" : "осталось";
-  return `До Нового года ${verb} ${n} ${dayForms(n)}`;
-}
-function breakRemaining(n) {
-  if (settings.lang === "en") return `${n} ${dayForms(n)} left of winter break`;
-  if (settings.lang === "be") return `Да канца зімовых канікул ${n} ${dayForms(n)}`;
-  const verb = (n % 10 === 1 && n % 100 !== 11) ? "остался" : "осталось";
-  return `До конца зимних каникул ${verb} ${n} ${dayForms(n)}`;
-}
-
-/* ---------- winter season (mirrors Android: Dec 20 – Jan 10) ---------- */
-function winterInfo(now) {
-  const m = now.getMonth(); const d = now.getDate();
-  const season = (m === 11 && d >= 20) || (m === 0 && d <= 10);
-  const arrived = m === 0 && d <= 10;
-  const onBreak = (m === 11 && d >= 25) || (m === 0 && d <= 10); // РБ winter break
-  let ny = new Date(now.getFullYear(), 0, 1); ny.setHours(0, 0, 0, 0);
-  if (now > ny) ny = new Date(now.getFullYear() + 1, 0, 1);
-  const daysToNY = Math.round((ny - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
-  const breakEnd = m === 11 ? new Date(now.getFullYear() + 1, 0, 11) : new Date(now.getFullYear(), 0, 11);
-  const breakDays = Math.max(0, Math.round((breakEnd - now.setHours(0, 0, 0, 0)) / 86400000));
-  return { season, arrived, onBreak, daysToNY, breakDays };
-}
-
-function renderWinter() {
-  const card = $("#winter-card");
-  const w = winterInfo(new Date());
-  card.hidden = !w.season;
-  if (!w.season) return;
-  $("#winter-title").textContent = w.arrived ? tr("winter_title_arrived")
-    : w.onBreak ? tr("winter_title_break") : tr("winter_title_upcoming");
-  $("#winter-text").textContent = w.onBreak ? breakRemaining(w.breakDays)
-    : (!w.arrived && w.daysToNY >= 1 && w.daysToNY <= 31) ? countdownNewYear(w.daysToNY)
-    : tr("winter_subtitle");
+function appearance() {
+  const systemLanguage = navigator.languages.map(locale=>locale.split('-')[0]).find(code=>Object.hasOwn(copy,code));
+  lang = prefs.lang === 'system' ? (systemLanguage || 'ru') : prefs.lang;
+  text = copy[lang];
+  root.lang = lang;
+  dark = prefs.theme === 'system' ? media.dark.matches : prefs.theme === 'dark';
+  reduced = prefs.power || prefs.reduceMotion || media.motion.matches;
+  root.dataset.theme = dark ? 'dark' : 'light';
+  root.dataset.style = prefs.style;
+  root.classList.toggle('reduced', reduced);
+  root.classList.toggle('contrast', prefs.highContrast || media.contrast.matches);
+  root.classList.toggle('solid', prefs.solid || reduced || media.solid.matches || root.classList.contains('contrast'));
+  $('meta[name=theme-color]').content = dark ? '#000000' : '#f2f2f7';
+  const p = Scholar.palettes[prefs.accent];
+  const mode = root.dataset.theme;
+  root.style.setProperty('--primary','#' + p[mode+'Primary']);
+  root.style.setProperty('--container','#' + p[mode+'Container']);
+  root.style.setProperty('--inverse', dark ? '#' + (p.darkOnPrimary || '06111E') : '#fff');
+  root.style.setProperty('--clarity', prefs.clarity / 100);
+  const snow = $('.snow');
+  const show = prefs.snow && !reduced && isWinter();
+  if (!show) snow.replaceChildren();
+  else if (!snow.childElementCount) snow.innerHTML = Array.from({length:28},(_,i) =>
+    `<i style="left:${(i*37)%100}%;animation-delay:-${i*2.3}s;animation-duration:${10+i%7}s"></i>`).join('');
+  if (reduced) document.getAnimations().forEach(anim => anim.cancel());
 }
 
-/* ---------- demo week ---------- */
-function lessonsForDay(date) {
-  const dow = (date.getDay() + 6) % 7; // Mon=0
-  const template = WEEK_TEMPLATE[Math.min(dow, 4)];
-  return template.map((sid, i) => {
-    const h = hash(iso(date) + sid);
-    const mark = h % 3 === 0 ? 7 + (h % 4) : null;
-    return { num: i + 1, subject: byId[sid], hw: byId[sid].hw, mark };
-  });
+function grade(raw, forecast = false) {
+  if (!raw) return '<span class="mark blank">—</span>';
+  const n = Math.round(Diary.average(Diary.grades(raw)));
+  const category = n >= 9 ? 9 : n >= 7 ? 7 : n >= 5 ? 5 : n >= 3 ? 3 : n ? 1 : 0;
+  const name = n ? raw : t('mark_absent_short');
+  return `<span class="mark g${category}${forecast ? ' forecast' : ''}">${forecast ? `<span class="sr">${t('report_forecast_hint')} </span>` : ''}${name}</span>`;
 }
-function markClass(m) { return m >= 9 ? "mark-high" : m >= 7 ? "mark-mid" : m >= 5 ? "mark-low" : "mark-bad"; }
-
-function lessonRow(dateISO, lesson) {
-  const li = el("li");
-  li.appendChild(el("span", "lesson-num", String(lesson.num)));
-  const mid = el("span", "lesson-name");
-  mid.appendChild(document.createTextNode(lesson.subject.names[settings.lang] || lesson.subject.names.ru));
-  mid.appendChild(el("span", "lesson-homework", lesson.hw));
-  li.appendChild(mid);
-  if (lesson.mark != null) li.appendChild(el("span", "mark-badge " + markClass(lesson.mark), String(lesson.mark)));
-  return { li, mid };
+function segments(key, label, options, selected, values = options.map((_,i) => i)) {
+  return `<div class="segments" role="group" aria-label="${attrs(label)}" style="--count:${options.length};--slot:${values.indexOf(selected)}">
+    ${options.map((name,i) => button(`pick:${key}:${values[i]}`,name,'segment',`aria-pressed="${values[i] === selected}"`)).join('')}</div>`;
 }
+const quarters = () => segments(state.tab, text[3], [1,2,3,4].map(n => `<span class="full">${t('cal_quarter_label', n)}</span><span class="digit" aria-hidden="true">${n}</span>`),state[state.tab]);
 
-function renderHome() {
-  $("#home-subtitle").textContent = tr("home_subtitle");
-  const today = new Date();
-  const dow = (today.getDay() + 6) % 7;
-  const effective = dow <= 4 ? today : addDays(mondayOf(today), 4);
-  const list = $("#today-lessons");
-  list.replaceChildren();
-  const lessons = lessonsForDay(effective);
-  lessons.forEach((l) => list.appendChild(lessonRow(iso(effective), l).li));
-  const all = SUBJECTS.flatMap((s) => s.marks);
-  const avg = all.reduce((a, b) => a + b, 0) / all.length;
-  $("#home-gpa").textContent = fmtNum(avg);
-  const w = winterInfo(new Date());
-  $("#home-calendar-status").textContent = w.onBreak ? breakRemaining(w.breakDays)
-    : w.season ? countdownNewYear(w.daysToNY) : "";
-  const feed = $("#marks-feed");
-  feed.replaceChildren();
-  SUBJECTS.flatMap((s) => s.marks.map((m) => ({ s, m }))).slice(-6).reverse().forEach(({ s, m }) => {
-    const li = el("li");
-    li.appendChild(el("span", "lesson-num", ""));
-    const name = el("span", "lesson-name", s.names[settings.lang] || s.names.ru);
-    li.appendChild(name);
-    li.appendChild(el("span", "mark-badge " + markClass(m), String(m)));
-    feed.appendChild(li);
-  });
-  renderWinter();
+function calendarCard() {
+  const { phase, start, end, progress, q, remaining } = cal;
+  const quarter = phase === 'quarter', camp = phase === 'camp';
+  const title = quarter ? t('cal_quarter_label',q+1) : camp ? t('cal_camp_10_title') : t('cal_holiday_'+phase);
+  const detail = quarter ? (remaining ? t('cal_days_to_quarter_end',q+1,remaining) : t('cal_quarter_last_day',q+1)) :
+    camp ? t('cal_camp_10_desc',short(end)) : t('cal_days_to_new_quarter',(q+1)%4+1,remaining);
+  const january = Diary.date(cal.current).getUTCMonth() === 0;
+  return `<section class="card accent calendar"><div class="spread"><div class="inline"><span class="tile">${icon('CalendarToday')}</span>
+    <div><h2>${title}</h2><small>${detail}</small></div></div><span class="chip">${short(start)}–${short(end)}</span></div>
+    <progress aria-label="${attrs(title)}" value="${progress}"></progress></section>` +
+    (isWinter() ? `<section class="card accent winter"><div class="inline"><span class="tile" aria-hidden="true">❄</span><div>
+    <h3>${t(january ? 'new_year_title_arrived' : phase === 'winter' ? 'winter_break_title' : 'new_year_title_upcoming')}</h3>
+    <small>${phase === 'winter' ? t('winter_break_remaining',remaining) : january ? t('new_year_subtitle') : t('new_year_countdown',32-Diary.date(cal.current).getUTCDate())}</small></div></div></section>` : '');
 }
 
-function renderDiary() {
-  const monday = addDays(mondayOf(new Date()), weekOffset * 7);
-  const sunday = addDays(monday, 6);
-  const fmt = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long" });
-  $("#week-label").textContent = `${fmt.format(monday)} — ${fmt.format(sunday)}`;
-  const wrap = $("#diary-days");
-  wrap.replaceChildren();
-  const dayFmt = new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" });
-  for (let i = 0; i < 5; i++) {
-    const date = addDays(monday, i);
-    const dateISO = iso(date);
-    const card = el("article", "card day-card");
-    const h = el("h3");
-    const label = dayFmt.format(date);
-    h.appendChild(document.createTextNode(label.charAt(0).toUpperCase() + label.slice(1)));
-    card.appendChild(h);
-    const ul = el("ul", "lesson-list");
-    lessonsForDay(date).forEach((lesson, idx) => {
-      const key = `${dateISO}-${lesson.subject.id}-${idx}`;
-      const { li, mid } = lessonRow(dateISO, lesson);
-      const btn = el("button", "hw-check");
-      btn.type = "button";
-      btn.textContent = homeworkDone.has(key) ? "✓" : "";
-      btn.setAttribute("aria-pressed", homeworkDone.has(key) ? "true" : "false");
-      btn.setAttribute("aria-label", homeworkDone.has(key) ? tr("hw_done") : tr("hw_label"));
-      btn.addEventListener("click", () => {
-        if (homeworkDone.has(key)) homeworkDone.delete(key); else homeworkDone.add(key);
-        store.set("scholar-web-homework-v1", Array.from(homeworkDone));
-        btn.textContent = homeworkDone.has(key) ? "✓" : "";
-        btn.setAttribute("aria-pressed", homeworkDone.has(key) ? "true" : "false");
-        btn.setAttribute("aria-label", homeworkDone.has(key) ? tr("hw_done") : tr("hw_label"));
-      });
-      li.insertBefore(btn, mid);
-      ul.appendChild(li);
-    });
-    card.appendChild(ul);
-    wrap.appendChild(card);
+function chart(points) {
+  const name = t('chart_quarter_trend');
+  if (points.length < 2) return `<h3>${name}</h3><small>${t('chart_need_more_points')}</small>`;
+  const delta = points.at(-1).average - points.at(-2).average;
+  const data = points.map(p => p.average);
+  const min = Math.max(1,Math.min(...data)-.35), max = Math.min(10,Math.max(...data)+.35);
+  const coords = data.map((n,i) => [10+280*i/(data.length-1),92-84*(n-min)/Math.max(.5,max-min)]);
+  const curve = coords.reduce((d,[x,y],i) => {
+    if (!i) return `M${x} ${y}`;
+    const [a,b] = coords[i-1], mid = (x+a)/2;
+    return `${d}C${mid} ${b} ${mid} ${y} ${x} ${y}`;
+  },'');
+  const index = points.length-1;
+  return `<div class="spread"><h3>${name}</h3>${Math.abs(delta)>=.005 ? `<b class="chip ${delta>0?'ok':'error'}">${delta>0?'+':''}${fmt(delta)}</b>`:''}</div>
+    <div class="chart"><output for="point"></output><div class="plot">
+    <svg aria-hidden="true" viewBox="0 0 300 100" preserveAspectRatio="none">
+      <defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".23"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+      <path d="M10 29H290M10 50H290M10 71H290" stroke="var(--line)" stroke-width="1" opacity=".45" stroke-dasharray="6 6"/>
+      <path d="${curve}L290 100H10Z" fill="url(#wash)" stroke="none"/><path d="${curve}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+      ${coords.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2"/>`).join('')}</svg>
+      <input id="point" type="range" min="0" max="${index}" value="${index}" aria-label="${name}"></div>
+      <div class="spread"><small>${short(points[0].day)}</small><small>${short(points[index].day)}</small></div></div>`;
+}
+function highlightPoint() {
+  const input = $('#point');
+  if (!input) return;
+  const p = currentSummary().points[Number(input.value)];
+  const label = t('chart_point_tooltip',short(p.day),fmt(p.average),p.marks);
+  $('.chart output').textContent = label;
+  input.setAttribute('aria-valuetext',label);
+  all('.plot circle').forEach((el,i) => el.classList.toggle('selected',i === Number(input.value)));
+}
+const currentSummary = () => Diary.summary(Diary.weeks(cal,state.tab === 'subjects' ? state.subjects : cal.q));
+function overview(data, home) {
+  return `<section class="card overview ${home?'':'accent'}"><div class="spread">
+    <div><small>${t('home_quarter_gpa')}</small>${gpa(data.gpa)}
+      ${home?'':`<small>${t('report_subjects_count',data.rows.length)}</small>${button('refresh',icon('Refresh')+t('subjects_sync_all'))}`}</div>
+    ${home ? button('tab:subjects',grade(Math.round(data.gpa))+icon('KeyboardArrowRight'),'inline jump',`aria-label="${t('tab_subjects')}"`) : `<div class="jump">${grade(Math.round(data.gpa))}</div>`}</div>
+    <hr>${chart(data.points)}</section>` + (data.risk.length ? `<section class="card warning"><h3 class="inline">${icon('WarningAmber')}${t('home_at_risk_title')}</h3>
+    <small>${t('home_at_risk_subtitle')}</small><ul>${data.risk.map(x=>`<li>${x.subject}: ${x.grades.length}/3</li>`).join('')}</ul></section>` : '');
+}
+
+function lessons(rows, progress = false) {
+  const done = rows.filter(r => completed.has(r.id)).length;
+  return `<section class="card list">${progress?`<small class="progress">${t('home_hw_progress',done,rows.length)}</small>`:''}${rows.map(row => {
+    const label = attrs(`${text[5]}: ${row.subject}, ${long(row.day)}, ${row.hw}`);
+    return `<div class="lesson"><b class="number">${row.n}</b><div class="description"><h3>${row.subject}</h3>
+      <small class="hw">${icon('MenuBook')}${row.hw}</small>${row.test?`<small class="error">${t('diary_test_badge')}</small>`:''}
+      ${row.links.map(link=>`<a href="${link}" target="_blank" rel="noreferrer">${t('diary_link')} ${icon('OpenInNew')}</a>`).join('')}</div>
+      ${button('hw:'+row.id,icon('Check'),'check',`role="checkbox" aria-checked="${completed.has(row.id)}" aria-label="${label}"`)}${row.mark?grade(row.mark):''}</div>`;
+  }).join('')}</section>`;
+}
+function home() {
+  const data = currentSummary();
+  const day = data.days.find(x => x.day === cal.current);
+  const next = data.days.find(x => x.day > cal.current);
+  const heading = key => `<h2>${button('tab:diary',t(key)+icon('KeyboardArrowRight'),'inline link')}</h2>`;
+  return calendarCard()+overview(data,true)+heading('home_today_title')+
+    (day ? lessons(day.lessons,true) : `<small class="card">${t('home_no_lessons_today')}</small>`) + heading('home_tomorrow_title')+
+    (next ? lessons(next.lessons,true) : `<small class="card">${t('home_no_hw_tomorrow')}</small>`) +
+    `<h2>${t('home_marks_title')}</h2><section class="card list">${data.feed.slice(0,state.expanded?undefined:5).map(r =>
+      `<div class="lesson"><div class="description"><h3>${r.subject}</h3><small>${long(r.day)}</small></div>${grade(r.mark)}</div>`).join('')}
+      ${data.feed.length>5?button('expand',state.expanded?t('home_marks_hide'):t('home_marks_show_rest',data.feed.length-5),'link',`aria-expanded="${state.expanded}"`):''}</section>`;
+}
+function diary() {
+  const weeks = Diary.weeks(cal,state.diary);
+  state.week = Math.min(state.week, weeks.length-1);
+  const week = weeks[state.week];
+  const back = state.week || state.diary !== cal.q;
+  const range = `${short(week[0].day)} – ${short(week.at(-1).day)}`;
+  const tests = week.flatMap(d=>d.lessons).filter(r=>r.test&&!r.mark);
+  return quarters()+`<div class="week glass">${round('prev','KeyboardArrowLeft',t('diary_prev_week'),state.week === weeks.length-1)}
+    ${back ? button('current',range+`<small>${t('diary_back_to_current')}</small>`) : `<strong>${range}</strong>`}
+    ${round('next','KeyboardArrowRight',t('diary_next_week'),!state.week)}</div>
+    <div class="spread card meta"><span class="inline ${state.week?'ok':''}">${icon(state.week?'CheckCircle':'Schedule')}${t(state.week?'diary_signed':'diary_not_signed')}</span>
+    <span>${t('diary_absences',state.week?0:1,0)}</span></div>` +
+    (tests.length?`<div class="card warning inline">${icon('WarningAmber')}<div><h3>${t('diary_upcoming_tests')}</h3><small>${tests.map(r=>r.subject).join(', ')}</small></div></div>`:'')+
+    week.map(d=>`<div class="spread day"><h2>${long(d.day)}</h2><small>${t('diary_lessons_count',d.lessons.length)}</small></div>${lessons(d.lessons)}`).join('');
+}
+function report() {
+  const data = Diary.report(currentSummary(),cal.q);
+  const cell = (key,n,forecast) => `<div class="cell"><small>${t(key)}</small>${grade(n,forecast)}</div>`;
+  return `<section class="card accent spread annual"><div><small>${t('report_avg')}</small>${gpa(data.gpa)}
+    <small>${t('report_subjects_count',data.rows.length)}</small></div><span class="chip inline">${grade(9,true)}${t('report_forecast_legend')}</span></section>`+
+    data.rows.sort((a,b)=>a.subject.localeCompare(b.subject,lang)).map(r=>`<section class="card"><h3>${r.subject}</h3><div class="cells">${r.quarter.map((n,i)=>cell('report_q'+(i+1),n,i>0&&n)).join('')}
+      ${cell('report_year_forecast',r.year,true)}</div>${r.subject.includes('ДПЮ')?`<small>${t('report_dpy_camp_note')}</small>`:''}</section>`).join('');
+}
+function subjects() {
+  const data = currentSummary();
+  const rows = [...data.rows].sort([(a,b)=>a.subject.localeCompare(b.subject,lang),
+    (a,b)=>(a.average||11)-(b.average||11), (a,b)=>Math.min(3,a.grades.length)-Math.min(3,b.grades.length)][state.sort]);
+  return quarters()+segments('sort',text[4],['alpha','gpa_asc','risk'].map(k=>t('subjects_sort_'+k)),state.sort)+overview(data,false)+
+    rows.map(r => `<section class="card"><div class="spread"><h2>${r.subject}</h2>${r.average ? `<small class="inline">${t('report_forecast_hint')} ${grade(Math.round(r.average),true)}</small>`:''}</div>
+    <div class="status"><b>${fmt(r.average)}</b>${r.grades.length>=3?`<small class="inline ok">${icon('CheckCircle')}${t('subjects_attested')}</small>`:
+      `<small class="error">${t('subjects_need_marks',3-r.grades.length)}</small>`}${Math.abs(r.average%1-.5)<=.06?`<small class="chip">${t('subjects_borderline')}</small>`:''}</div>
+    <div class="marks">${r.raw.map(n=>grade(n)).join('')}</div>
+    ${button('simulate:'+data.rows.indexOf(r),icon('Calculate')+t('subjects_open_simulator'),'tinted wide')}</section>`).join('');
+}
+
+function profile() {
+  const user = Scholar.demo.profile;
+  const toggle = (key, label, detail, name) => `<div class="setting"><span class="tile">${icon(name)}</span><div><h3>${label}</h3>${detail?`<small>${detail}</small>`:''}</div>
+    ${button('toggle:'+key,'','switch',`role="switch" aria-checked="${Boolean(prefs[key])}" aria-label="${attrs(label)}"`)}</div>`;
+  const p = Scholar.palettes[prefs.accent];
+  const local = lang[0].toUpperCase()+lang[1];
+  return `<section class="card user"><div class="inline"><span class="avatar">${user.PUPIL_NAME[0]}</span><div><h2>${user.PUPIL_NAME}</h2>
+    <b>${user.CLASS_NAME}</b><small>${t('profile_id_label',user.PUPIL_ID)}</small></div>${round('refresh','Refresh',t('common_refresh'))}</div><hr>
+    <div class="inline"><span class="tile">${icon('School')}</span><div>${user.SCHOOL_NAME}<small>demo.schools.by</small></div></div>
+    <small class="notice">${t('cal_camp_10_upcoming')}</small></section>
+    ${button('news',`<span class="tile">${icon('Newspaper')}</span>${t('home_news_btn')}${icon('KeyboardArrowRight')}`,'card news')}
+    <h2>${t('settings_appearance')}</h2><section class="card settings">
+    <div class="spread preview"><div><small>${t('settings_preview')}</small><b>${p[local]} ’${p.year%100}</b></div>
+    <div class="marks">${[10,'9/7',6,'н'].map(n=>grade(n)).join('')}</div></div>
+    <h3>${t('settings_theme')}</h3>${segments('theme',t('settings_theme'),themes.map(k=>t('theme_'+k)),prefs.theme,themes)}
+    <div class="spread"><h3>${t('settings_accent')}</h3><small>${t('settings_accent_pantone')}</small></div>
+    <div class="swatches" role="group" aria-label="${t('settings_accent')}">${Scholar.palettes.map((palette,i) =>
+      button('pick:accent:'+i,`<span style="--light:#${palette.lightPrimary};--dark:#${palette.darkPrimary}">${i===prefs.accent?icon('Check'):''}</span>${palette[local]}<small>${palette.year}</small>`,
+        'swatch',`aria-pressed="${i===prefs.accent}"`)).join('')}</div>
+    <h3>${t('settings_mark_style')}</h3>${segments('style',t('settings_mark_style'),['glass','vivid','ring','classic'].map(s=>t('mark_style_'+s)),prefs.style)}
+    ${toggle('power',t('settings_power_saving'),t('settings_power_saving_desc'),'BatterySaver')}
+    <label class="slider">${t('settings_glass_clarity')}<small>${t('settings_glass_clarity_desc')}</small>
+    <input id="clarity" type="range" value="${prefs.clarity}" min="0" max="100" aria-label="${t('settings_glass_clarity')}"></label>
+    ${toggle('solid',t('settings_reduce_transparency'),t('settings_reduce_transparency_desc'),'VisibilityOff')}
+    ${toggle('highContrast',t('settings_increase_contrast'),t('settings_increase_contrast_desc'),'LightMode')}
+    ${toggle('reduceMotion',text[6],'','PlayArrow')}${toggle('snow',text[7],'','CalendarToday')}</section>
+    <h2>${t('settings_language')}</h2><section class="card">${segments('lang',t('settings_language'),[t('settings_language_system'),'Русский','Беларуская','English'],prefs.lang,languages)}</section>
+    <section class="card"><h2>${text[11]}</h2><p>${t('demo_mode_active_desc')}</p>${download()}
+    <a class="link" href="${repo}">GitHub ${icon('OpenInNew')}</a></section>${button('resetDemo',text[8],'error card')}`;
+}
+
+function sheet(title, body) {
+  const top = dialog.scrollTop;
+  const focus = document.activeElement.dataset.do;
+  dialog.innerHTML = `<div class="spread"><h2 id="sheet-title">${title}</h2>${round('close','Close',t('common_close'))}</div>${body}`;
+  if (!dialog.open) {
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    animate(dialog, { transform:'translateY(18%)' });
+  } else {
+    dialog.scrollTop = top;
+    const next = all('button', dialog).find(b=>b.dataset.do === focus && !b.disabled);
+    (next || $('[data-do="done"]',dialog) || $('button',dialog)).focus({preventScroll:true});
   }
 }
-
-function renderReport() {
-  const body = $("#report-body");
-  body.replaceChildren();
-  SUBJECTS.forEach((s) => {
-    const trEl = el("tr");
-    trEl.appendChild(el("td", null, s.names[settings.lang] || s.names.ru));
-    s.q.forEach((v) => trEl.appendChild(el("td", null, v == null ? "—" : String(v))));
-    body.appendChild(trEl);
-  });
+const liveGrades = () => sim.row.grades.filter((_,i) => !sim.excluded.has(i)).concat(sim.added);
+function simulation() {
+  const { row, added, excluded } = sim;
+  const values = liveGrades(), now = Diary.average(values);
+  const previous = $('.before-after>div:last-child .gpa',dialog)?.dataset.value;
+  const result = (label,n,count) => {
+    const changed = label==='sim_becomes', delta = n-row.average, absent=t('mark_not_attested');
+    const mark = !n ? absent : count>=3 ? Math.round(n) : `${Math.round(n)} (${absent}${changed?': -'+(3-count):''})`;
+    return `<div><small>${t(label)}</small>${gpa(n)}
+      ${changed && n && row.average && Math.abs(delta)>=.005 ? `<small class="delta ${delta>0?'ok':'error'}">${delta>0?'+':''}${fmt(delta)}</small>`:''}
+      <small class="${changed?(count<3?'error':'ok'):''}">${t('sim_outcome',mark)}</small></div>`;
+  };
+  const goals = [...new Set([Math.max(4,Math.min(10,Math.round(row.average)+1)),10])];
+  sheet(t('sim_title',row.subject),`<div class="before-after" aria-live="polite">${result('sim_was',row.average,row.grades.length)}${result('sim_becomes',now,values.length)}</div>
+    <small>${t('sim_tap_to_toggle')}</small><div class="marks">${row.grades.map((n,i) =>
+      button('exclude:'+i,grade(n),'original',`aria-pressed="${!excluded.has(i)}" aria-label="${n} · ${t(excluded.has(i)?'sim_excluded':'sim_included')}"`)).join('')}
+    ${added.map((n,i)=>button('remove:'+i,grade('+'+n),'added',`aria-label="${t('sim_remove')} ${n}"`)).join('')}</div>
+    <div class="actions">${goals.map(goal=>{
+      const count = Diary.tens(values,goal);
+      return button('goal:'+goal,`${t('sim_goal_title',goal)} ${count?`(+${count}×10)`:'✓'}`,'tinted',count?'':'disabled');
+    }).join('')}</div><h3>${t('sim_add_mark')}</h3><div class="palette">${Array.from({length:10},(_,i)=>
+      button('add:'+(10-i),grade(10-i),'add',`aria-label="${t('sim_add_mark')} ${10-i}"`)).join('')}</div>
+    <div class="actions">${button('clear',icon('Refresh')+t('common_reset'))}${button('done',icon('Close')+t('common_done'),'primary')}</div>`);
+  animateGpa($('.before-after>div:last-child .gpa',dialog),previous);
 }
 
-function neededTens(marks, target) {
-  const threshold = target - 0.5;
-  const n = marks.length; const sum = marks.reduce((a, b) => a + b, 0);
-  if (n > 0 && sum / n >= threshold) return 0;
-  if (10 <= threshold) return null;
-  return Math.max(1, Math.ceil((threshold * n - sum) / (10 - threshold)));
-}
-
-function renderSubjects() {
-  const wrap = $("#subject-cards");
-  wrap.replaceChildren();
-  SUBJECTS.forEach((s) => {
-    const avg = s.marks.reduce((a, b) => a + b, 0) / s.marks.length;
-    const card = el("article", "card subject-card");
-    card.appendChild(el("h3", null, s.names[settings.lang] || s.names.ru));
-    card.appendChild(el("span", "subject-avg", fmtNum(avg)));
-    const meter = el("div", "meter");
-    const fill = el("i");
-    fill.style.width = `${Math.round((avg / 10) * 100)}%`;
-    meter.appendChild(fill);
-    card.appendChild(meter);
-    const need = neededTens(s.marks, targetMark);
-    const advice = need === 0 ? tr("forecast_reached")
-      : need == null ? "—" : `${tr("forecast_need")} ${need}×10`;
-    card.appendChild(el("p", "muted", advice));
-    wrap.appendChild(card);
-  });
-}
-
-function renderAll() { renderHome(); renderDiary(); renderReport(); renderSubjects(); }
-
-/* ---------- i18n apply ---------- */
-function applyI18n() {
-  document.documentElement.lang = settings.lang === "be" ? "be" : settings.lang;
-  $$("[data-i18n]").forEach((n) => { n.textContent = tr(n.dataset.i18n); });
-  $$("[data-i18n-aria]").forEach((n) => { n.setAttribute("aria-label", tr(n.dataset.i18nAria)); });
-  $$("#lang-segment button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.langValue === settings.lang ? "true" : "false"));
-}
-
-/* ---------- settings ---------- */
-function saveSettings() { store.set("scholar-web-settings-v1", settings); }
-function applySettings() {
-  const root = document.documentElement;
-  if (settings.theme === "system") root.removeAttribute("data-theme");
-  else root.setAttribute("data-theme", settings.theme);
-  $$("#theme-segment button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeValue === settings.theme ? "true" : "false"));
-  const sysReduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const effReduce = settings.reduceMotion || sysReduce;
-  root.classList.toggle("reduce-motion", settings.reduceMotion);
-  root.classList.toggle("high-contrast", settings.highContrast);
-  $("#snow-switch").setAttribute("aria-checked", settings.snow ? "true" : "false");
-  $("#motion-switch").setAttribute("aria-checked", settings.reduceMotion ? "true" : "false");
-  $("#contrast-switch").setAttribute("aria-checked", settings.highContrast ? "true" : "false");
-  snowEnabled = settings.snow && !effReduce;
-}
-
-/* ---------- snowfall (paused under Reduce Motion / hidden tab) ---------- */
-let snowEnabled = true;
-(function initSnow() {
-  const canvas = $("#snow");
-  const ctx = canvas.getContext("2d");
-  let flakes = [];
-  function resize() {
-    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-    const count = Math.min(90, Math.round(window.innerWidth / 14));
-    flakes = Array.from({ length: count }, () => ({
-      x: Math.random() * canvas.width, y: Math.random() * canvas.height,
-      r: 1 + Math.random() * 2.1, s: 0.35 + Math.random() * 0.9,
-      drift: Math.random() * Math.PI * 2, a: 0.25 + Math.random() * 0.4
-    }));
+// Announce only the settled value, even while the visible digits are changing.
+const gpa = value => `<strong class="gpa" data-value="${value}"><span class="sr">${fmt(value)}</span><span aria-hidden="true">${fmt(value)}</span></strong>`;
+function animateGpa(node, previous) {
+  if (!node || reduced || !Number(previous)) return;
+  const start = Number(previous), goal = Number(node.dataset.value);
+  if (start===goal || !goal) return;
+  const digits = node.lastElementChild, time = performance.now();
+  function tick(now) {
+    if (!node.isConnected) return;
+    const t = Math.max(0,now-time);
+    if (reduced || t>=390) { digits.textContent=fmt(goal); return; }
+    const x = Math.sqrt(380)*t/1000;
+    digits.textContent=fmt(goal+(start-goal)*(1+x)*Math.exp(-x));
+    requestAnimationFrame(tick);
   }
-  resize();
-  window.addEventListener("resize", resize);
-  let last = 0;
-  function frame(t) {
-    requestAnimationFrame(frame);
-    if (!snowEnabled || document.hidden) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
-    if (t - last < 33) return;
-    last = t;
-    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches || document.documentElement.getAttribute("data-theme") === "dark";
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = dark ? "rgba(255,255,255,0.85)" : "rgba(0,102,204,0.55)";
-    flakes.forEach((f) => {
-      f.y += f.s; f.drift += 0.01; f.x += Math.sin(f.drift) * 0.4;
-      if (f.y > canvas.height + 4) { f.y = -4; f.x = Math.random() * canvas.width; }
-      ctx.globalAlpha = f.a;
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
-    });
-    ctx.globalAlpha = 1;
+  tick(time);
+}
+
+// Unit-mass spring response, sampled from the same damping and stiffness as Compose.
+function spring(ratio, stiffness, duration) {
+  const w = Math.sqrt(stiffness), b = Math.sqrt(1-ratio*ratio);
+  const values = Array.from({length:41},(_,i)=> {
+    const x = w * duration * i / 40000;
+    const distance = b ? Math.cos(b*x)+ratio*Math.sin(b*x)/b : 1+x;
+    return i===40 ? 1 : +(1-Math.exp(-ratio*x)*distance).toFixed(5);
+  });
+  return `linear(${values.join(',')})`;
+}
+for (const [key,ratio,k,time] of [['travel',1,380,390],['pill',.84,440,340],['press',.82,560,300]]) {
+  const easing = spring(ratio,k,time);
+  if (CSS.supports('animation-timing-function', easing)) root.style.setProperty('--'+key,easing);
+}
+function animate(target, from) {
+  if (!reduced) target.animate([{...from,opacity:0},{transform:'none',opacity:1}],
+    {duration:390,easing:getComputedStyle(root).getPropertyValue('--travel').trim()});
+}
+const views = {home, diary, report, subjects, profile};
+function render(transition = '') {
+  const previous = $('.gpa',main)?.dataset.value;
+  const focused = document.activeElement.dataset.do;
+  const swatchScroll = $('.swatches')?.scrollLeft || 0;
+  const point = $('#point')?.value;
+  const selected = tabs.indexOf(state.tab);
+  const title = t('tab_'+state.tab);
+  const hour = new Date().getHours();
+  const greeting = t('home_greeting_'+(hour>=5&&hour<12?'morning':hour>=12&&hour<18?'day':'evening'));
+  const heading = selected ? t(state.tab+'_title') : `${greeting}, ${Scholar.demo.profile.PUPIL_NAME}`;
+  document.title = title+' · Scholar';
+  $('#skip').textContent = text[0];
+  const nav = $('nav');
+  nav.setAttribute('aria-label',text[1]);
+  if (nav.lang !== lang) {
+    nav.lang = lang;
+    nav.innerHTML = tabs.map((key,i)=>button('tab:'+key,icon(tabIcons[i])+`<span>${t('tab_'+key)}</span>`,'tab',
+      `aria-label="${t('tab_'+key)}" data-tab="${key}" title="${t('tab_'+key)}"`)).join('');
   }
-  requestAnimationFrame(frame);
-})();
-
-/* ---------- wiring ---------- */
-function setSwitch(id, on, apply) {
-  $(id).addEventListener("click", () => { apply(!on()); });
-}
-function bind() {
-  $$("[data-tab]").forEach((btn) => btn.addEventListener("click", () => {
-    const tab = btn.dataset.tab;
-    $$("[data-tab]").forEach((b) => {
-      if (b.dataset.tab === tab) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-    });
-    $$(".view").forEach((v) => { v.hidden = v.id !== `view-${tab}`; });
-    window.scrollTo({ top: 0, behavior: "auto" });
-  }));
-  $("#week-prev").addEventListener("click", () => { weekOffset -= 1; renderDiary(); });
-  $("#week-next").addEventListener("click", () => { weekOffset += 1; renderDiary(); });
-  $("#week-today").addEventListener("click", () => { weekOffset = 0; renderDiary(); });
-  $$("#target-segment button").forEach((b) => b.addEventListener("click", () => {
-    targetMark = Number(b.dataset.target);
-    $$("#target-segment button").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
-    renderSubjects();
-  }));
-  $$("#theme-segment button").forEach((b) => b.addEventListener("click", () => {
-    settings.theme = b.dataset.themeValue; saveSettings(); applySettings();
-  }));
-  $$("#lang-segment button").forEach((b) => b.addEventListener("click", () => {
-    settings.lang = b.dataset.langValue; saveSettings(); applyI18n(); applySettings(); renderAll();
-  }));
-  setSwitch("#snow-switch", () => settings.snow, (v) => { settings.snow = v; saveSettings(); applySettings(); });
-  setSwitch("#motion-switch", () => settings.reduceMotion, (v) => { settings.reduceMotion = v; saveSettings(); applySettings(); });
-  setSwitch("#contrast-switch", () => settings.highContrast, (v) => { settings.highContrast = v; saveSettings(); applySettings(); });
+  nav.style.setProperty('--slot',selected);
+  all('.tab').forEach((item,i)=>i === selected ? item.setAttribute('aria-current','page') : item.removeAttribute('aria-current'));
+  $('header').innerHTML = `<a class="brand glass" href="${repo}/releases/download/v${Scholar.version}/Scholar-v${Scholar.version}.apk" aria-label="${text[2]}" title="${text[2]}"><img src="icon.svg" width="26" height="26" alt=""><b>Scholar</b><small>Android ↓</small></a>
+    <strong class="compact-title glass">${title}</strong>${!selected ? round('news','Newspaper',t('home_news_btn')):''}
+    ${selected!==4?round('refresh','Refresh',t('common_refresh')):''}`;
+  main.dataset.tab = state.tab;
+  const badge = !selected || selected === 4 ? `<span class="chip">${t('demo_mode_badge')}</span>` : '';
+  const subtitle = !selected ? `${Scholar.demo.profile.CLASS_NAME} • ${t('home_offline_cache')}` : selected===2 ? t('report_subtitle') : '';
+  main.innerHTML = `<div class="title"><h1>${heading}</h1>${badge}${subtitle?`<small>${subtitle}</small>`:''}</div>${views[state.tab]()}`;
+  $('footer').innerHTML = `<small>${t('demo_mode_active_desc')}</small>${download()}`;
+  if ($('.swatches')) $('.swatches').scrollLeft = swatchScroll;
+  if ($('#point') && point && !transition) $('#point').value = point;
+  highlightPoint();
+  if (!transition) animateGpa($('.gpa',main),previous);
+  fitLabels();
+  if (transition === 'tab') {
+    scrollTo(0,state.offsets[state.tab] || 0);
+    animate(main,{transform:'scale(.988)'});
+  } else {
+    const candidate = all('[data-do]').find(b=>b.dataset.do===focused && !b.disabled);
+    if (candidate && document.activeElement !== candidate) candidate.focus({preventScroll:true});
+    if (transition) animate(main, {transform:`translateX(${transition==='prev'?'-':''}25%)`});
+  }
+  scrollChrome();
 }
 
-applyI18n();
-applySettings();
-bind();
-renderAll();
-setInterval(renderWinter, 60000);
+function fitLabels() {
+  const rem = parseFloat(getComputedStyle(root).fontSize);
+  const insets = getComputedStyle($('.layout'));
+  const available = innerHeight-parseFloat(getComputedStyle($('header')).paddingTop)-parseFloat(insets.marginBottom);
+  root.classList.toggle('rail',innerWidth>=600 && available>=5*Math.max(56,40+.875*rem)+68);
+  for (const group of all('.segments')) {
+    group.classList.remove('grid','stack','short');
+    const options = all('.segment',group);
+    const width = Math.max(...options.map(el=>el.scrollWidth));
+    if (options.some(el=>el.scrollWidth>el.clientWidth || ($('.full',el) && $('.full',el).scrollWidth>$('.full',el).clientWidth))) {
+      if ($('.digit',group)) group.classList.add('short');
+      else group.classList.add(options.length%2===0 && width*2+16<=group.clientWidth ? 'grid':'stack');
+    }
+  }
+  const nav = $('nav');
+  nav.classList.remove('compact');
+  nav.dataset.caption = $('.tab[aria-current]').title;
+  nav.classList.toggle('compact',!root.classList.contains('rail') && all('.tab span').some(s=>s.scrollWidth>s.clientWidth || parseFloat(getComputedStyle(s).lineHeight)>22));
+}
+function scrollChrome() {
+  root.classList.toggle('scrolled',$('.title').getBoundingClientRect().bottom<=$('header').getBoundingClientRect().bottom);
+}
+function notify(value) {
+  clearTimeout(toastTimer);
+  $('.toast').textContent = value;
+  toastTimer = setTimeout(()=>$('.toast').replaceChildren(),2200);
+}
+function navigate(tab) {
+  if (!tabs.includes(tab)) return;
+  if (state.tab===tab) { scrollTo({top:0,behavior:reduced?'instant':'smooth'}); return; }
+  state.offsets[state.tab] = scrollY;
+  state.tab = tab;
+  render('tab');
+}
+function action(el) {
+  const [command,key,raw] = el.dataset.do.split(':');
+  const index = Number(key);
+  switch (command) {
+    case 'tab':
+      if (state.tab!==key) history.pushState(null,'','#'+key);
+      navigate(key); return;
+    case 'pick': {
+      const selection = ['theme','lang'].includes(key) ? raw : Number(raw);
+      if (['subjects','diary','sort'].includes(key)) {
+        if (state[key] === selection) return;
+        state[key] = selection;
+        if (key === 'diary') state.week=0;
+      } else prefs[key] = selection;
+      break;
+    }
+    case 'toggle': prefs[key] = !prefs[key]; break;
+    case 'hw': {
+      if (completed.has(key)) completed.delete(key); else completed.add(key);
+      storage.save(hwKey,[...completed]);
+      el.setAttribute('aria-checked',String(completed.has(key)));
+      const list = el.closest('.list');
+      if ($('.progress',list)) $('.progress',list).textContent = t('home_hw_progress',all('[aria-checked=true]',list).length,all('.check',list).length);
+      return;
+    }
+    case 'expand': state.expanded = !state.expanded; break;
+    case 'prev': state.week++; render('prev'); return;
+    case 'next': state.week--; render('next'); return;
+    case 'current': state.diary=cal.q; state.week=0; render(); $('.week strong').tabIndex=-1; $('.week strong').focus({preventScroll:true}); return;
+    case 'refresh': cal=Diary.calendar(Diary.today()); notify(text[10]); break;
+    case 'news':
+      sheet(t('home_news_btn'),Scholar.demo.news.map(([title,date,snippet,url])=>
+        `<article class="card"><small>${date}</small><h3>${title}</h3><p>${snippet}</p><a href="${url}" target="_blank" rel="noreferrer">schools.by ${icon('OpenInNew')}</a></article>`).join('')); return;
+    case 'simulate': sim={row:currentSummary().rows[index],excluded:new Set(),added:[]}; simulation(); return;
+    case 'exclude': if (sim.excluded.has(index)) sim.excluded.delete(index); else sim.excluded.add(index); simulation(); return;
+    case 'add': sim.added.push(index); simulation(); return;
+    case 'remove': sim.added.splice(index,1); simulation(); return;
+    case 'goal': sim.added.push(...Array(Diary.tens(liveGrades(),index)).fill(10)); simulation(); return;
+    case 'clear': sim.added=[]; sim.excluded.clear(); simulation(); return;
+    case 'done': case 'close': dialog.close(); return;
+    case 'resetDemo': sheet(text[8],`<p>${text[9]}</p><div class="actions">${button('close',t('common_cancel'))}${button('confirm',t('common_reset'),'primary')}</div>`); return;
+    case 'confirm':
+      dialog.close(); completed.clear(); storage.save(hwKey,[]); Object.assign(prefs,defaults);
+      Object.assign(state,{ diary:cal.q,subjects:cal.q,sort:0,week:0,expanded:false,offsets:{} }); break;
+  }
+  storage.save(settingsKey,prefs);
+  const oldThumb = el.closest('.segments')?.querySelector('[aria-pressed=true]')?.getBoundingClientRect();
+  const oldSwitch = el.getAttribute('role') === 'switch' ? el.getAttribute('aria-checked') : null;
+  appearance();
+  render();
+  const active = all('button').find(b=>b.dataset.do===el.dataset.do);
+  if (active && !reduced && oldThumb) {
+    const box = active.getBoundingClientRect();
+    active.animate([{transform:`translate(${oldThumb.x-box.x}px,${oldThumb.y-box.y}px)`},{transform:'none'}],
+      {duration:340,pseudoElement:'::before',easing:getComputedStyle(root).getPropertyValue('--pill').trim()});
+  }
+  if (active && !reduced && oldSwitch !== null) {
+    active.animate([{transform:`translateX(${oldSwitch==='true'?19:0}px)`},{transform:`translateX(${oldSwitch==='true'?0:19}px)`}],
+      {duration:340,pseudoElement:'::after',easing:getComputedStyle(root).getPropertyValue('--pill').trim()});
+  }
+}
+document.addEventListener('click',event=>{
+  const el = event.target.closest('[data-do]');
+  if (el && !el.disabled) action(el);
+});
+document.addEventListener('input',event=>{
+  if (event.target.id === 'point') highlightPoint();
+  if (event.target.id === 'clarity') {
+    prefs.clarity = Number(event.target.value);
+    root.style.setProperty('--clarity',prefs.clarity/100);
+    storage.save(settingsKey,prefs);
+  }
+});
+document.addEventListener('focusin',({target})=>{
+  if (!target.matches(':focus-visible') || target.closest('nav,header,dialog')) return;
+  requestAnimationFrame(()=>{
+    if (!target.isConnected || target!==document.activeElement) return;
+    const box = target.getBoundingClientRect(), nav = $('nav').getBoundingClientRect();
+    const top = $('header').getBoundingClientRect().bottom+8;
+    const bottom = nav.width>nav.height ? nav.top-10 : innerHeight-10;
+    if (box.top<top || box.bottom>bottom) target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+  });
+});
+// A drag must cross the slop threshold on the control's axis. Keep vertical scrolling native.
+let drag;
+document.addEventListener('pointerdown',e=>{
+  const el = e.target.closest('.tab,.segment');
+  if (!el || !e.isPrimary || e.button!==0) return;
+  const group = el.parentElement;
+  if (group.matches('.grid,.stack')) return;
+  drag={el,group,x:e.clientX,y:e.clientY,id:e.pointerId,vertical:group.offsetHeight>group.offsetWidth};
+});
+document.addEventListener('pointermove',e=>{
+  if (!drag || e.pointerId!==drag.id) return;
+  const dx = Math.abs(e.clientX-drag.x), dy = Math.abs(e.clientY-drag.y);
+  if (!drag.locked && Math.max(dx,dy)<8) return;
+  if (!drag.locked && (drag.vertical ? dx>dy : dy>dx)) { drag=null; return; }
+  drag.locked=true; drag.group.setPointerCapture(e.pointerId);
+  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('button');
+  drag.hit=hit?.parentElement===drag.group ? hit : null;
+  if (drag.group.matches('nav') && drag.hit) drag.group.dataset.caption=drag.hit.title;
+  all('button',drag.group).forEach(b=>b.classList.toggle('hovered',b===drag.hit));
+});
+function endDrag(e) {
+  if (!drag || drag.id!==e.pointerId) return;
+  const {group,locked,hit}=drag; drag=null;
+  all('.hovered',group).forEach(el=>el.classList.remove('hovered'));
+  if (group.matches('nav')) group.dataset.caption=$('.tab[aria-current]').title;
+  if (locked && hit && e.type==='pointerup') action(hit);
+}
+document.addEventListener('pointerup',endDrag);
+document.addEventListener('pointercancel',endDrag);
+dialog.addEventListener('close',()=>{sim=null;});
+for (const m of Object.values(media)) m.addEventListener('change',appearance);
+window.addEventListener('languagechange',()=>{appearance();render();});
+window.addEventListener('resize',fitLabels);
+window.addEventListener('scroll',scrollChrome,{passive:true});
+window.addEventListener('popstate',()=>navigate(location.hash.slice(1)||'home'));
+history.scrollRestoration='manual';
+if (tabs.includes(location.hash.slice(1))) state.tab=location.hash.slice(1);
+appearance();
+render();
+document.fonts.ready.then(fitLabels);
