@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import by.schoolbypro.R
+import by.schoolbypro.data.demo.DemoSchoolData
 import by.schoolbypro.data.model.AppError
 import by.schoolbypro.data.model.Lesson
 import by.schoolbypro.data.model.NewsItem
@@ -479,6 +480,7 @@ class HomeViewModel(
             }
             .minByOrNull { it.second ?: LocalDate.MAX }
             ?.first
+            ?: if (repository.isDemoMode()) DemoSchoolData.nextMondayHomework(today) else null
 
         val feedItems = mutableListOf<QuarterMarkFeedItem>()
 

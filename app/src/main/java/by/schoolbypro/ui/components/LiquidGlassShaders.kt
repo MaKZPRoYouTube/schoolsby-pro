@@ -20,28 +20,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Apple-calibrated spring presets for crisp, zero-jank 120fps physics.
+ * Scholar motion: small elastic responses for controls; near-critical damping for content.
  */
 object AppleSprings {
+    val Number: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 380f)
     val Capsule: SpringSpec<Float> = spring(
-        dampingRatio = 0.78f,
+        dampingRatio = 0.84f,
         stiffness = 440f
     )
     val Press: SpringSpec<Float> = spring(
-        dampingRatio = 0.72f,
+        dampingRatio = 0.82f,
         stiffness = 560f
     )
     val Transition: SpringSpec<Float> = spring(
-        dampingRatio = 0.86f,
+        dampingRatio = 1f,
         stiffness = 380f
     )
     val DpCapsule: SpringSpec<Dp> = spring(
-        dampingRatio = 0.78f,
+        dampingRatio = 0.84f,
         stiffness = 440f
     )
     /** IntOffset twin of [Transition] for slideIn/Out animations. */
     val OffsetTransition: SpringSpec<androidx.compose.ui.unit.IntOffset> = spring(
-        dampingRatio = 0.86f,
+        dampingRatio = 1f,
         stiffness = 380f
     )
 }

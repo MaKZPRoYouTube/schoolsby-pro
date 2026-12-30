@@ -8,6 +8,7 @@ import by.schoolbypro.data.model.QuarterTab
 import by.schoolbypro.data.model.TermMarkItem
 import by.schoolbypro.data.model.WeekEntry
 import by.schoolbypro.domain.BelarusSchoolCalendar
+import by.schoolbypro.domain.model.DayWithLessons
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -84,7 +85,14 @@ object DemoSchoolData {
         val weeks = (0..3).mapNotNull { offset ->
             val monday = baseMonday.minusWeeks(offset.toLong())
             if (monday.plusDays(4) < firstLesson) return@mapNotNull null
-            val days = buildDaysForWeek(monday, offset, qNum).filter { LocalDate.parse(it.dateIso) in range }
+            val days = buildDaysForWeek(monday, offset, qNum).mapNotNull { day ->
+                val date = LocalDate.parse(day.dateIso)
+                when {
+                    date !in range -> null
+                    date > today -> day.withoutMarks()
+                    else -> day
+                }
+            }
             if (days.isEmpty()) null else monday to days
         }
         return weeks.mapIndexed { offset, (weekMon, days) ->
@@ -95,7 +103,7 @@ object DemoSchoolData {
                 weekId = weekId,
                 weekDate = weekMon,
                 hasExtendedPackage = true,
-                missedLessons = if (offset == 0) 1 else 0,
+                missedLessons = days.sumOf { day -> day.lessons.count { it.isAbsent } },
                 missedUnexcused = 0,
                 isSigned = offset > 0,
                 prevWeekDate = prevMon,
@@ -116,6 +124,26 @@ object DemoSchoolData {
         return all.minByOrNull {
             kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(it.weekDate ?: targetMonday, targetMonday))
         } ?: all.first()
+    }
+
+    // Keep the timetable, homework, attachments and test flags before a lesson takes place.
+    private fun DayEntry.withoutMarks() = copy(lessons = lessons.map { it.copy(grade = null, mark = null) })
+
+    /** The dashboard can preview Monday without adding future grades to the four-week history. */
+    fun nextMondayHomework(today: LocalDate): DayWithLessons? {
+        if (today.dayOfWeek.value < DayOfWeek.FRIDAY.value) return null
+        val status = BelarusSchoolCalendar.getStatus(today, DEMO_CLASS_NAME)
+        val quarter = status.quarterNumber ?: return null
+        val monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
+        if (status.phase != BelarusSchoolCalendar.AcademicPhase.QUARTER || monday > status.phaseEnd) return null
+        val day = buildDaysForWeek(monday, 0, quarter).first().withoutMarks()
+        return DayWithLessons(
+            // The same day ID saveWeekData will assign when this week becomes current.
+            dayId = "demo_q${quarter}_${monday}_0",
+            label = day.label,
+            dateIso = day.dateIso,
+            lessons = day.lessons
+        )
     }
 
     private fun buildDaysForWeek(monday: LocalDate, weekOffset: Int, qNum: Int): List<DayEntry> {
@@ -265,7 +293,14 @@ object DemoSchoolData {
         }
     }
 
-    fun getTermMarks(): List<TermMarkItem> = listOf(
+    fun getTermMarks(today: LocalDate = LocalDate.now()): List<TermMarkItem> {
+        val firstTerm = requireNotNull(BelarusSchoolCalendar.getQuarterDateRange(1, today, 10))
+        return if (today < firstTerm.endInclusive) {
+            firstTermResults.map { it.copy(quarter1 = null) }
+        } else firstTermResults
+    }
+
+    private val firstTermResults = listOf(
         TermMarkItem("Математика", quarter1 = "9"),
         TermMarkItem("Физика", quarter1 = "9"),
         TermMarkItem("Информатика", quarter1 = "10"),

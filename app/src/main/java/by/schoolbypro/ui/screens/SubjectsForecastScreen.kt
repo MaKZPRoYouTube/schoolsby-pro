@@ -1,5 +1,11 @@
 package by.schoolbypro.ui.screens
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.sizeIn
+import by.schoolbypro.ui.components.AdaptivePair
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -103,13 +109,13 @@ import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.InterFontFamily
-import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.getGradeTextColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.AnalyticsViewModel
 import by.schoolbypro.ui.viewmodel.SubjectSortMode
 import by.schoolbypro.ui.util.formatGradeAverage
+import by.schoolbypro.ui.util.parseQuarterNumber
 import kotlin.math.roundToInt
 import by.schoolbypro.ui.icons.AppIcons
 import androidx.compose.runtime.CompositionLocalProvider
@@ -191,8 +197,8 @@ fun SubjectsForecastScreen(
                 .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
-                .fillMaxSize()
                 .widthIn(max = 640.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
@@ -224,7 +230,8 @@ fun SubjectsForecastScreen(
                         labelProvider = { quarter ->
                             quarterLabels[quarter.id] ?: quarter.label
                         },
-                        optionTagProvider = { "subjects_quarter_${it.id}" }
+                        optionTagProvider = { "subjects_quarter_${it.id}" },
+                        compactLabel = { parseQuarterNumber(it.label, quartersToDisplay.indexOf(it))?.toString() ?: it.label }
                     )
 
                     val alphaLabel = stringResource(R.string.subjects_sort_alpha)
@@ -256,12 +263,8 @@ fun SubjectsForecastScreen(
                             .fillMaxWidth()
                             .padding(density.cardPadding + 2.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        AdaptivePair(minimumWidth = 292.dp, leading = {
+                            Column {
                                 Text(
                                     text = stringResource(R.string.home_quarter_gpa),
                                     style = MaterialTheme.typography.labelLarge,
@@ -302,19 +305,19 @@ fun SubjectsForecastScreen(
                                     }
                                 }
                             }
-
+                        }) {
                             if (state.overallAverage > 0.0) {
-                                Spacer(modifier = Modifier.width(10.dp))
                                 val rounded = state.overallAverage.roundToInt().coerceIn(1, 10)
                                 Box(
                                     modifier = Modifier
-                                        .size(if (density.isCompact) 48.dp else 56.dp)
+                                        .sizeIn(minWidth = 52.dp, minHeight = 52.dp)
                                         .clip(CircleShape)
-                                        .background(getGradeColor(rounded)),
+                                        .background(getGradeTextColor(rounded, false, false)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = "$rounded",
+                                        modifier = Modifier.padding(6.dp),
                                         color = Color.White,
                                         fontFamily = InterFontFamily,
                                         fontWeight = FontWeight.Bold,
@@ -448,7 +451,7 @@ fun SubjectsForecastScreen(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         LiquidGlassTopTitlePill(
-                            title = stringResource(R.string.subjects_title),
+                            title = stringResource(R.string.tab_subjects),
                             collapseFraction = collapseFraction
                         )
                     }
@@ -538,27 +541,22 @@ private fun SubjectForecastCard(
                 .fillMaxWidth()
                 .padding(density.cardPadding)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            AdaptivePair(minimumWidth = 300.dp, leading = {
                 Text(
                     text = summary.subject,
                     style = MaterialTheme.typography.titleMedium,
                     fontFamily = InterFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
                 )
-
+            }) {
                 if (displayPredicted > 0) {
-                    Spacer(modifier = Modifier.width(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
+                            modifier = Modifier.weight(1f, fill = false),
                             text = if (displayIsAttested) {
                                 stringResource(R.string.report_forecast_hint)
                             } else {
@@ -583,8 +581,8 @@ private fun SubjectForecastCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -607,14 +605,14 @@ private fun SubjectForecastCard(
                         Icon(
                             imageVector = AppIcons.CheckCircle,
                             contentDescription = null,
-                            tint = StatusPositive,
+                            tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.subjects_attested),
                             style = MaterialTheme.typography.labelMedium,
-                            color = StatusPositive
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 } else {
@@ -736,12 +734,10 @@ private fun SubjectForecastSheet(
                 .clip(RoundedCornerShape(18.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f))
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -763,13 +759,6 @@ private fun SubjectForecastSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(48.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -794,7 +783,7 @@ private fun SubjectForecastSheet(
                         label = "sim_delta_line"
                     ) {
                         val sign = if (simDelta > 0) "+" else ""
-                        val deltaColor = if (simDelta > 0) StatusPositive else MaterialTheme.colorScheme.error
+                        val deltaColor = if (simDelta > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                         Text(
                             text = "$sign${formatGradeAverage(simDelta)}",
                             style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
@@ -837,10 +826,11 @@ private fun SubjectForecastSheet(
                 val badgePress = rememberLiquidPressState()
                 val badgeProgress = rememberLiquidPressProgress(badgePress, label = "sim_orig_$index")
                 val badgeScale = 1f + 0.12f * badgeProgress
+                val participation = stringResource(if (isDisabled) R.string.sim_excluded else R.string.sim_included)
                 MarkBadge(
                     markText = "$grade",
                     isCrossedOut = isDisabled,
-                    sizeDp = 44.dp,
+                    sizeDp = 48.dp,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .graphicsLayer {
@@ -848,7 +838,8 @@ private fun SubjectForecastSheet(
                             scaleY = badgeScale
                         }
                         .trackLiquidPress(badgePress, insideScrollable = true)
-                        .clickable(role = Role.Button) { onToggleOriginal(index) }
+                        .semantics { stateDescription = participation }
+                        .toggleable(value = !isDisabled, role = Role.Checkbox) { onToggleOriginal(index) }
                         .testTag("sim_orig_mark_$index")
                 )
             }
@@ -860,7 +851,7 @@ private fun SubjectForecastSheet(
                 MarkBadge(
                     markText = "+$grade",
                     isAddedHighlight = true,
-                    sizeDp = 44.dp,
+                    sizeDp = 48.dp,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .graphicsLayer {
@@ -868,7 +859,7 @@ private fun SubjectForecastSheet(
                             scaleY = addedScale
                         }
                         .trackLiquidPress(addedPress, insideScrollable = true)
-                        .clickable(role = Role.Button) { onRemoveAdded(addedIdx) }
+                        .clickable(onClickLabel = stringResource(R.string.sim_remove), role = Role.Button) { onRemoveAdded(addedIdx) }
                         .testTag("sim_added_mark_$addedIdx")
                 )
             }
@@ -879,9 +870,11 @@ private fun SubjectForecastSheet(
         // Quick target goal capsules
         val nextTarget = (subject.predictedGrade + 1).coerceIn(4, 10)
         val targets = listOf(nextTarget, 10).distinct()
-        Row(
+        val actionWidth = 154.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             targets.forEach { target ->
                 val advice = GradeForecastCalculator.calculateRequiredMarks(
@@ -900,7 +893,7 @@ private fun SubjectForecastSheet(
                     text = labelText,
                     enabled = advice != null && advice.marksCountNeeded > 0,
                     onClick = { onApplyGoal(target) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).widthIn(min = actionWidth)
                 )
             }
         }
@@ -924,56 +917,37 @@ private fun SubjectForecastSheet(
             }
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            maxItemsInEachRow = 5,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf(10, 9, 8, 7, 6).forEach { mark ->
+            for (mark in 10 downTo 1) {
                 SimMarkAddButton(
                     mark = mark,
                     style = style,
                     shape = paletteShape,
                     isDark = appearance.isDark,
                     onClick = { onAddGrade(mark) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("sim_add_$mark")
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(5, 4, 3, 2, 1).forEach { mark ->
-                SimMarkAddButton(
-                    mark = mark,
-                    style = style,
-                    shape = paletteShape,
-                    isDark = appearance.isDark,
-                    onClick = { onAddGrade(mark) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("sim_add_$mark")
+                    modifier = Modifier.weight(1f).widthIn(min = 48.dp).testTag("sim_add_$mark")
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             AppleTintedCapsuleButton(
                 text = stringResource(R.string.common_reset),
                 leadingIcon = AppIcons.Refresh,
                 onClick = onReset,
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f).widthIn(min = actionWidth)
                     .testTag("sim_reset_button")
             )
 
@@ -982,7 +956,7 @@ private fun SubjectForecastSheet(
                 leadingIcon = AppIcons.Close,
                 onClick = onClose,
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f).widthIn(min = actionWidth)
                     .testTag("sim_done_button")
             )
         }
@@ -1008,16 +982,19 @@ private fun SimMarkAddButton(
     )
     val pressScale = 1f + 0.10f * pressProgress
     val gradeColor = getGradeColor(mark)
-    val bgColor = when (style) {
-        MarkStyle.GLASS_SQUIRCLE -> gradeColor.copy(alpha = (if (isDark) 0.24f else 0.15f) + 0.10f * pressProgress)
-        MarkStyle.VIVID_PILL -> gradeColor
-        MarkStyle.MINIMAL_RING -> MaterialTheme.colorScheme.surface
-        MarkStyle.CLASSIC_TILE -> gradeColor.copy(alpha = 0.92f)
+    val ink = if (appearance.increaseContrast) MaterialTheme.colorScheme.onSurface
+        else getGradeTextColor(mark, isAbsent = false, isDark)
+    val solid = style == MarkStyle.VIVID_PILL || style == MarkStyle.CLASSIC_TILE
+    val bgColor = when {
+        appearance.increaseContrast -> MaterialTheme.colorScheme.surface
+        solid -> ink
+        style == MarkStyle.MINIMAL_RING -> MaterialTheme.colorScheme.surface
+        else -> gradeColor.copy(alpha = if (isDark) 0.18f else 0.12f)
     }
-    val textColor = when (style) {
-        MarkStyle.GLASS_SQUIRCLE, MarkStyle.MINIMAL_RING ->
-            getGradeTextColor(mark, isAbsent = false, isDark)
-        MarkStyle.VIVID_PILL, MarkStyle.CLASSIC_TILE -> Color.White
+    val textColor = when {
+        !solid || appearance.increaseContrast -> ink
+        isDark -> Color.Black
+        else -> Color.White
     }
     val borderWidth = when (style) {
         MarkStyle.MINIMAL_RING -> 1.75.dp
@@ -1031,7 +1008,7 @@ private fun SimMarkAddButton(
 
     Box(
         modifier = modifier
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -1075,7 +1052,7 @@ private fun SimMarkAddButton(
                 }
             }
             .liquidGlassRim(shape = shape, isDark = isDark, intensity = rimIntensity)
-            .clickable(onClick = onClick, role = Role.Button),
+            .clickable(onClickLabel = stringResource(R.string.sim_add_mark), onClick = onClick, role = Role.Button),
         contentAlignment = Alignment.Center
     ) {
         Text(

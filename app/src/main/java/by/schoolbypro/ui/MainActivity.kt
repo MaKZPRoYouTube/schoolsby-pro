@@ -1,5 +1,13 @@
 package by.schoolbypro.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -337,7 +345,6 @@ class MainActivity : ComponentActivity() {
                         )
                         androidx.compose.material3.AlertDialog(
                             onDismissRequest = {
-                                by.schoolbypro.data.update.UpdateChecker.dismiss(updateContext, update.versionName)
                                 pendingUpdate = null
                             },
                             modifier = Modifier.liquidGlassRim(
@@ -369,7 +376,6 @@ class MainActivity : ComponentActivity() {
                                 by.schoolbypro.ui.components.ApplePrimaryCapsuleButton(
                                     text = stringResource(R.string.update_open),
                                     onClick = {
-                                        by.schoolbypro.data.update.UpdateChecker.dismiss(updateContext, update.versionName)
                                         pendingUpdate = null
                                         by.schoolbypro.ui.components.openExternalUrl(updateContext, update.releaseUrl)
                                     }
@@ -387,9 +393,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                         val uiDensity = remember(maxWidth) { UiDensity.forWidth(maxWidth) }
-                        val useNavigationRail = maxWidth >= 600.dp
+                        val insets = WindowInsets.safeDrawing.asPaddingValues()
+                        val usableHeight = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+                        val railSlot = with(LocalDensity.current) { (40.dp + 14.sp.toDp()).coerceAtLeast(56.dp) }
+                        val useNavigationRail = maxWidth >= 600.dp && usableHeight >= railSlot * 5 + 68.dp
                         CompositionLocalProvider(
                             LocalUiDensity provides uiDensity,
                             LocalUseNavigationRail provides useNavigationRail
@@ -435,7 +445,8 @@ class MainActivity : ComponentActivity() {
                             // Skipped entirely for reduced-motion users.
                             val themeVeil = remember { Animatable(0f) }
                             var seenTheme by remember { mutableStateOf(appearance.isDark) }
-                            LaunchedEffect(appearance.isDark) {
+                        LaunchedEffect(appearance.isDark, appearance.reduceMotion) {
+                            if (appearance.reduceMotion) themeVeil.snapTo(0f)
                                 if (seenTheme != appearance.isDark) {
                                     seenTheme = appearance.isDark
                                     if (!appearance.reduceMotion) {
@@ -628,7 +639,7 @@ internal fun MainAppContent(
                                             scaleX = 1f
                                             scaleY = 1f
                                         } else {
-                                            alpha = enterProgress
+                                            alpha = enterProgress.coerceIn(0f, 1f)
                                             val scale = 0.988f + (0.012f * enterProgress)
                                             scaleX = scale
                                             scaleY = scale

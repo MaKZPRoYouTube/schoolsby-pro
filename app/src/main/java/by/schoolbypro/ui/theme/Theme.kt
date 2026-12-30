@@ -252,7 +252,7 @@ fun SchoolByTheme(
             onSecondary = Color(0xFF1C1C1E),
             secondaryContainer = DarkSurfaceVariant,
             onSecondaryContainer = Color(0xFFE5E5EA),
-            tertiary = StatusPositive,
+            tertiary = Color(0xFF64D988),
             onTertiary = Color(0xFF06240D),
             tertiaryContainer = Color(0xFF10331A),
             onTertiaryContainer = Color(0xFFB9F5C6),
@@ -265,11 +265,11 @@ fun SchoolByTheme(
             surfaceTint = accentPalette.darkPrimary,
             inverseSurface = Color(0xFFF2F2F7),
             inverseOnSurface = Color(0xFF1C1C1E),
-            error = Color(0xFFFF453A),
+            error = Color(0xFFFF938C),
             onError = Color(0xFF2B0705),
             errorContainer = Color(0xFF3D161A),
             onErrorContainer = Color(0xFFFFD6D3),
-            outline = Color(0xFF8E8E93),
+            outline = Color(0xFF909096),
             outlineVariant = DarkOutlineVariant,
             scrim = Color(0xFF000000),
             surfaceBright = Color(0xFF2C2C2E),
@@ -291,7 +291,7 @@ fun SchoolByTheme(
             onSecondary = Color(0xFFFFFFFF),
             secondaryContainer = LightSurfaceVariant,
             onSecondaryContainer = Color(0xFF1C1C1E),
-            tertiary = Color(0xFF1C7533), // deep real green: Grade10_9 (#248A3D) holds only 4.4:1 as small text
+            tertiary = Color(0xFF155F2A),
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFE2F6E7),
             onTertiaryContainer = Color(0xFF0B3D1B),
@@ -304,11 +304,11 @@ fun SchoolByTheme(
             surfaceTint = accentPalette.lightPrimary,
             inverseSurface = Color(0xFF1C1C1E),
             inverseOnSurface = Color(0xFFF2F2F7),
-            error = Color(0xFFDE2F27), // iOS red, deepened from #FF3B30 for 4.5:1 small-text contrast
+            error = Color(0xFFAC1818),
             onError = Color(0xFFFFFFFF),
             errorContainer = Color(0xFFFFE6E5),
             onErrorContainer = Color(0xFF7F1D1D),
-            outline = Color(0xFF8E8E93),
+            outline = Color(0xFF717178),
             outlineVariant = LightOutlineVariant,
             scrim = Color(0xFF000000),
             surfaceBright = Color(0xFFFFFFFF),
@@ -336,7 +336,13 @@ fun SchoolByTheme(
 
     CompositionLocalProvider(LocalAppearance provides config) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = if (!increaseContrast) colorScheme else colorScheme.copy(
+                onSurfaceVariant = colorScheme.onSurface,
+                tertiary = if (isDark) Color(0xFFACFFC5) else Color(0xFF003A13),
+                error = if (isDark) Color(0xFFFFC8C3) else Color(0xFF720000),
+                outline = colorScheme.onSurface,
+                outlineVariant = colorScheme.onSurfaceVariant
+            ),
             typography = SchoolByTypography,
             shapes = SchoolByShapes,
             content = content

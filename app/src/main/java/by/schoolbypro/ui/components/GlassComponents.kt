@@ -1,5 +1,13 @@
 package by.schoolbypro.ui.components
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -74,7 +82,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -115,16 +122,11 @@ import androidx.compose.ui.unit.sp
 import by.schoolbypro.R
 import by.schoolbypro.domain.model.GpaTrendPoint
 import by.schoolbypro.forecast.GradeForecastCalculator
-import by.schoolbypro.ui.theme.DarkSurfaceVariant
-import by.schoolbypro.ui.theme.DeltaDownTextDark
-import by.schoolbypro.ui.theme.DeltaDownTextLight
-import by.schoolbypro.ui.theme.DeltaUpTextLight
 import by.schoolbypro.ui.theme.GradeAbsent
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.MarkStyle
 import by.schoolbypro.ui.theme.InterFontFamily
-import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.getGradeColor
 import by.schoolbypro.ui.theme.getGradeTextColor
@@ -160,10 +162,11 @@ fun GlassCard(
     val appearance = LocalAppearance.current
     val shape = shapeOverride ?: remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
-    val resolvedContainer = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLow
+    val resolvedContainer = containerColor ?: MaterialTheme.colorScheme.surface
     val borderStroke = BorderStroke(
         LiquidGlass.Hairline,
-        borderColor ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        if (appearance.increaseContrast) MaterialTheme.colorScheme.outline
+        else borderColor ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     )
 
     val interactiveModifier = if (onClick != null) {
@@ -398,12 +401,13 @@ fun LiquidGlassTopBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                // Lists start at the window edge, so their clearance includes the status bar.
                 .onSizeChanged { size ->
                     if (onHeightMeasured != null) {
                         onHeightMeasured(with(density) { size.height.toDp() })
                     }
                 }
+                .statusBarsPadding()
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -411,8 +415,8 @@ fun LiquidGlassTopBar(
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp),
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth(),
                     content = content
                 )
             }
@@ -554,7 +558,7 @@ fun rememberBottomBarClearance(): Dp {
     return if (LocalUseNavigationRail.current) {
         16.dp + navBottom
     } else {
-        96.dp + navBottom
+        96.dp + navBottom + with(LocalDensity.current) { 14.sp.toDp() }
     }
 }
 
@@ -608,6 +612,7 @@ fun LiquidGlassBottomBar(
     val isDark = appearance.isDark
 
     val capsuleShape = remember { RoundedCornerShape(LiquidGlass.FloatingBarRadius) }
+    val lensEnabled = appearance.allowsLens()
     val innerInset = 5.dp
     val innerRadius = remember { concentricRadius(LiquidGlass.FloatingBarRadius, innerInset) }
     val pillShape = remember { RoundedCornerShape(innerRadius) }
@@ -644,7 +649,7 @@ fun LiquidGlassBottomBar(
 
     // Minimize-on-scroll morph (Apple tabBarMinimizeBehavior)
     // reduceMotion already folds in powerSavingMode (see SchoolByTheme), so one check covers both.
-    val minimizeTarget = if (appearance.reduceMotion) {
+    val minimizeTarget = if (appearance.reduceMotion || density.fontScale > 1.1f) {
         0f
     } else {
         LocalTabBarMinimizeState.current?.fraction ?: 0f
@@ -654,7 +659,7 @@ fun LiquidGlassBottomBar(
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Capsule,
         label = "liquid_bar_minimize"
     )
-    val barHeight = LiquidGlass.BarHeight + (50.dp - LiquidGlass.BarHeight) * minimizeFraction
+    val barHeight = LiquidGlass.BarHeight + (58.dp - LiquidGlass.BarHeight) * minimizeFraction
     val barMaxWidth = 520.dp + (340.dp - 520.dp) * minimizeFraction
     val rimIntensity = resolveRimIntensity(
         increaseContrast = appearance.increaseContrast,
@@ -680,23 +685,29 @@ fun LiquidGlassBottomBar(
     val currentSelectedIndex by rememberUpdatedState(clampedSelected)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(
-                start = LiquidGlass.BarHorizontalMargin,
-                end = LiquidGlass.BarHorizontalMargin,
-                top = 6.dp,
-                bottom = LiquidGlass.BarBottomMargin
-            ),
+            .padding(top = 6.dp, bottom = LiquidGlass.BarBottomMargin),
         contentAlignment = Alignment.Center
     ) {
+        val margin = if (maxWidth < 360.dp) 8.dp else LiquidGlass.BarHorizontalMargin
+        val slot = (minOf(maxWidth - margin * 2, barMaxWidth) - innerInset * 2) / count
+        val measurer = rememberTextMeasurer()
+        val navStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+        val showLabels = with(density) {
+            14.sp.toDp() <= LiquidGlass.BarHeight - 42.dp && items.all {
+                measurer.measure(it.label, navStyle, softWrap = false).size.width.toDp() <= slot - 4.dp
+            }
+        }
+        val caption = if (showLabels) 0.dp else with(density) { 14.sp.toDp() + 2.dp }
         Box(
             modifier = Modifier
+                .padding(horizontal = margin)
                 .widthIn(max = barMaxWidth)
                 .fillMaxWidth()
-                .height(barHeight)
+                .height(barHeight + caption)
                 .graphicsLayer {
                     val pressScale = 1f + (0.012f * pressProgress)
                     val materializeScale = 0.94f + (0.06f * materializeProgress)
@@ -708,12 +719,6 @@ fun LiquidGlassBottomBar(
                 .liquidGlassShadow(capsuleShape, elevation = 24.dp, isDark = isDark)
         ) {
             val itemHeight = barHeight - innerInset * 2
-            val clarity = appearance.glassClarity.coerceIn(0f, 1f)
-            val selectedWhiteAlpha = when {
-                isDark -> 0.04f + clarity * 0.14f
-                else -> 0.16f + clarity * 0.58f
-            }
-            val selectedTintAlpha = if (isDark) 0.14f + clarity * 0.08f else 0.08f + clarity * 0.06f
 
             // Layer 1: Outer Liquid Glass bar + resting selection capsule + tab icons/labels
             BoxWithConstraints(
@@ -733,8 +738,12 @@ fun LiquidGlassBottomBar(
                     .liquidGlassRim(capsuleShape, isDark, intensity = rimIntensity)
                     .padding(horizontal = innerInset, vertical = innerInset)
             ) {
-                val slotWidth = maxWidth / count
-                val restFade = if (!appearance.increaseContrast && !appearance.reduceMotion) {
+            val slotWidth = maxWidth / count
+            if (!showLabels && items.isNotEmpty()) {
+                Text(items[visualIndex.coerceIn(items.indices)].label, style = navStyle, color = primary,
+                    modifier = Modifier.align(Alignment.BottomCenter).clearAndSetSemantics { })
+            }
+                val restFade = if (lensEnabled) {
                     (1f - liveGel * 0.72f).coerceIn(0.28f, 1f)
                 } else 1f
 
@@ -747,27 +756,7 @@ fun LiquidGlassBottomBar(
                         .padding(horizontal = 1.dp)
                         .graphicsLayer { alpha = restFade }
                         .clip(pillShape)
-                        .background(
-                            when {
-                                appearance.increaseContrast && isDark -> DarkSurfaceVariant
-                                appearance.increaseContrast -> Color.White
-                                else -> Color.White.copy(alpha = selectedWhiteAlpha)
-                            }
-                        )
-                        .background(primary.copy(alpha = selectedTintAlpha))
-                        .drawWithCache {
-                            val lensSheen = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = (if (isDark) 0.14f else 0.34f) * (0.35f + clarity * 0.65f)),
-                                    Color.Transparent
-                                )
-                            )
-                            onDrawBehind {
-                                if (!appearance.reduceMotion) {
-                                    drawRect(brush = lensSheen)
-                                }
-                            }
-                        }
+                        .navigationSelection(pillShape)
                         .liquidGlassRim(
                             shape = pillShape,
                             isDark = isDark,
@@ -798,7 +787,9 @@ fun LiquidGlassBottomBar(
                                 .weight(1f)
                                 .height(itemHeight)
                                 .clip(pillShape)
+                                .keyboardButton(pillShape) { if (!selected) onSelect(index) }
                                 .semantics(mergeDescendants = true) {
+                                    if (!showLabels) contentDescription = item.label
                                     this.role = Role.Tab
                                     this.selected = selected
                                     this.onClick {
@@ -827,11 +818,12 @@ fun LiquidGlassBottomBar(
                                         scaleY = iconScale
                                     }
                             )
-                            Spacer(modifier = Modifier.height(2.dp * (1f - minimizeFraction)))
-                            Text(
+                            if (showLabels) Spacer(modifier = Modifier.height(2.dp * (1f - minimizeFraction)))
+                            if (showLabels) Text(
                                 text = item.label,
                                 color = contentColor,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
                                 letterSpacing = (-0.2).sp,
                                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
@@ -911,7 +903,7 @@ fun LiquidGlassBottomBar(
                     }
             ) {
                 val slotWidth = maxWidth / count
-                if (liveGel > 0.03f && !appearance.increaseContrast && !appearance.reduceMotion) {
+                if (liveGel > 0.03f && lensEnabled) {
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((slotWidth * animatedFraction).roundToPx(), 0) }
@@ -982,7 +974,8 @@ fun MarkBadge(
     // NB: average() of an empty list is NaN and roundToInt() throws on NaN, so the
     // emptiness guard must come first (absence markers like "н" parse to empty).
     val gradeOrNull = if (parsed.isNotEmpty()) parsed.average().roundToInt() else null
-    val textBase = if (isAbsent || gradeOrNull != null) {
+    val textBase = if (appearance.increaseContrast) MaterialTheme.colorScheme.onSurface
+    else if (isAbsent || gradeOrNull != null) {
         getGradeTextColor(gradeOrNull, isAbsent, appearance.isDark)
     } else {
         MaterialTheme.colorScheme.tertiary
@@ -1012,16 +1005,18 @@ fun MarkBadge(
     }
 
     val bgColor = when {
+        appearance.increaseContrast -> MaterialTheme.colorScheme.surface
         isForecast -> baseColor.copy(alpha = if (appearance.isDark) 0.16f else 0.10f)
         style == MarkStyle.GLASS_SQUIRCLE -> baseColor.copy(alpha = if (appearance.isDark) 0.22f else 0.14f)
-        style == MarkStyle.VIVID_PILL -> baseColor
+        style == MarkStyle.VIVID_PILL -> textBase
         style == MarkStyle.MINIMAL_RING -> MaterialTheme.colorScheme.surface
-        else -> baseColor.copy(alpha = 0.92f)
+        else -> textBase
     }
 
     val borderColor = when {
         isAddedHighlight -> MaterialTheme.colorScheme.primary
         isForecast -> Color.Transparent
+        appearance.increaseContrast -> textBase
         style == MarkStyle.GLASS_SQUIRCLE -> baseColor.copy(alpha = 0.55f)
         style == MarkStyle.MINIMAL_RING -> baseColor
         else -> Color.Transparent
@@ -1030,19 +1025,23 @@ fun MarkBadge(
     val borderWidth = when {
         isAddedHighlight -> 2.dp
         isForecast -> 0.dp
+        appearance.increaseContrast -> 2.dp
         style == MarkStyle.MINIMAL_RING -> 1.75.dp
         style == MarkStyle.GLASS_SQUIRCLE -> 1.dp
         else -> 0.dp
     }
 
     val contentColor = when {
-        isForecast -> textBase
+        isForecast || appearance.increaseContrast -> textBase
         style == MarkStyle.GLASS_SQUIRCLE || style == MarkStyle.MINIMAL_RING -> textBase
-        else -> Color.White
+        else -> if (appearance.isDark) Color.Black else Color.White
     }
 
     Box(
-        modifier = modifier.alpha(if (isCrossedOut) 0.34f else 1f)
+        modifier = modifier.then(if (isForecast) {
+            val prediction = stringResource(R.string.report_forecast_hint)
+            Modifier.semantics(mergeDescendants = true) { stateDescription = prediction }
+        } else Modifier)
     ) {
         Box(
             modifier = Modifier
@@ -1057,7 +1056,7 @@ fun MarkBadge(
                             val inset = strokePx / 2f
                             val radiusPx = cornerPxRadiusDp.toPx()
                             drawRoundRect(
-                                color = baseColor.copy(alpha = 0.85f),
+                                color = textBase,
                                 topLeft = Offset(inset, inset),
                                 size = size.copy(
                                     width = (size.width - strokePx).coerceAtLeast(0f),
@@ -1118,11 +1117,17 @@ fun AnimatedGpaValue(
     val appearance = LocalAppearance.current
     val animated by animateFloatAsState(
         targetValue = value.toFloat(),
-        animationSpec = if (appearance.reduceMotion) tween(0) else tween(420),
+        animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Number,
         label = "animated_gpa_value"
     )
     Text(
-        text = if (value > 0.0 && animated > 0.001f) formatGradeAverage(animated.toDouble()) else "—",
+        text = when {
+            value <= 0.0 -> "—"
+            appearance.reduceMotion || animated == value.toFloat() -> formatGradeAverage(value)
+            else -> formatGradeAverage(animated.toDouble())
+        },
+        maxLines = 1,
+        softWrap = false,
         style = style.withTabularNumerals(),
         color = color,
         modifier = modifier
@@ -1155,10 +1160,10 @@ fun QuarterProgressChart(
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = stringResource(R.string.chart_quarter_trend),
@@ -1171,12 +1176,8 @@ fun QuarterProgressChart(
                 val delta = points.last().average - points[points.size - 2].average
                 if (abs(delta) >= 0.005) {
                     val isUp = delta > 0
-                    val deltaColor = if (isUp) StatusPositive else MaterialTheme.colorScheme.error
-                    val deltaTextColor = if (isUp) {
-                        if (appearance.isDark) StatusPositive else DeltaUpTextLight
-                    } else {
-                        if (appearance.isDark) DeltaDownTextDark else DeltaDownTextLight
-                    }
+                    val deltaColor = if (isUp) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                    val deltaTextColor = if (appearance.increaseContrast) MaterialTheme.colorScheme.onSurface else deltaColor
                     val sign = if (isUp) "+" else ""
                     Box(
                         modifier = Modifier
@@ -1240,8 +1241,6 @@ fun QuarterProgressChart(
                             style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
                             fontWeight = FontWeight.SemiBold,
                             color = primary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -1255,10 +1254,28 @@ fun QuarterProgressChart(
                     }
                     val span = (maxAvg - minAvg).coerceAtLeast(0.5)
 
+                    val chartName = stringResource(R.string.chart_quarter_trend)
+                    val pointLabel = stringResource(R.string.chart_point_tooltip, activePoint.dateLabel,
+                        formatGradeAverage(activePoint.average), activePoint.lastMark)
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (density.isCompact) 84.dp else compactHeight)
+                            .semantics {
+                                contentDescription = chartName
+                                stateDescription = pointLabel
+                                progressBarRangeInfo = ProgressBarRangeInfo(
+                                    activeIdx.toFloat(), 0f..points.lastIndex.toFloat(), points.size - 2
+                                )
+                                setProgress { target ->
+                                    val next = target.roundToInt().coerceIn(0, points.lastIndex)
+                                    selectedIndex = next
+                                    next != activeIdx
+                                }
+                            }
+                            .adjustableKeys { step ->
+                                selectedIndex = (activeIdx.toLong() + step).coerceIn(0L, points.lastIndex.toLong()).toInt()
+                            }
                             .pointerInput(points) {
                                 detectTapGestures { offset ->
                                     if (points.size > 1 && size.width > 0) {

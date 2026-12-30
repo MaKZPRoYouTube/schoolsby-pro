@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import by.schoolbypro.ui.theme.AppearanceConfig
 import kotlin.math.abs
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -71,6 +72,10 @@ object LiquidGlass {
     /** Hairline used for specular edges. */
     val Hairline: Dp = 0.9.dp
 }
+
+// A thumb can only fade out if the backdrop can actually replace its opaque fill.
+internal fun AppearanceConfig.allowsLens(sdk: Int = android.os.Build.VERSION.SDK_INT): Boolean =
+    sdk >= 31 && !reduceTransparency && !reduceMotion && !powerSavingMode && !increaseContrast
 
 /**
  * Pure iOS 27 Liquid Glass surface-alpha, blur, refraction, and rim resolvers calibrated to [AppearanceConfig].
@@ -356,13 +361,10 @@ fun Modifier.liquidGlassBackdrop(
     val primary = MaterialTheme.colorScheme.primary
     val hazeStyle = rememberGlassHazeStyle(isDark = isDark, tint = primary, strong = hazeStrong)
 
-    val lensActive = backdrop != null &&
-        android.os.Build.VERSION.SDK_INT >= 31 &&
-        !appearance.reduceMotion &&
-        !appearance.powerSavingMode &&
-        !appearance.increaseContrast
+    val lensActive = backdrop != null && appearance.allowsLens()
     val blurActive = !lensActive &&
         hazeState != null &&
+        !appearance.reduceTransparency &&
         !appearance.reduceMotion &&
         !appearance.increaseContrast
 
@@ -386,8 +388,7 @@ fun Modifier.liquidGlassBackdrop(
 
     val fallbackFill = when {
         lensActive -> Color.Transparent
-        appearance.reduceMotion -> surface
-        appearance.increaseContrast -> surface.copy(alpha = if (isDark) 0.92f else 0.96f)
+        appearance.reduceMotion || appearance.reduceTransparency || appearance.increaseContrast -> surface
         blurActive -> surface.copy(alpha = 0.02f)
         else -> surface.copy(
             alpha = surfaceAlphaOverride ?: resolveGlassChromeAlpha(

@@ -20,7 +20,7 @@ TABS = [
 
 
 DEADLINE = time.time() + 20 * 60
-SHOTS = []
+SHOTS = set()
 SERIAL = "emulator-5554"
 APK_PATH = None
 
@@ -35,7 +35,7 @@ def log(message):
 def _reconnect():
     for args in (("reconnect",), ("wait-for-device",)):
         try:
-            subprocess.run(["adb", *args], check=False, capture_output=True, timeout=15)
+            subprocess.run(["adb", "-s", SERIAL, *args], check=False, capture_output=True, timeout=15)
         except Exception:
             pass
 
@@ -48,7 +48,7 @@ def adb(*args, check=True, timeout=90):
     for attempt in range(attempts):
         try:
             return subprocess.run(
-                ["adb", *args], check=check, capture_output=True, timeout=timeout
+                ["adb", "-s", SERIAL, *args], check=check, capture_output=True, timeout=timeout
             ).stdout
         except subprocess.TimeoutExpired as exc:
             log("adb timed out: " + " ".join(args))
@@ -69,7 +69,7 @@ def shell(command, check=True):
 
 
 def restart_emulator():
-    """Relaunch the CI emulator after it died mid-run (SwiftShader exits on runners)."""
+    """Relaunch the CI emulator with the same renderer after a lost connection."""
     avd_name = os.environ.get("ANDROID_AVD_NAME", "test")
     avd_home = os.environ.get("ANDROID_AVD_HOME", os.path.expanduser("~/.android/avd"))
     if not os.path.isdir(os.path.join(avd_home, avd_name + ".avd")):
@@ -86,7 +86,7 @@ def restart_emulator():
         pass
     time.sleep(2)
     proc = subprocess.Popen(
-        [emulator, "-avd", avd_name, "-no-window", "-gpu", "swiftshader_indirect",
+        [emulator, "-avd", avd_name, "-port", "5554", "-no-window", "-gpu", "lavapipe",
          "-noaudio", "-no-boot-anim", "-no-snapshot"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -134,18 +134,13 @@ def reinstall_apk():
 
 def shot(name):
     log("shot " + name)
-    try:
-        data = adb("exec-out", "screencap", "-p")
-    except Exception as error:
-        log(f"shot {name} failed: {error}")
-        return False
-    if not data:
-        log(f"shot {name} failed: empty screencap")
-        return False
+    # Let the caller retry this tab after a disconnect, including a truncated capture.
+    data = adb("exec-out", "screencap", "-p")
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xae\x42\x60\x82"):
+        raise RuntimeError(f"Incomplete screenshot: {name}")
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
         f.write(data)
-    SHOTS.append(name)
-    return True
+    SHOTS.add(name)
 
 
 def tap(pattern, attempts=4):
@@ -253,8 +248,12 @@ def run(theme):
                 raise
             enter_demo(theme)
             capture_tab(theme, index, name, slot)
-    if not SHOTS:
-        raise RuntimeError("No screenshots were captured.")
+    expected = {f"{theme}-0-login"} | {
+        f"{theme}-{index}-{name}{suffix}"
+        for index, (name, _) in enumerate(TABS, 1) for suffix in ("", "-scrolled")
+    }
+    if expected != SHOTS:
+        raise RuntimeError(f"Missing screenshots: {sorted(expected - SHOTS)}")
     log(f"{theme}: captured {len(SHOTS)} shots")
 
 

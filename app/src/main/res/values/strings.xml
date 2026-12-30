@@ -36,7 +36,7 @@
     <string name="home_greeting_evening">Добрый вечер</string>
     <string name="home_quarter_gpa">Средний балл четверти</string>
     <string name="home_today_title">Сегодня</string>
-    <string name="home_tomorrow_title">Д/З на завтра</string>
+    <string name="home_tomorrow_title">Следующий учебный день</string>
     <string name="home_marks_title">Все отметки четверти</string>
     <string name="home_mark_new">Новая</string>
     <string name="home_mark_read_all">Прочитано</string>
@@ -87,8 +87,8 @@
 
     <!-- Diary Week -->
     <string name="diary_title">Дневник</string>
-    <string name="diary_prev_week">Пред. неделя</string>
-    <string name="diary_next_week">След. неделя</string>
+    <string name="diary_prev_week">Предыдущая неделя</string>
+    <string name="diary_next_week">Следующая неделя</string>
     <string name="diary_current_week">Текущая неделя</string>
     <string name="diary_back_to_current">К текущей</string>
     <string name="diary_no_lessons">На этой неделе занятий нет</string>
@@ -104,7 +104,7 @@
     <!-- Term Marks -->
     <string name="report_title">Табель</string>
     <string name="report_subtitle">Четвертные, прогноз и год</string>
-    <string name="report_avg">Средний балл</string>
+    <string name="report_avg">Средний балл за год</string>
     <string name="report_subjects_count">Предметов: %1$d</string>
     <string name="report_q1">I четв.</string>
     <string name="report_q2">II четв.</string>
@@ -216,7 +216,7 @@
     <string name="update_available_title">Доступна новая версия</string>
     <string name="update_available_body">Вышла версия %1$s. Обновите приложение, чтобы получить новые функции и исправления.</string>
     <string name="update_open">Обновить</string>
-    <string name="update_later">Позже</string>
+    <string name="update_later">Пропустить эту версию</string>
     <string name="notif_channel_desc">Уведомления о новых оценках из электронного дневника</string>
     <string name="notif_single_mark_title">Новая отметка: %1$s (%2$s)</string>
     <string name="notif_multi_mark_title">Новые отметки (%1$d)</string>
@@ -267,4 +267,8 @@
         <item quantity="many">До конца зимних каникул осталось %d дней</item>
         <item quantity="other">До конца зимних каникул осталось %d дней</item>
     </plurals>
+    <string name="sim_included">В расчёте</string>
+    <string name="sim_excluded">Исключена из расчёта</string>
+    <string name="sim_remove">Убрать добавленную отметку</string>
+    <string name="notif_private">Дневник обновлён</string>
 </resources>

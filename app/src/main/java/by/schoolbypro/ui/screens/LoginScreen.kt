@@ -288,8 +288,8 @@ fun LoginScreen(
     AmbientBackdrop {
         BoxWithConstraints(
             modifier = Modifier
-                .fillMaxSize()
                 .widthIn(max = 480.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter)
         ) {
             val minContentHeight = maxHeight
@@ -441,9 +441,7 @@ fun LoginScreen(
                                     Text(
                                         text = stringResource(R.string.login_subtitle),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -516,17 +514,10 @@ fun LoginScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
-                                    Box(
-                                        modifier = Modifier.weight(1f),
-                                        contentAlignment = Alignment.CenterStart
-                                    ) {
-                                        if (username.text.isEmpty()) {
-                                            Text(
-                                                text = stringResource(R.string.login_username_label),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                        val label = stringResource(R.string.login_username_label)
+                                        Text(label, style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         BasicTextField(
                                             state = username,
                                             lineLimits = TextFieldLineLimits.SingleLine,
@@ -542,6 +533,7 @@ fun LoginScreen(
                                             onKeyboardAction = { passwordFocusRequester.requestFocus() },
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .semantics { contentDescription = label }
                                                 .testTag("username_input")
                                         )
                                     }
@@ -564,17 +556,10 @@ fun LoginScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
-                                    Box(
-                                        modifier = Modifier.weight(1f),
-                                        contentAlignment = Alignment.CenterStart
-                                    ) {
-                                        if (password.text.isEmpty()) {
-                                            Text(
-                                                text = stringResource(R.string.login_password_label),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                        val label = stringResource(R.string.login_password_label)
+                                        Text(label, style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         BasicSecureTextField(
                                             state = password,
                                             enabled = !state.isLoading,
@@ -595,6 +580,7 @@ fun LoginScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(passwordFocusRequester)
+                                                .semantics { contentDescription = label }
                                                 .testTag("password_input")
                                         )
                                     }
