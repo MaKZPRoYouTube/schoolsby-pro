@@ -5,12 +5,14 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -99,6 +101,36 @@ class AdaptiveControlsTest {
         }
         slider.performScrollTo().performTouchInput { swipe(center, center + Offset(100f, 2f), 400) }
         compose.runOnIdle { assertTrue(value.floatValue > .7f) }
+    }
+
+    @Test fun `tabs retain a single accessible name when scrolling hides their labels`() {
+        val state = TabBarMinimizeState()
+        val tabs = listOf("Home", "Diary", "Report Card", "Subjects", "Profile").map {
+            LiquidNavItem(it, AppIcons.Home, AppIcons.Home, it)
+        }
+        compose.setContent {
+            SchoolByTheme(reduceTransparency = true, reduceMotion = false) {
+                CompositionLocalProvider(LocalTabBarMinimizeState provides state) {
+                    LiquidGlassBottomBar(tabs, 4, {})
+                }
+            }
+        }
+        val first = compose.onNodeWithTag(tabs.first().testTag)
+        fun tabHeight() = first.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        val expanded = tabHeight()
+        for (dy in listOf(-240f, 240f)) {
+            compose.runOnIdle {
+                state.connection.onPostScroll(Offset(0f, dy), Offset.Zero, NestedScrollSource.UserInput)
+            }
+            val height = tabHeight()
+            if (dy < 0) assertTrue(height < expanded) else assertEquals(expanded, height)
+            for (tab in tabs) {
+                compose.onNodeWithContentDescription(tab.label).assertIsDisplayed()
+                    .assert(hasTestTag(tab.testTag)).assertHasClickAction()
+                compose.onAllNodesWithText(tab.label).assertCountEquals(0)
+            }
+            compose.onNodeWithTag("Profile").assertIsSelected()
+        }
     }
 
     @Test fun `keyboard operates segments slider tabs and rail in sequence`() {

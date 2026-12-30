@@ -789,7 +789,9 @@ fun LiquidGlassBottomBar(
                                 .clip(pillShape)
                                 .keyboardButton(pillShape) { if (!selected) onSelect(index) }
                                 .semantics(mergeDescendants = true) {
-                                    if (!showLabels) contentDescription = item.label
+                                    // The text can collapse to zero height while scrolling.
+                                    // Keep the name on the actionable node throughout the transition.
+                                    contentDescription = item.label
                                     this.role = Role.Tab
                                     this.selected = selected
                                     this.onClick {
@@ -808,7 +810,6 @@ fun LiquidGlassBottomBar(
                         ) {
                             Icon(
                                 imageVector = if (highlighted) item.selectedIcon else item.unselectedIcon,
-                                // The visible label below carries the name; keep it announced once.
                                 contentDescription = null,
                                 tint = contentColor,
                                 modifier = Modifier
@@ -829,6 +830,7 @@ fun LiquidGlassBottomBar(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
+                                    .clearAndSetSemantics { }
                                     .collapseHeightAroundCenter(minimizeFraction)
                                     .clipToBounds()
                                     .graphicsLayer { alpha = 1f - minimizeFraction }

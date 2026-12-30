@@ -11,11 +11,11 @@ import xml.etree.ElementTree as ET
 PACKAGE = "by.schoolbypro.debug"
 OUT = "screenshots"
 TABS = [
-    ("home", 0),
-    ("diary", 1),
-    ("report", 2),
-    ("subjects", 3),
-    ("profile", 4),
+    ("home", ("Home", "Главная", "Галоўная")),
+    ("diary", ("Diary", "Дневник", "Дзённік")),
+    ("report", ("Report Card", "Табель")),
+    ("subjects", ("Subjects", "Предметы", "Прадметы")),
+    ("profile", ("Profile", "Профиль", "Профіль")),
 ]
 
 
@@ -171,14 +171,26 @@ def tap(pattern, attempts=4):
     return False
 
 
-def tap_navigation_slot(slot):
-    centers = (108, 324, 540, 756, 972)
-    if slot not in range(len(centers)):
-        return False
-    shell(f"input tap {centers[slot]} 2185")
-    log(f"tapped navigation slot {slot} at {centers[slot]},2185")
-    time.sleep(4)
-    return True
+def select_tab(labels):
+    # Use the tab's accessible name and bounds. System bars move between emulator images.
+    for _ in range(4):
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
+        try:
+            tree = ET.fromstring(shell("cat /sdcard/ui.xml", check=False))
+        except ET.ParseError:
+            continue
+        for node in tree.iter("node"):
+            if (node.get("package") != PACKAGE or node.get("clickable") != "true"
+                    or node.get("content-desc") not in labels):
+                continue
+            if node.get("selected") == "true":
+                log("Selected tab: " + node.get("content-desc"))
+                return
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+            shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+            break
+        time.sleep(2)
+    raise RuntimeError(f"Tab selection not confirmed: {labels[0]}")
 
 
 def enter_demo(theme):
@@ -215,19 +227,8 @@ def enter_demo(theme):
         raise RuntimeError("Demo mode did not reach the app navigation UI.")
 
 
-def capture_tab(theme, index, name, slot):
-    if not tap_navigation_slot(slot):
-        raise RuntimeError(f"Tab was not found: {name}")
-    time.sleep(2)
-    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", check=False)
-    raw = shell("cat /sdcard/ui.xml", check=False)
-    try:
-        nodes = list(ET.fromstring(raw).iter("node"))
-        app_nodes = [node for node in nodes if node.get("package") == PACKAGE]
-    except ET.ParseError:
-        app_nodes = []
-    if not app_nodes:
-        raise RuntimeError(f"App UI was not visible after tab: {name}")
+def capture_tab(theme, index, name, labels):
+    select_tab(labels)
     shot(f"{theme}-{index}-{name}")
     shell("input swipe 540 1800 540 700 400", check=False)
     time.sleep(2)
@@ -239,15 +240,15 @@ def capture_tab(theme, index, name, slot):
 def run(theme):
     SHOTS.clear()
     enter_demo(theme)
-    for index, (name, slot) in enumerate(TABS, 1):
+    for index, (name, labels) in enumerate(TABS, 1):
         try:
-            capture_tab(theme, index, name, slot)
+            capture_tab(theme, index, name, labels)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as error:
             log(f"{theme}-{name}: device lost ({error}); restarting emulator and resuming")
             if not restart_emulator() or not reinstall_apk():
                 raise
             enter_demo(theme)
-            capture_tab(theme, index, name, slot)
+            capture_tab(theme, index, name, labels)
     expected = {f"{theme}-0-login"} | {
         f"{theme}-{index}-{name}{suffix}"
         for index, (name, _) in enumerate(TABS, 1) for suffix in ("", "-scrolled")
