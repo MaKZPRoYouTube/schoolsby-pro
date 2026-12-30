@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -511,14 +512,15 @@ private fun ReportCellChip(
             )
         } else {
             Box(
-                modifier = Modifier.size(chipBadgeSize),
+                modifier = Modifier.sizeIn(minWidth = chipBadgeSize, minHeight = chipBadgeSize),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "—",
+                    style = MaterialTheme.typography.labelLarge,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

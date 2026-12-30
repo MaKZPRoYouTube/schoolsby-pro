@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +42,51 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import by.schoolbypro.ui.theme.DarkSelectedSegment
+import by.schoolbypro.ui.theme.LocalAppearance
+import by.schoolbypro.ui.theme.LocalUiDensity
+import by.schoolbypro.ui.theme.withTabularNumerals
+
+// Keep text over a known surface. Increasing the opacity of a white glass layer
+// behind white text made dark-mode selections less legible with Reduce Transparency.
+@Composable
+internal fun Modifier.segmentSelection(shape: Shape): Modifier {
+    val appearance = LocalAppearance.current
+    val colors = MaterialTheme.colorScheme
+    val fill = if (appearance.isDark) DarkSelectedSegment else colors.surface
+    val high = appearance.increaseContrast
+    return background(fill, shape).border(
+        if (high) 2.dp else 1.dp, if (high) colors.onSurface else colors.outline, shape
+    )
+}
+
+@Composable
+internal fun Modifier.navigationSelection(shape: Shape): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return if (LocalAppearance.current.increaseContrast) {
+        background(colors.surface, shape).border(2.dp, colors.primary, shape)
+    } else {
+        background(colors.primaryContainer, shape)
+    }
+}
+
+@Composable
+internal fun LessonNumber(number: Int?) {
+    val minimum = if (LocalUiDensity.current.isCompact) 28.dp else 32.dp
+    Box(
+        modifier = Modifier.sizeIn(minWidth = minimum, minHeight = minimum)
+            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+            .padding(3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = number?.toString() ?: "•",
+            style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
 
 @Composable
 internal fun AdaptivePair(
@@ -140,7 +187,7 @@ fun <T> AppleSegmentedControl(
                             val tag = optionTagProvider?.invoke(option)
                             Column(
                                 Modifier.weight(1f).heightIn(min = 48.dp).clip(tile)
-                                    .then(if (active) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
+                                    .then(if (active) Modifier.segmentSelection(tile) else Modifier)
                                     .then(if (tag == null) Modifier else Modifier.testTag(tag))
                                     .focusRing(tile).selectable(active, role = Role.Tab) { if (!active) onSelect(option) }
                                     .padding(6.dp),
@@ -148,7 +195,8 @@ fun <T> AppleSegmentedControl(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(labels[i], style = labelStyle, textAlign = TextAlign.Center,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                    color = if (active || LocalAppearance.current.increaseContrast) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

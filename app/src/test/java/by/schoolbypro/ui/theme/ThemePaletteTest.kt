@@ -19,6 +19,9 @@ class ThemePaletteTest {
         }
         checkPair("light secondary", LightOnSurfaceVariant, LightSurfaceVariant)
         checkPair("dark secondary", DarkOnSurfaceVariant, DarkSurfaceVariant)
+        checkPair("light selected segment", LightOnBackground, LightSurface)
+        checkPair("dark selected segment", DarkOnBackground, DarkSelectedSegment)
+        assertEquals(1f, DarkSelectedSegment.alpha, 0f)
         AccentPalette.entries.forEach { p ->
             checkPair("${p.id} light", p.lightOnPrimary, p.lightPrimary)
             checkPair("${p.id} dark", p.darkOnPrimary, p.darkPrimary)

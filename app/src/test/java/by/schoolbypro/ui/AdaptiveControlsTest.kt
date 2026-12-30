@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "en-w412dp-h915dp-port-mdpi")
 class AdaptiveControlsTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test @Config(qualifiers = "ru-w320dp-h568dp-port-mdpi", fontScale = 2f)
+    fun `lesson number fits a full line at double font scale`() {
+        compose.setContent {
+            SchoolByTheme { Row { LessonNumber(1); LessonNumber(10); LessonNumber(null) } }
+        }
+        for (label in listOf("1", "10", "•")) {
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            assertEquals(1, layout.lineCount)
+            assertTrue(layout.getLineBottom(0) <= layout.size.height)
+        }
+    }
 
     @Test fun `vertical swipe scrolls the page without adjusting glass clarity`() {
         lateinit var scroll: ScrollState

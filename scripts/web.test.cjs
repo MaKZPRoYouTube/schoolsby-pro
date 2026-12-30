@@ -80,13 +80,16 @@ test('Subject averages, double marks, annual forecasts and graph agree', () => {
   assert.equal(D.tens([],10),1);
 });
 
-test('The site ships local resources and only links to the matching release', () => {
+test('The site ships local resources and both links use the same release', () => {
   const html=read('index.html');
   for(const [,file] of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) assert.ok(read(file).length>0);
   for(const icon of JSON.parse(read('manifest.webmanifest')).icons) assert.ok(read(icon.src));
   assert.equal(S.palettes.length,8);
   assert.equal(S.demo.news.length,3);
-  assert.match(read('app.js'),/releases\/download\/v\$\{Scholar\.version\}\/Scholar-v\$\{Scholar\.version\}\.apk/);
+  const app=read('app.js');
+  assert.match(app,/releases\/download\/v\$\{Scholar\.version\}\/Scholar-v\$\{Scholar\.version\}\.apk/);
+  assert.match(app,/releases\/latest/);
+  assert.equal(app.match(/href="\$\{downloadUrl\}"/g).length,2);
   assert.ok(!html.includes('password'));
 });
 
@@ -102,12 +105,24 @@ test('Small text and grade colors are legible on light and dark surfaces', () =>
   for(const p of S.palettes) {
     check(p.lightPrimary,'ffffff');
     check(p.darkPrimary,'1c1c1e');
+    check(p.lightPrimary,p.lightContainer);
+    check(p.darkPrimary,p.darkContainer);
+    check('d7e7ff',p.darkContainer);
     check(p.darkPrimary,p.darkOnPrimary||'06111e');
   }
   const css=read('styles.css');
-  for (const [,dark,ink] of css.matchAll(/^(\[data-theme=dark\] )?[^\n{]*\.g\d[^\n{]*\{ --ink:#(\w{6});/gm)) {
-    check(ink,dark?'1c1c1e':'ffffff');
+  const selected = css.match(/--selected:#([a-f0-9]{6});/)[1];
+  check('ffffff',selected);
+  check('606064','e5e5ea');
+  check('b4b4bc','2c2c2e');
+  const fills = [...css.matchAll(/^\.g\d \{ --badge-fill:#(\w{6});/gm)];
+  assert.equal(fills.length,5);
+  for(const [,ink] of fills) check(ink,'ffffff');
+  const darkMarks = [...css.matchAll(/^\[data-theme=dark\] [^\n{]*\.g\d[^\n{]*\{ --ink:#(\w{6});/gm)];
+  assert.equal(darkMarks.length,4);
+  for(const [,ink] of darkMarks) check(ink,'1c1c1e');
+  for(const [ink,surface] of [['155f2a','ffffff'],['a60015','ffffff'],['64d988','1c1c1e'],
+      ['7f1d1d','ffe6e5'],['ffd6d3','3d161a']]) {
+    check(ink,surface);
   }
-  check('2b2b2e','ffffff');
-  check('eeeef2','1c1c1e');
 });

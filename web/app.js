@@ -6,6 +6,11 @@ const root = document.documentElement;
 const dialog = $('dialog');
 const main = $('main');
 const repo = 'https://github.com/MaKZPRoYouTube/schoolsby-pro';
+// The site can go live before its APK. Only Pages can confirm the public release at build time.
+const apkPublished = root.dataset.apk === Scholar.version;
+const downloadUrl = apkPublished
+  ? `${repo}/releases/download/v${Scholar.version}/Scholar-v${Scholar.version}.apk`
+  : `${repo}/releases/latest`;
 const tabs = ['home', 'diary', 'report', 'subjects', 'profile'];
 const tabIcons = ['Home', 'CalendarMonth', 'TableChart', 'Assessment', 'Person'];
 const languages = ['system', 'ru', 'be', 'en'];
@@ -27,6 +32,8 @@ const storage = {
 };
 const defaults = { theme:'system', lang:'system', accent:0, style:0, clarity:50, snow:true,
   reduceMotion:false, power:false, highContrast:false, solid:false };
+// Durations of 0 → 1 Float transitions from rest, measured with Compose TargetBasedAnimation.
+const motion = {pill:296, press:266, travel:340};
 const settingsKey = 'scholar-web-settings-v1', hwKey = 'scholar-web-homework-v1';
 const prefs = {...defaults, ...storage.read(settingsKey, {})};
 if (!themes.includes(prefs.theme)) prefs.theme = 'system';
@@ -56,7 +63,7 @@ const attrs = value => String(value).replaceAll('&','&amp;').replaceAll('"','&qu
 const button = (action, label, cls = 'tinted', extra = '') => `<button type="button" data-do="${action}" class="${cls}" ${extra}>${label}</button>`;
 const round = (action, name, label, disabled = false) => button(action,icon(name),'round',
   `aria-label="${attrs(label)}" title="${attrs(label)}" ${disabled ? 'disabled' : ''}`);
-const download = () => `<a class="primary" href="${repo}/releases/download/v${Scholar.version}/Scholar-v${Scholar.version}.apk">${text[2]} · ${Scholar.version}</a>`;
+const download = () => `<a class="primary" href="${downloadUrl}">${text[2]}${apkPublished ? ' · '+Scholar.version : ''}</a>`;
 const isWinter = () => (Diary.date(cal.current).getUTCMonth() === 11 && Diary.date(cal.current).getUTCDate() >= 20) ||
   (Diary.date(cal.current).getUTCMonth() === 0 && Diary.date(cal.current).getUTCDate() <= 10);
 
@@ -77,7 +84,7 @@ function appearance() {
   const mode = root.dataset.theme;
   root.style.setProperty('--primary','#' + p[mode+'Primary']);
   root.style.setProperty('--container','#' + p[mode+'Container']);
-  root.style.setProperty('--inverse', dark ? '#' + (p.darkOnPrimary || '06111E') : '#fff');
+  root.style.setProperty('--inverse', '#' + (p[mode+'OnPrimary'] || (dark?'06111E':'FFFFFF')));
   root.style.setProperty('--clarity', prefs.clarity / 100);
   const snow = $('.snow');
   const show = prefs.snow && !reduced && isWinter();
@@ -87,12 +94,12 @@ function appearance() {
   if (reduced) document.getAnimations().forEach(anim => anim.cancel());
 }
 
+const gradeBand = n => n >= 9 ? 9 : n >= 7 ? 7 : n >= 5 ? 5 : n >= 3 ? 3 : n ? 1 : 0;
 function grade(raw, forecast = false) {
   if (!raw) return '<span class="mark blank">—</span>';
   const n = Math.round(Diary.average(Diary.grades(raw)));
-  const category = n >= 9 ? 9 : n >= 7 ? 7 : n >= 5 ? 5 : n >= 3 ? 3 : n ? 1 : 0;
   const name = n ? raw : t('mark_absent_short');
-  return `<span class="mark g${category}${forecast ? ' forecast' : ''}">${forecast ? `<span class="sr">${t('report_forecast_hint')} </span>` : ''}${name}</span>`;
+  return `<span class="mark g${gradeBand(n)}${forecast ? ' forecast' : ''}">${forecast ? `<span class="sr">${t('report_forecast_hint')} </span>` : ''}${name}</span>`;
 }
 function segments(key, label, options, selected, values = options.map((_,i) => i)) {
   return `<div class="segments" role="group" aria-label="${attrs(label)}" style="--count:${options.length};--slot:${values.indexOf(selected)}">
@@ -208,7 +215,7 @@ function subjects() {
   const rows = [...data.rows].sort([(a,b)=>a.subject.localeCompare(b.subject,lang),
     (a,b)=>(a.average||11)-(b.average||11), (a,b)=>Math.min(3,a.grades.length)-Math.min(3,b.grades.length)][state.sort]);
   return quarters()+segments('sort',text[4],['alpha','gpa_asc','risk'].map(k=>t('subjects_sort_'+k)),state.sort)+overview(data,false)+
-    rows.map(r => `<section class="card"><div class="spread"><h2>${r.subject}</h2>${r.average ? `<small class="inline">${t('report_forecast_hint')} ${grade(Math.round(r.average),true)}</small>`:''}</div>
+    rows.map(r => `<section class="card subject"><div class="spread"><h2>${r.subject}</h2>${r.average ? `<small class="inline">${t('report_forecast_hint')}${r.grades.length<3?` (${t('mark_not_attested')})`:''} ${grade(Math.round(r.average),true)}</small>`:''}</div>
     <div class="status"><b>${fmt(r.average)}</b>${r.grades.length>=3?`<small class="inline ok">${icon('CheckCircle')}${t('subjects_attested')}</small>`:
       `<small class="error">${t('subjects_need_marks',3-r.grades.length)}</small>`}${Math.abs(r.average%1-.5)<=.06?`<small class="chip">${t('subjects_borderline')}</small>`:''}</div>
     <div class="marks">${r.raw.map(n=>grade(n)).join('')}</div>
@@ -230,7 +237,7 @@ function profile() {
     <div class="spread preview"><div><small>${t('settings_preview')}</small><b>${p[local]} ’${p.year%100}</b></div>
     <div class="marks">${[10,'9/7',6,'н'].map(n=>grade(n)).join('')}</div></div>
     <h3>${t('settings_theme')}</h3>${segments('theme',t('settings_theme'),themes.map(k=>t('theme_'+k)),prefs.theme,themes)}
-    <div class="spread"><h3>${t('settings_accent')}</h3><small>${t('settings_accent_pantone')}</small></div>
+    <div class="spread accents"><h3>${t('settings_accent')}</h3><small>${t('settings_accent_pantone')}</small></div>
     <div class="swatches" role="group" aria-label="${t('settings_accent')}">${Scholar.palettes.map((palette,i) =>
       button('pick:accent:'+i,`<span style="--light:#${palette.lightPrimary};--dark:#${palette.darkPrimary}">${i===prefs.accent?icon('Check'):''}</span>${palette[local]}<small>${palette.year}</small>`,
         'swatch',`aria-pressed="${i===prefs.accent}"`)).join('')}</div>
@@ -249,7 +256,7 @@ function profile() {
 function sheet(title, body) {
   const top = dialog.scrollTop;
   const focus = document.activeElement.dataset.do;
-  dialog.innerHTML = `<div class="spread"><h2 id="sheet-title">${title}</h2>${round('close','Close',t('common_close'))}</div>${body}`;
+  dialog.innerHTML = `<div class="grabber" aria-hidden="true"></div><div class="sheet-heading spread"><h2 id="sheet-title">${title}</h2>${round('close','Close',t('common_close'))}</div>${body}`;
   if (!dialog.open) {
     dialog.showModal();
     dialog.scrollTop = 0;
@@ -270,7 +277,7 @@ function simulation() {
     const mark = !n ? absent : count>=3 ? Math.round(n) : `${Math.round(n)} (${absent}${changed?': -'+(3-count):''})`;
     return `<div><small>${t(label)}</small>${gpa(n)}
       ${changed && n && row.average && Math.abs(delta)>=.005 ? `<small class="delta ${delta>0?'ok':'error'}">${delta>0?'+':''}${fmt(delta)}</small>`:''}
-      <small class="${changed?(count<3?'error':'ok'):''}">${t('sim_outcome',mark)}</small></div>`;
+      <small class="${changed?(count<3?'error':'outcome g'+gradeBand(Math.round(n))):''}">${t('sim_outcome',mark)}</small></div>`;
   };
   const goals = [...new Set([Math.max(4,Math.min(10,Math.round(row.average)+1)),10])];
   sheet(t('sim_title',row.subject),`<div class="before-after" aria-live="polite">${result('sim_was',row.average,row.grades.length)}${result('sim_becomes',now,values.length)}</div>
@@ -296,7 +303,7 @@ function animateGpa(node, previous) {
   function tick(now) {
     if (!node.isConnected) return;
     const t = Math.max(0,now-time);
-    if (reduced || t>=390) { digits.textContent=fmt(goal); return; }
+    if (reduced || t>=motion.travel) { digits.textContent=fmt(goal); return; }
     const x = Math.sqrt(380)*t/1000;
     digits.textContent=fmt(goal+(start-goal)*(1+x)*Math.exp(-x));
     requestAnimationFrame(tick);
@@ -314,13 +321,14 @@ function spring(ratio, stiffness, duration) {
   });
   return `linear(${values.join(',')})`;
 }
-for (const [key,ratio,k,time] of [['travel',1,380,390],['pill',.84,440,340],['press',.82,560,300]]) {
-  const easing = spring(ratio,k,time);
+for (const [key,ratio,k] of [['travel',1,380],['pill',.84,440],['press',.82,560]]) {
+  const easing = spring(ratio,k,motion[key]);
+  root.style.setProperty('--'+key+'-time',motion[key]+'ms');
   if (CSS.supports('animation-timing-function', easing)) root.style.setProperty('--'+key,easing);
 }
 function animate(target, from) {
   if (!reduced) target.animate([{...from,opacity:0},{transform:'none',opacity:1}],
-    {duration:390,easing:getComputedStyle(root).getPropertyValue('--travel').trim()});
+    {duration:motion.travel,easing:getComputedStyle(root).getPropertyValue('--travel').trim()});
 }
 const views = {home, diary, report, subjects, profile};
 function render(transition = '') {
@@ -335,6 +343,7 @@ function render(transition = '') {
   const heading = selected ? t(state.tab+'_title') : `${greeting}, ${Scholar.demo.profile.PUPIL_NAME}`;
   document.title = title+' · Scholar';
   $('#skip').textContent = text[0];
+  $('#skip').href = location.href.split('#')[0]+'#content';
   const nav = $('nav');
   nav.setAttribute('aria-label',text[1]);
   if (nav.lang !== lang) {
@@ -344,7 +353,7 @@ function render(transition = '') {
   }
   nav.style.setProperty('--slot',selected);
   all('.tab').forEach((item,i)=>i === selected ? item.setAttribute('aria-current','page') : item.removeAttribute('aria-current'));
-  $('header').innerHTML = `<a class="brand glass" href="${repo}/releases/download/v${Scholar.version}/Scholar-v${Scholar.version}.apk" aria-label="${text[2]}" title="${text[2]}"><img src="icon.svg" width="26" height="26" alt=""><b>Scholar</b><small>Android ↓</small></a>
+  $('header').innerHTML = `<a class="brand glass" href="${downloadUrl}" aria-label="${text[2]}" title="${text[2]}"><img src="icon.svg" width="26" height="26" alt=""><b>Scholar</b><small>Android ↓</small></a>
     <strong class="compact-title glass">${title}</strong>${!selected ? round('news','Newspaper',t('home_news_btn')):''}
     ${selected!==4?round('refresh','Refresh',t('common_refresh')):''}`;
   main.dataset.tab = state.tab;
@@ -402,12 +411,16 @@ function navigate(tab) {
   state.tab = tab;
   render('tab');
 }
-function action(el) {
+function action(el, thumbX) {
   const [command,key,raw] = el.dataset.do.split(':');
   const index = Number(key);
   switch (command) {
     case 'tab':
-      if (state.tab!==key) history.pushState(null,'','#'+key);
+      if (state.tab!==key) {
+        const next = new URL(location.href);
+        next.hash = key;
+        history.pushState(null,'',next);
+      }
       navigate(key); return;
     case 'pick': {
       const selection = ['theme','lang'].includes(key) ? raw : Number(raw);
@@ -450,22 +463,30 @@ function action(el) {
   storage.save(settingsKey,prefs);
   const oldThumb = el.closest('.segments')?.querySelector('[aria-pressed=true]')?.getBoundingClientRect();
   const oldSwitch = el.getAttribute('role') === 'switch' ? el.getAttribute('aria-checked') : null;
+  const oldTrack = oldSwitch === null ? null : getComputedStyle(el,'::before').backgroundColor;
   appearance();
   render();
   const active = all('button').find(b=>b.dataset.do===el.dataset.do);
   if (active && !reduced && oldThumb) {
     const box = active.getBoundingClientRect();
-    active.animate([{transform:`translate(${oldThumb.x-box.x}px,${oldThumb.y-box.y}px)`},{transform:'none'}],
-      {duration:340,pseudoElement:'::before',easing:getComputedStyle(root).getPropertyValue('--pill').trim()});
+    active.animate([{transform:`translate(${(thumbX??oldThumb.x)-box.x}px,${oldThumb.y-box.y}px)`},{transform:'none'}],
+      {duration:motion.pill,pseudoElement:'::before',easing:getComputedStyle(root).getPropertyValue('--pill').trim()});
   }
   if (active && !reduced && oldSwitch !== null) {
+    active.animate([{backgroundColor:oldTrack},{backgroundColor:getComputedStyle(active,'::before').backgroundColor}],
+      {duration:180,pseudoElement:'::before',easing:'cubic-bezier(.4,0,.2,1)'});
     active.animate([{transform:`translateX(${oldSwitch==='true'?19:0}px)`},{transform:`translateX(${oldSwitch==='true'?0:19}px)`}],
-      {duration:340,pseudoElement:'::after',easing:getComputedStyle(root).getPropertyValue('--pill').trim()});
+      {duration:motion.pill,pseudoElement:'::after',easing:getComputedStyle(root).getPropertyValue('--pill').trim()});
+    const easing = getComputedStyle(root).getPropertyValue('--press').trim();
+    const hold = 280, duration = hold + motion.press;
+    active.animate([{scale:'1',easing},{scale:'1.18 1.14',offset:motion.press/duration},
+      {scale:'1.18 1.14',offset:hold/duration,easing},{scale:'1'}],{duration,pseudoElement:'::after'});
   }
 }
 document.addEventListener('click',event=>{
   const el = event.target.closest('[data-do]');
   if (el && !el.disabled) action(el);
+  else if (!el && !event.target.closest('a,button,input')) event.target.closest('.subject')?.querySelector('[data-do^="simulate:"]').click();
 });
 document.addEventListener('input',event=>{
   if (event.target.id === 'point') highlightPoint();
@@ -474,6 +495,14 @@ document.addEventListener('input',event=>{
     root.style.setProperty('--clarity',prefs.clarity/100);
     storage.save(settingsKey,prefs);
   }
+});
+document.addEventListener('keydown',event=>{
+  if (event.target.id!=='clarity' || event.altKey || event.metaKey || event.ctrlKey) return;
+  const direction = {ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  event.target.valueAsNumber += direction*5;
+  event.target.dispatchEvent(new Event('input',{bubbles:true}));
 });
 document.addEventListener('focusin',({target})=>{
   if (!target.matches(':focus-visible') || target.closest('nav,header,dialog')) return;
@@ -492,29 +521,72 @@ document.addEventListener('pointerdown',e=>{
   if (!el || !e.isPrimary || e.button!==0) return;
   const group = el.parentElement;
   if (group.matches('.grid,.stack')) return;
-  drag={el,group,x:e.clientX,y:e.clientY,id:e.pointerId,vertical:group.offsetHeight>group.offsetWidth};
+  const vertical = group.matches('.rail nav');
+  const buttons = all('button',group);
+  const center = item => {
+    const b = item.getBoundingClientRect();
+    return vertical ? b.y+b.height/2 : b.x+b.width/2;
+  };
+  if (buttons.length<2) return;
+  const first = center(buttons[0]);
+  const step = (center(buttons.at(-1))-first)/(buttons.length-1);
+  drag={buttons,group,first,step,x:e.clientX,y:e.clientY,id:e.pointerId,vertical};
 });
 document.addEventListener('pointermove',e=>{
   if (!drag || e.pointerId!==drag.id) return;
   const dx = Math.abs(e.clientX-drag.x), dy = Math.abs(e.clientY-drag.y);
   if (!drag.locked && Math.max(dx,dy)<8) return;
   if (!drag.locked && (drag.vertical ? dx>dy : dy>dx)) { drag=null; return; }
-  drag.locked=true; drag.group.setPointerCapture(e.pointerId);
-  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('button');
-  drag.hit=hit?.parentElement===drag.group ? hit : null;
-  if (drag.group.matches('nav') && drag.hit) drag.group.dataset.caption=drag.hit.title;
-  all('button',drag.group).forEach(b=>b.classList.toggle('hovered',b===drag.hit));
+  const {group,buttons,vertical,first,step} = drag;
+  if (!group.isConnected || !step) { drag=null; return; }
+  if (!drag.locked) { group.setPointerCapture(e.pointerId); drag.locked=true; }
+  const b = group.getBoundingClientRect();
+  const inside = vertical ? e.clientX>=b.left-40 && e.clientX<=b.right+40 : e.clientY>=b.top-40 && e.clientY<=b.bottom+40;
+  const slot = Math.max(0,Math.min(buttons.length-1,((vertical?e.clientY:e.clientX)-first)/step));
+  drag.hit = inside ? buttons[Math.round(slot)] : null;
+  group.classList.toggle('scrubbing',inside);
+  if (inside) group.style.setProperty('--scrub',slot);
+  else group.style.removeProperty('--scrub');
+  if (group.matches('nav')) group.dataset.caption=(drag.hit || $('.tab[aria-current]')).title;
+  else drag.thumbX=first+(slot-.5)*step;
+  buttons.forEach(b=>b.classList.toggle('hovered',b===drag.hit));
 });
 function endDrag(e) {
   if (!drag || drag.id!==e.pointerId) return;
-  const {group,locked,hit}=drag; drag=null;
+  const {group,locked,hit,thumbX}=drag; drag=null;
+  group.classList.remove('scrubbing');
+  group.style.removeProperty('--scrub');
   all('.hovered',group).forEach(el=>el.classList.remove('hovered'));
   if (group.matches('nav')) group.dataset.caption=$('.tab[aria-current]').title;
-  if (locked && hit && e.type==='pointerup') action(hit);
+  if (locked && hit?.isConnected && e.type==='pointerup') action(hit,thumbX);
 }
 document.addEventListener('pointerup',endDrag);
 document.addEventListener('pointercancel',endDrag);
-dialog.addEventListener('close',()=>{sim=null;});
+document.addEventListener('lostpointercapture',e=>{ if (drag?.group===e.target) endDrag(e); });
+
+// Only the pinned handle and heading dismiss the sheet. Grades scroll natively.
+let sheetDrag;
+dialog.addEventListener('pointerdown', e=>{
+  if (!e.isPrimary || e.button!==0 || e.target.closest('button') || !e.target.closest('.grabber,.sheet-heading') || root.classList.contains('rail')) return;
+  sheetDrag = {id:e.pointerId, start:e.clientY};
+  dialog.setPointerCapture(e.pointerId);
+});
+dialog.addEventListener('pointermove', e=>{
+  if (sheetDrag?.id!==e.pointerId || reduced) return;
+  dialog.style.transform = `translateY(${Math.max(0,e.clientY-sheetDrag.start)}px)`;
+});
+function endSheetDrag(e) {
+  if (sheetDrag?.id!==e.pointerId) return;
+  const dy = e.clientY-sheetDrag.start;
+  const from = dialog.style.transform;
+  sheetDrag = null;
+  dialog.style.removeProperty('transform');
+  if (e.type==='pointerup' && dy>Math.min(100,dialog.offsetHeight*.25)) dialog.close();
+  else if (!reduced && from) dialog.animate([{transform:from},{transform:'none'}],
+    {duration:motion.pill,easing:getComputedStyle(root).getPropertyValue('--pill').trim()});
+}
+for (const type of ['pointerup','pointercancel','lostpointercapture']) dialog.addEventListener(type,endSheetDrag);
+dialog.addEventListener('close',()=>{sim=null; sheetDrag=null; dialog.style.removeProperty('transform');});
 for (const m of Object.values(media)) m.addEventListener('change',appearance);
 window.addEventListener('languagechange',()=>{appearance();render();});
 window.addEventListener('resize',fitLabels);

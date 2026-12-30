@@ -82,7 +82,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -123,7 +122,6 @@ import androidx.compose.ui.unit.sp
 import by.schoolbypro.R
 import by.schoolbypro.domain.model.GpaTrendPoint
 import by.schoolbypro.forecast.GradeForecastCalculator
-import by.schoolbypro.ui.theme.DarkSurfaceVariant
 import by.schoolbypro.ui.theme.GradeAbsent
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
@@ -613,6 +611,7 @@ fun LiquidGlassBottomBar(
     val isDark = appearance.isDark
 
     val capsuleShape = remember { RoundedCornerShape(LiquidGlass.FloatingBarRadius) }
+    val lensEnabled = appearance.allowsLens()
     val innerInset = 5.dp
     val innerRadius = remember { concentricRadius(LiquidGlass.FloatingBarRadius, innerInset) }
     val pillShape = remember { RoundedCornerShape(innerRadius) }
@@ -719,12 +718,6 @@ fun LiquidGlassBottomBar(
                 .liquidGlassShadow(capsuleShape, elevation = 24.dp, isDark = isDark)
         ) {
             val itemHeight = barHeight - innerInset * 2
-            val clarity = appearance.glassClarity.coerceIn(0f, 1f)
-            val selectedWhiteAlpha = when {
-                isDark -> 0.04f + clarity * 0.14f
-                else -> 0.16f + clarity * 0.58f
-            }
-            val selectedTintAlpha = if (isDark) 0.14f + clarity * 0.08f else 0.08f + clarity * 0.06f
 
             // Layer 1: Outer Liquid Glass bar + resting selection capsule + tab icons/labels
             BoxWithConstraints(
@@ -749,7 +742,7 @@ fun LiquidGlassBottomBar(
                 Text(items[visualIndex.coerceIn(items.indices)].label, style = navStyle, color = primary,
                     modifier = Modifier.align(Alignment.BottomCenter).clearAndSetSemantics { })
             }
-                val restFade = if (!appearance.increaseContrast && !appearance.reduceMotion) {
+                val restFade = if (lensEnabled) {
                     (1f - liveGel * 0.72f).coerceIn(0.28f, 1f)
                 } else 1f
 
@@ -762,27 +755,7 @@ fun LiquidGlassBottomBar(
                         .padding(horizontal = 1.dp)
                         .graphicsLayer { alpha = restFade }
                         .clip(pillShape)
-                        .background(
-                            when {
-                                appearance.increaseContrast && isDark -> DarkSurfaceVariant
-                                appearance.increaseContrast -> Color.White
-                                else -> Color.White.copy(alpha = selectedWhiteAlpha)
-                            }
-                        )
-                        .background(primary.copy(alpha = selectedTintAlpha))
-                        .drawWithCache {
-                            val lensSheen = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = (if (isDark) 0.14f else 0.34f) * (0.35f + clarity * 0.65f)),
-                                    Color.Transparent
-                                )
-                            )
-                            onDrawBehind {
-                                if (!appearance.reduceMotion) {
-                                    drawRect(brush = lensSheen)
-                                }
-                            }
-                        }
+                        .navigationSelection(pillShape)
                         .liquidGlassRim(
                             shape = pillShape,
                             isDark = isDark,
@@ -929,7 +902,7 @@ fun LiquidGlassBottomBar(
                     }
             ) {
                 val slotWidth = maxWidth / count
-                if (liveGel > 0.03f && !appearance.reduceTransparency && !appearance.increaseContrast && !appearance.reduceMotion) {
+                if (liveGel > 0.03f && lensEnabled) {
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((slotWidth * animatedFraction).roundToPx(), 0) }

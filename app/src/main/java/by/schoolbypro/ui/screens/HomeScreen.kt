@@ -87,6 +87,7 @@ import by.schoolbypro.ui.components.AppleLargeTitleHeader
 import by.schoolbypro.ui.components.AppleStatusPill
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LessonNumber
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
@@ -1018,20 +1019,7 @@ private fun HomeLessonRow(
             .padding(horizontal = density.rowHorizontalPadding, vertical = density.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(if (density.isCompact) 28.dp else 32.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "${lesson.number ?: "•"}",
-                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
+        LessonNumber(lesson.number)
 
         Spacer(modifier = Modifier.width(10.dp))
 

@@ -1,11 +1,24 @@
 package by.schoolbypro.ui.components
 
 import androidx.compose.ui.unit.dp
+import by.schoolbypro.ui.theme.AppearanceConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GlassOpticsTest {
+
+    @Test
+    fun `thumbs keep an opaque fallback when a lens cannot be drawn`() {
+        val appearance = AppearanceConfig()
+        assertTrue(appearance.allowsLens(31))
+        assertFalse(appearance.allowsLens(30))
+        assertFalse(appearance.copy(reduceTransparency = true).allowsLens(35))
+        assertFalse(appearance.copy(increaseContrast = true).allowsLens(35))
+        assertFalse(appearance.copy(reduceMotion = true).allowsLens(35))
+        assertFalse(appearance.copy(powerSavingMode = true).allowsLens(35))
+    }
 
     @Test
     fun `lens surface alpha stays crystal clear at minimum clarity and lifts cleanly`() {

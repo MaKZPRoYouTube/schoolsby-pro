@@ -50,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -93,7 +92,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import by.schoolbypro.ui.theme.DarkSurfaceVariant
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.InterFontFamily
 import dev.chrisbanes.haze.HazeState
@@ -624,24 +622,17 @@ fun AppleSwitch(
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.DpCapsule,
         label = "ios_switch_thumb"
     )
+    val lensEnabled = appearance.allowsLens()
     val thumbOpacity by animateFloatAsState(
-        targetValue = if (morphTarget &&
-            android.os.Build.VERSION.SDK_INT >= 31 &&
-            !appearance.powerSavingMode &&
-            !appearance.increaseContrast
-        ) 0.14f else 1f,
-        animationSpec = tween(if (appearance.reduceMotion) 0 else 110),
+        targetValue = if (morphTarget && lensEnabled) 0.14f else 1f,
+        animationSpec = tween(if (lensEnabled) 110 else 0),
         label = "ios27_switch_thumb_opacity"
     )
 
     val trackBackdrop =
         rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surfaceContainerLow)
     val thumbShape = remember { RoundedCornerShape(50) }
-    val dropletGlassActive = morphProgress > 0.08f &&
-        android.os.Build.VERSION.SDK_INT >= 31 &&
-        !appearance.reduceMotion &&
-        !appearance.powerSavingMode &&
-        !appearance.increaseContrast
+    val dropletGlassActive = morphProgress > 0.08f && lensEnabled
 
     Box(
         modifier = modifier
@@ -730,7 +721,7 @@ fun AppleSwitch(
                             Modifier.clip(thumbShape)
                         }
                     )
-                    .background(Color.White.copy(alpha = thumbOpacity))
+                    .background(Color.White.copy(alpha = if (dropletGlassActive) thumbOpacity else 1f))
                     .liquidGlassRim(
                         shape = thumbShape,
                         isDark = appearance.isDark,
@@ -766,11 +757,8 @@ internal fun <T> SlidingSegments(
     val capsuleShape = remember { RoundedCornerShape(50) }
     val itemHeight = 48.dp
 
-    val trackBg = if (appearance.isDark) {
-        Color.White.copy(alpha = 0.08f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-    }
+    val trackBg = MaterialTheme.colorScheme.surfaceVariant
+    val lensEnabled = appearance.allowsLens()
 
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
     var isInteracting by remember { mutableStateOf(false) }
@@ -791,19 +779,6 @@ internal fun <T> SlidingSegments(
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "segmented_press"
     )
-
-    val clarity = appearance.glassClarity.coerceIn(0f, 1f)
-    val restThumbSurfaceAlpha = when {
-        appearance.isDark -> (0.04f + clarity * 0.28f +
-            if (appearance.reduceTransparency) 0.24f else 0f).coerceAtMost(0.68f)
-        else -> (0.14f + clarity * 0.62f +
-            if (appearance.reduceTransparency) 0.16f else 0f).coerceAtMost(0.92f)
-    }
-    val thumbBg = when {
-        appearance.increaseContrast && appearance.isDark -> DarkSurfaceVariant.copy(alpha = 0.95f)
-        appearance.increaseContrast -> Color.White.copy(alpha = 0.95f)
-        else -> Color.White.copy(alpha = restThumbSurfaceAlpha)
-    }
 
     val trackCompositeBackdrop =
         rememberFilledLayerBackdrop(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -922,6 +897,7 @@ internal fun <T> SlidingSegments(
                 .layerBackdrop(trackCompositeBackdrop)
                 .background(trackBg)
                 .drawBehind {
+                    if (!lensEnabled) return@drawBehind
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
@@ -935,7 +911,7 @@ internal fun <T> SlidingSegments(
                 .padding(inset)
         ) {
             // Resting pill behind labels (fades softly as the lifted magnifying lens takes over)
-            val restFade = if (!appearance.increaseContrast && !appearance.reduceMotion) {
+            val restFade = if (lensEnabled) {
                 (1f - liveGel * 0.72f).coerceIn(0.28f, 1f)
             } else 1f
             Box(
@@ -946,7 +922,7 @@ internal fun <T> SlidingSegments(
                     .graphicsLayer { alpha = restFade }
                     .liquidGlassShadow(capsuleShape, elevation = 4.dp, isDark = appearance.isDark)
                     .clip(capsuleShape)
-                    .background(thumbBg)
+                    .segmentSelection(capsuleShape)
                     .liquidGlassRim(
                         shape = capsuleShape,
                         isDark = appearance.isDark,
@@ -963,7 +939,7 @@ internal fun <T> SlidingSegments(
                     val isActuallySelected = index == selectedIndex
                     val textColor by animateColorAsState(
                         targetValue = when {
-                            isHighlighted -> MaterialTheme.colorScheme.onSurface
+                            isHighlighted || appearance.increaseContrast -> MaterialTheme.colorScheme.onSurface
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         animationSpec = tween(if (appearance.reduceMotion) 0 else 120),
@@ -1018,7 +994,7 @@ internal fun <T> SlidingSegments(
         }
 
         // Layer 2: Lifted iOS 27 magnifying crystal-clear droplet lens during hold/drag/travel
-        if (liveGel > 0.03f && !appearance.reduceTransparency && !appearance.increaseContrast && !appearance.reduceMotion) {
+        if (liveGel > 0.03f && lensEnabled) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1327,13 +1303,7 @@ fun AppleGlassSlider(
         animationSpec = if (appearance.reduceMotion) tween(0) else AppleSprings.Press,
         label = "glass_slider_thumb_scale"
     )
-    val thumbAlpha by animateFloatAsState(
-        targetValue = if (dragging && !appearance.reduceMotion && !appearance.increaseContrast) 0.62f else {
-            if (appearance.isDark) 0.92f else 1f
-        },
-        animationSpec = if (appearance.reduceMotion) tween(0) else tween(120),
-        label = "glass_slider_thumb_alpha"
-    )
+    val lensEnabled = appearance.allowsLens()
     val min = valueRange.start
     val max = valueRange.endInclusive
     val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
@@ -1431,11 +1401,7 @@ fun AppleGlassSlider(
         }
         // Glass thumb: wide capsule that turns into a refracting Backdrop lens while dragging (Apple WWDC25/26).
         val thumbShape = RoundedCornerShape(50)
-        val thumbLensActive = dragging &&
-            android.os.Build.VERSION.SDK_INT >= 31 &&
-            !appearance.reduceMotion &&
-            !appearance.powerSavingMode &&
-            !appearance.increaseContrast
+        val thumbLensActive = dragging && lensEnabled
         Box(
             modifier = Modifier
                 .offset { IntOffset(((trackWidth - thumbWidth) * fraction).toPx().toInt(), 0) }
@@ -1464,7 +1430,7 @@ fun AppleGlassSlider(
                     } else {
                         Modifier
                             .clip(thumbShape)
-                            .background(Color.White.copy(alpha = thumbAlpha))
+                            .background(Color.White)
                     }
                 )
                 .liquidGlassRim(
@@ -1675,7 +1641,10 @@ fun AppleTintedCapsuleButton(
                     Modifier.clip(pillShape)
                 }
             )
-            .background(tintColor.copy(alpha = tintWashAlpha))
+            .background(
+                if (tintColor == MaterialTheme.colorScheme.primary) MaterialTheme.colorScheme.primaryContainer
+                else tintColor.copy(alpha = tintWashAlpha)
+            )
             .trackLiquidPress(
                 state = pressState,
                 enabled = enabled && !isLoading,
@@ -1775,8 +1744,8 @@ fun LiquidGlassNavigationRail(
     val innerInset = 6.dp
     val innerRadius = remember { concentricRadius(outerRadius, innerInset) }
     val railShape = remember { RoundedCornerShape(outerRadius) }
+    val lensEnabled = appearance.allowsLens()
     val itemShape = remember(innerRadius) { RoundedCornerShape(innerRadius) }
-    val clarity = appearance.glassClarity.coerceIn(0f, 1f)
     val rimIntensity = resolveRimIntensity(
         increaseContrast = appearance.increaseContrast,
         reduceMotion = appearance.reduceMotion
@@ -1853,29 +1822,16 @@ fun LiquidGlassNavigationRail(
                 .liquidGlassRim(railShape, appearance.isDark, intensity = rimIntensity)
                 .padding(horizontal = innerInset, vertical = 10.dp)
         ) {
-            val selectedPillAlpha = if (appearance.isDark) {
-                0.08f + clarity * 0.16f
-            } else {
-                0.06f + clarity * 0.12f
-            }
             Box(
                 modifier = Modifier
                     .offset { IntOffset(0, (stepDp * animatedFraction).roundToPx()) }
                     .fillMaxWidth()
                     .height(itemHeight)
                     .graphicsLayer {
-                        if (!appearance.increaseContrast && !appearance.reduceMotion) {
-                            alpha = (1f - liveGel * 0.65f).coerceIn(0.35f, 1f)
-                        }
+                        alpha = if (lensEnabled) (1f - liveGel * 0.65f).coerceIn(0.35f, 1f) else 1f
                     }
                     .clip(itemShape)
-                    .background(
-                        when {
-                            appearance.increaseContrast && appearance.isDark -> DarkSurfaceVariant
-                            appearance.increaseContrast -> Color.White
-                            else -> primary.copy(alpha = selectedPillAlpha)
-                        }
-                    )
+                    .navigationSelection(itemShape)
                     .then(
                         if (!appearance.reduceMotion) {
                             Modifier.liquidGlassRim(
@@ -2020,7 +1976,7 @@ fun LiquidGlassNavigationRail(
                     }
                 }
         ) {
-            if (liveGel > 0.03f && !appearance.reduceTransparency && !appearance.increaseContrast && !appearance.reduceMotion) {
+            if (liveGel > 0.03f && lensEnabled) {
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(0, (stepDp * animatedFraction).roundToPx()) }

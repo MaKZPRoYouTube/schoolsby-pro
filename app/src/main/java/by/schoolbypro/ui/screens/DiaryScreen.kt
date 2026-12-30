@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +81,7 @@ import by.schoolbypro.ui.components.AppleSegmentedControl
 import by.schoolbypro.ui.components.CaptchaDialog
 import by.schoolbypro.ui.components.EmptyStateIllustrationCard
 import by.schoolbypro.ui.components.GlassCard
+import by.schoolbypro.ui.components.LessonNumber
 import by.schoolbypro.ui.components.LiquidGlassIconButton
 import by.schoolbypro.ui.components.LiquidGlassPullIndicator
 import by.schoolbypro.ui.components.LiquidGlassTopBar
@@ -782,20 +782,7 @@ private fun DiaryLessonRow(
             .padding(horizontal = density.rowHorizontalPadding, vertical = density.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(if (density.isCompact) 28.dp else 32.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "${lesson.number ?: "•"}",
-                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
+        LessonNumber(lesson.number)
 
         Spacer(modifier = Modifier.width(if (density.isCompact) 10.dp else 12.dp))
 

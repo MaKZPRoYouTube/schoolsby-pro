@@ -180,6 +180,7 @@ val LightOnSurfaceVariant = Color(0xFF606064) // deepened from #6C6C70: 4.16 -> 
 val DarkBackground = Color(0xFF000000)
 val DarkSurface = Color(0xFF1C1C1E)
 val DarkSurfaceVariant = Color(0xFF2C2C2E)
+val DarkSelectedSegment = Color(0xFF48484E)
 val DarkOutlineVariant = Color(0xFF38383A)
 val DarkOnBackground = Color(0xFFFFFFFF)
 val DarkOnSurfaceVariant = Color(0xFFB4B4BC)
