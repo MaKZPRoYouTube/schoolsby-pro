@@ -171,6 +171,20 @@ def tap(pattern, attempts=4):
     return False
 
 
+def find_tab(tree, labels):
+    # Compose may expose the name on a virtual child. Prefer the nearest control.
+    # An already selected Role.Tab is reported as selected but not clickable.
+    for node in reversed(list(tree.iter("node"))):
+        if node.get("package") != PACKAGE or node.get("enabled") == "false":
+            continue
+        if node.get("selected") != "true" and node.get("clickable") != "true":
+            continue
+        for child in node.iter("node"):
+            if child.get("package") == PACKAGE and child.get("content-desc") in labels:
+                return node, child.get("content-desc")
+    return None
+
+
 def select_tab(labels):
     # Use the tab's accessible name and bounds. System bars move between emulator images.
     for _ in range(4):
@@ -179,16 +193,17 @@ def select_tab(labels):
             tree = ET.fromstring(shell("cat /sdcard/ui.xml", check=False))
         except ET.ParseError:
             continue
-        for node in tree.iter("node"):
-            if (node.get("package") != PACKAGE or node.get("clickable") != "true"
-                    or node.get("content-desc") not in labels):
-                continue
+        match = find_tab(tree, labels)
+        if match is not None:
+            node, label = match
             if node.get("selected") == "true":
-                log("Selected tab: " + node.get("content-desc"))
+                log("Selected tab: " + label)
                 return
-            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
-            shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-            break
+            bounds = re.findall(r"-?\d+", node.get("bounds", ""))
+            if len(bounds) == 4:
+                x1, y1, x2, y2 = map(int, bounds)
+                if 0 <= x1 < x2 and 0 <= y1 < y2:
+                    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
         time.sleep(2)
     raise RuntimeError(f"Tab selection not confirmed: {labels[0]}")
 
@@ -258,30 +273,31 @@ def run(theme):
     log(f"{theme}: captured {len(SHOTS)} shots")
 
 
-os.makedirs(OUT, exist_ok=True)
-apks = glob.glob("app/build/outputs/apk/debug/*.apk")
-if not apks:
-    raise SystemExit("Debug APK not found; run ./gradlew assembleDebug first.")
-APK_PATH = apks[0]
-adb("install", "-r", APK_PATH)
-# Static frames: the app honours "Remove animations", and uiautomator needs an idle UI.
-for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
-    shell(f"settings put global {key} 0")
-try:
-    failed_themes = []
-    for theme in ("light", "dark"):
-        for attempt in range(1, 4):
-            try:
-                run(theme)
-                break
-            except Exception as error:
-                log(f"{theme} attempt {attempt} failed: {error}")
-                if attempt == 3 or not restart_emulator():
-                    failed_themes.append(theme)
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    apks = glob.glob("app/build/outputs/apk/debug/*.apk")
+    if not apks:
+        raise SystemExit("Debug APK not found; run ./gradlew assembleDebug first.")
+    APK_PATH = apks[0]
+    adb("install", "-r", APK_PATH)
+    # Static frames: the app honours "Remove animations", and uiautomator needs an idle UI.
+    for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        shell(f"settings put global {key} 0")
+    try:
+        failed_themes = []
+        for theme in ("light", "dark"):
+            for attempt in range(1, 4):
+                try:
+                    run(theme)
                     break
-                log(f"{theme}: retrying after emulator restart")
-finally:
-    with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
-        f.write(adb("logcat", "-d", "-t", "5000", check=False, timeout=30))
-if failed_themes:
-    raise SystemExit(f"Screenshot capture failed for: {', '.join(failed_themes)}")
+                except Exception as error:
+                    log(f"{theme} attempt {attempt} failed: {error}")
+                    if attempt == 3 or not restart_emulator():
+                        failed_themes.append(theme)
+                        break
+                    log(f"{theme}: retrying after emulator restart")
+    finally:
+        with open(os.path.join(OUT, "logcat.txt"), "wb") as f:
+            f.write(adb("logcat", "-d", "-t", "5000", check=False, timeout=30))
+    if failed_themes:
+        raise SystemExit(f"Screenshot capture failed for: {', '.join(failed_themes)}")
