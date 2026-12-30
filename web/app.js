@@ -170,10 +170,11 @@ function lessons(rows, progress = false) {
 function home() {
   const data = currentSummary();
   const day = data.days.find(x => x.day === cal.current);
-  const next = data.days.find(x => x.day > cal.current);
-  const heading = key => `<h2>${button('tab:diary',t(key)+icon('KeyboardArrowRight'),'inline link')}</h2>`;
-  return calendarCard()+overview(data,true)+heading('home_today_title')+
-    (day ? lessons(day.lessons,true) : `<small class="card">${t('home_no_lessons_today')}</small>`) + heading('home_tomorrow_title')+
+  const next = Diary.nextSchoolDay(cal,data.days);
+  const heading = (key,entry) => `<h2>${button('tab:diary',`<span>${t(key)}</span>
+    <small class="inline">${entry?long(entry.day):''}${icon('KeyboardArrowRight')}</small>`,'spread day-link')}</h2>`;
+  return calendarCard()+overview(data,true)+heading('home_today_title',day)+
+    (day ? lessons(day.lessons,true) : `<small class="card">${t('home_no_lessons_today')}</small>`) + heading('home_tomorrow_title',next)+
     (next ? lessons(next.lessons,true) : `<small class="card">${t('home_no_hw_tomorrow')}</small>`) +
     `<h2>${t('home_marks_title')}</h2><section class="card list">${data.feed.slice(0,state.expanded?undefined:5).map(r =>
       `<div class="lesson"><div class="description"><h3>${r.subject}</h3><small>${long(r.day)}</small></div>${grade(r.mark)}</div>`).join('')}

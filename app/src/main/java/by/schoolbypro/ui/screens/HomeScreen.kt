@@ -443,7 +443,7 @@ fun HomeScreen(
                 }
             }
 
-            // Tomorrow's Homework
+            // The next school day can be after the weekend.
             item(key = "tomorrow_header") {
                 SectionHeader(
                     title = stringResource(R.string.home_tomorrow_title),
@@ -880,6 +880,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SectionHeader(
     title: String,
@@ -893,7 +894,7 @@ private fun SectionHeader(
         enabled = onClick != null,
         label = "section_header_press"
     )
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -923,7 +924,8 @@ private fun SectionHeader(
                 }
             )
             .padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(

@@ -49,6 +49,17 @@ const Diary = (() => {
     }).filter(({day}) => day >= start && day <= end)).filter(week => week.length);
   }
 
+  function nextSchoolDay(cal, days) {
+    const next = days.find(d => d.day > cal.current && d.lessons.length);
+    if (next) return next;
+    const weekday = (cal.current + 3) % 7;
+    const monday = cal.current + 7 - weekday;
+    if (cal.phase !== 'quarter' || weekday < 4 || monday > cal.end) return null;
+    // Preview the next timetable, keeping its grades out of the current week's results.
+    const [preview] = weeks({...cal, current:monday},cal.q)[0];
+    return {day:monday, lessons:preview.lessons.map(row=>({...row, mark:null}))};
+  }
+
   function summary(weeks) {
     const subjects = new Map(), points = [], feed = [];
     const days = weeks.flat().sort((a, b) => a.day - b.day);
@@ -91,5 +102,5 @@ const Diary = (() => {
     return Math.max(1, Math.ceil((threshold * values.length - values.reduce((x, y) => x + y, 0)) / (10 - threshold)));
   }
 
-  return { day, date, today, calendar, weeks, summary, report, grades, average, tens };
+  return { day, date, today, calendar, weeks, nextSchoolDay, summary, report, grades, average, tens };
 })();

@@ -8,6 +8,21 @@ import java.time.LocalDate
 
 class DemoSchoolDataTest {
     @Test
+    fun `weekend homework belongs to next Monday and never crosses into a break`() {
+        val monday = LocalDate.of(2026, 12, 21)
+        val actual = DemoSchoolData.getWeeksForQuarter("demo_q2", monday).first().days.first()
+        for (daysBefore in 1L..3L) {
+            val preview = requireNotNull(DemoSchoolData.nextMondayHomework(monday.minusDays(daysBefore)))
+            assertEquals("demo_q2_2026-12-21_0", preview.dayId)
+            assertEquals(actual.dateIso, preview.dateIso)
+            assertEquals(actual.lessons.map { it.copy(grade = null, mark = null) }, preview.lessons)
+        }
+        for (date in listOf("2026-12-17", "2026-10-30", "2026-12-26", "2027-01-10", "2027-05-28")) {
+            assertEquals(date, null, DemoSchoolData.nextMondayHomework(LocalDate.parse(date)))
+        }
+    }
+
+    @Test
     fun `holidays show the latest completed quarter until school resumes`() {
         val cases = mapOf(
             "2026-11-01" to 1, "2026-11-09" to 2,

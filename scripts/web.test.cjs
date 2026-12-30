@@ -41,6 +41,24 @@ test('All demo weeks fall within the chosen quarter; holidays never claim lesson
   assert.notEqual(weeks[0][0].lessons[0].id,weeks[1][0].lessons[0].id);
 });
 
+test('Weekend homework previews Monday without future marks or crossing holidays', () => {
+  const next = current => {
+    const cal = D.calendar(current);
+    return D.nextSchoolDay(cal, D.summary(D.weeks(cal,cal.q)).days);
+  };
+  const monday = D.day(2026,12,21);
+  const actual = D.weeks(D.calendar(monday),1)[0][0];
+  for (const offset of [1,2,3]) {
+    const preview = next(monday-offset);
+    assert.equal(preview.day,monday);
+    assert.deepEqual(structuredClone(preview.lessons), structuredClone(actual.lessons).map(r=>({...r,mark:null})));
+  }
+  assert.equal(next(monday-4).day,monday-3);
+  for (const day of [D.day(2026,10,30),D.day(2026,12,26),D.day(2027,1,10),D.day(2027,5,28)]) {
+    assert.equal(next(day),null);
+  }
+});
+
 test('Subject averages, double marks, annual forecasts and graph agree', () => {
   const data=D.summary(D.weeks(winter,1));
   assert.equal(data.rows.length,15);

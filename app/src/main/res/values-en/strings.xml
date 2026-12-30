@@ -36,7 +36,7 @@
     <string name="home_greeting_evening">Good evening</string>
     <string name="home_quarter_gpa">Quarter GPA</string>
     <string name="home_today_title">Today</string>
-    <string name="home_tomorrow_title">Tomorrow\'s Homework</string>
+    <string name="home_tomorrow_title">Next school day</string>
     <string name="home_marks_title">All Quarter Marks</string>
     <string name="home_mark_new">New</string>
     <string name="home_mark_read_all">Mark read</string>

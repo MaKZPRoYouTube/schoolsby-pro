@@ -36,7 +36,7 @@
     <string name="home_greeting_evening">Добрый вечер</string>
     <string name="home_quarter_gpa">Средний балл четверти</string>
     <string name="home_today_title">Сегодня</string>
-    <string name="home_tomorrow_title">Д/З на завтра</string>
+    <string name="home_tomorrow_title">Следующий учебный день</string>
     <string name="home_marks_title">Все отметки четверти</string>
     <string name="home_mark_new">Новая</string>
     <string name="home_mark_read_all">Прочитано</string>
