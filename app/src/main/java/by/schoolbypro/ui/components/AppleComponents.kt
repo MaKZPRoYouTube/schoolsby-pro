@@ -1,5 +1,6 @@
 package by.schoolbypro.ui.components
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -94,7 +96,6 @@ import androidx.compose.ui.unit.sp
 import by.schoolbypro.ui.theme.DarkSurfaceVariant
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.InterFontFamily
-import by.schoolbypro.ui.theme.StatusPositive
 import dev.chrisbanes.haze.HazeState
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -151,18 +152,16 @@ fun AppleLargeTitleHeader(
             }
             .padding(top = 4.dp, bottom = 4.dp)
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.displayLarge,
                 color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).semantics { heading() }
+                modifier = Modifier.semantics { heading() }
             )
             if (!badgeText.isNullOrBlank()) {
                 AppleStatusPill(
@@ -177,9 +176,7 @@ fun AppleLargeTitleHeader(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -466,7 +463,7 @@ fun AppleChecklistButton(
 ) {
     val appearance = LocalAppearance.current
     val primary = MaterialTheme.colorScheme.primary
-    val outline = MaterialTheme.colorScheme.outlineVariant
+    val outline = MaterialTheme.colorScheme.outline
     val interactionSource = remember { MutableInteractionSource() }
     val pressState = rememberLiquidPressState()
     val pressProgress = rememberLiquidPressProgress(
@@ -593,8 +590,8 @@ fun AppleSwitch(
     val thumbHeight = 24.dp
     val trackPadding = 3.dp
 
-    val activeTrack = if (appearance.isDark) Color(0xFF30D158) else StatusPositive
-    val inactiveTrack = if (appearance.isDark) Color(0xFF39393D) else Color(0xFFE5E5EA)
+    val activeTrack = if (appearance.isDark) Color(0xFF15803D) else Color(0xFF187339)
+    val inactiveTrack = if (appearance.isDark) Color(0xFF74747C) else Color(0xFF77777D)
 
     var isPressed by remember { mutableStateOf(false) }
     var isSwitching by remember { mutableStateOf(false) }
@@ -649,6 +646,7 @@ fun AppleSwitch(
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
+            .focusRing(RoundedCornerShape(16.dp))
             .pointerInput(enabled, appearance.reduceMotion) {
                 if (!enabled || appearance.reduceMotion) {
                     isPressed = false
@@ -688,6 +686,7 @@ fun AppleSwitch(
                     .layerBackdrop(trackBackdrop)
                     .clip(CircleShape)
                     .background(trackColor)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                     .drawBehind {
                         drawRect(
                             brush = Brush.verticalGradient(
@@ -750,13 +749,14 @@ fun AppleSwitch(
  *   clicks haptically across slots, and commits on finger release.
  */
 @Composable
-fun <T> AppleSegmentedControl(
+internal fun <T> SlidingSegments(
     options: List<T>,
     selected: T,
     onSelect: (T) -> Unit,
     labelProvider: (T) -> String,
     modifier: Modifier = Modifier,
-    optionTagProvider: ((T) -> String)? = null
+    optionTagProvider: ((T) -> String)? = null,
+    accessibleLabel: ((T) -> String)? = null
 ) {
     if (options.isEmpty()) return
     val appearance = LocalAppearance.current
@@ -764,7 +764,7 @@ fun <T> AppleSegmentedControl(
     val density = LocalDensity.current
     val inset = 3.dp
     val capsuleShape = remember { RoundedCornerShape(50) }
-    val itemHeight = 42.dp
+    val itemHeight = 48.dp
 
     val trackBg = if (appearance.isDark) {
         Color.White.copy(alpha = 0.08f)
@@ -980,7 +980,9 @@ fun <T> AppleSegmentedControl(
                             .weight(1f)
                             .height(itemHeight)
                             .clip(capsuleShape)
+                            .keyboardButton(capsuleShape) { if (!isActuallySelected) onSelect(option) }
                             .semantics(mergeDescendants = true) {
+                                accessibleLabel?.let { contentDescription = it(option) }
                                 this.role = Role.Tab
                                 this.selected = isActuallySelected
                                 this.onClick {
@@ -998,6 +1000,7 @@ fun <T> AppleSegmentedControl(
                     ) {
                         Text(
                             text = labelProvider(option),
+                            style = MaterialTheme.typography.labelMedium,
                             fontSize = 12.sp,
                             letterSpacing = (-0.15).sp,
                             fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Medium,
@@ -1015,7 +1018,7 @@ fun <T> AppleSegmentedControl(
         }
 
         // Layer 2: Lifted iOS 27 magnifying crystal-clear droplet lens during hold/drag/travel
-        if (liveGel > 0.03f && !appearance.increaseContrast && !appearance.reduceMotion) {
+        if (liveGel > 0.03f && !appearance.reduceTransparency && !appearance.increaseContrast && !appearance.reduceMotion) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1166,16 +1169,12 @@ fun AppleGroupedRow(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1261,7 +1260,7 @@ fun AppleStatusPill(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(16.dp))
             .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1285,9 +1284,7 @@ fun AppleStatusPill(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = contentColor
         )
     }
 }
@@ -1340,6 +1337,7 @@ fun AppleGlassSlider(
     val min = valueRange.start
     val max = valueRange.endInclusive
     val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
+    val update by rememberUpdatedState(onValueChange)
     // Apple slider thumb is a wide capsule, not a circle.
     val thumbWidth = 40.dp
     val thumbHeight = 26.dp
@@ -1365,7 +1363,9 @@ fun AppleGlassSlider(
             }
             .then(
                 if (enabled) {
-                    Modifier.pointerInput(valueRange, enabled) {
+                    Modifier.adjustableKeys { step ->
+                        update((value + step * ((max - min) / 20f)).coerceIn(min, max))
+                    }.pointerInput(valueRange, enabled) {
                         fun valueAt(x: Float): Float {
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val thumbPx = with(density) { thumbWidth.toPx() }
@@ -1374,19 +1374,23 @@ fun AppleGlassSlider(
                             return min + f * (max - min)
                         }
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            down.consume()
-                            dragging = true
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onValueChange(valueAt(down.position.x))
+                            val down = awaitFirstDown()
+                            val slop = viewConfiguration.touchSlop
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val active = event.changes.firstOrNull { it.id == down.id }
-                                        ?: event.changes.firstOrNull()
-                                    if (active == null || !active.pressed) break
+                                    val active = event.changes.singleOrNull { it.id == down.id } ?: break
+                                    if (active.isConsumed || event.changes.size != 1) break
+                                    val delta = active.position - down.position
+                                    if (!dragging) {
+                                        if (abs(delta.y) > slop && abs(delta.y) >= abs(delta.x)) break
+                                        if (active.pressed && abs(delta.x) <= slop) continue
+                                        dragging = true
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                     active.consume()
-                                    onValueChange(valueAt(active.position.x))
+                                    update(valueAt(active.position.x))
+                                    if (!active.pressed) break
                                 }
                             } finally {
                                 dragging = false
@@ -1414,7 +1418,7 @@ fun AppleGlassSlider(
                     .fillMaxWidth()
                     .height(trackHeight)
                     .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(MaterialTheme.colorScheme.outline)
             )
             // Active track (extends to the thumb centre, like iOS)
             Box(
@@ -1598,8 +1602,7 @@ fun ApplePrimaryCapsuleButton(
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -1745,8 +1748,7 @@ fun AppleTintedCapsuleButton(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = tintColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -1819,13 +1821,13 @@ fun LiquidGlassNavigationRail(
     val currentSelectedIndex by rememberUpdatedState(clampedSelected)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
-    val itemHeight = 56.dp
+    val itemHeight = with(density) { (40.dp + 14.sp.toDp()).coerceAtLeast(56.dp) }
     val itemSpacing = 6.dp
     val stepDp = itemHeight + itemSpacing
 
     Box(
         modifier = modifier
-            .width(96.dp)
+            .width(with(density) { (24.dp + 72.sp.toDp()).coerceAtLeast(96.dp) })
             .graphicsLayer {
                 val railScale = 1f + 0.014f * pressProgress
                 scaleX = railScale
@@ -1908,6 +1910,7 @@ fun LiquidGlassNavigationRail(
                             .fillMaxWidth()
                             .height(itemHeight)
                             .clip(itemShape)
+                            .keyboardButton(itemShape) { if (!selected) onSelect(index) }
                             .semantics(mergeDescendants = true) {
                                 this.role = Role.Tab
                                 this.selected = selected
@@ -1941,7 +1944,8 @@ fun LiquidGlassNavigationRail(
                         Text(
                             text = item.label,
                             color = contentColor,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             letterSpacing = (-0.2).sp,
                             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -2016,7 +2020,7 @@ fun LiquidGlassNavigationRail(
                     }
                 }
         ) {
-            if (liveGel > 0.03f && !appearance.increaseContrast && !appearance.reduceMotion) {
+            if (liveGel > 0.03f && !appearance.reduceTransparency && !appearance.increaseContrast && !appearance.reduceMotion) {
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(0, (stepDp * animatedFraction).roundToPx()) }

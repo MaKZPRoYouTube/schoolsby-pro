@@ -182,7 +182,7 @@ val DarkSurface = Color(0xFF1C1C1E)
 val DarkSurfaceVariant = Color(0xFF2C2C2E)
 val DarkOutlineVariant = Color(0xFF38383A)
 val DarkOnBackground = Color(0xFFFFFFFF)
-val DarkOnSurfaceVariant = Color(0xFF98989F)
+val DarkOnSurfaceVariant = Color(0xFFB4B4BC)
 
 // Apple iOS System Grade & Status Colors (10-point Belarusian system)
 val Grade10_9 = Color(0xFF248A3D)
@@ -205,32 +205,15 @@ fun getGradeColor(grade: Int?): Color {
     }
 }
 
-// Calibrated grade *text* hues for tinted badge surfaces (HIG legibility: text must keep
-// large-text contrast ≥ 3.0, small-text ≥ 4.5 where feasible). Mid oranges/reds wash out
-// on light tints, while deep absence-red sinks on dark tints.
-val Grade6_5TextLight = Color(0xFFB45309)
-val Grade4_3TextLight = Color(0xFFC2410C)
-val Grade2_1TextLight = Color(0xFFD92D20)
-val GradeAbsentTextDark = Color(0xFFFF453A)
-
-// Small trend-pill glyphs on same-hue tints (HIG legibility ≥ 4.5:1): bright green/red
-// text on its own tint collapses as low as 1.7:1, so the glyph hue is deepened in light
-// mode and lifted for dark-mode reds.
-val DeltaUpTextLight = Color(0xFF1B6B2F)
-val DeltaDownTextLight = Color(0xFFB91C1C)
-val DeltaDownTextDark = Color(0xFFFF7A70)
-
-/**
- * Grade color safe to render as *text* on tinted badge backgrounds. Fills, rings and
- * borders keep the vivid [getGradeColor] hues; only the glyph color is adjusted.
- */
+// Text on a tonal surface and solid fill for inverse (white / black) figures.
 fun getGradeTextColor(grade: Int?, isAbsent: Boolean, isDark: Boolean): Color {
-    if (isAbsent) return if (isDark) GradeAbsentTextDark else GradeAbsent
-    if (isDark) return getGradeColor(grade)
+    if (isAbsent) return if (isDark) Color(0xFFFFA9A1) else Color(0xFFA60015)
     return when (grade) {
-        6, 5 -> Grade6_5TextLight
-        4, 3 -> Grade4_3TextLight
-        2, 1 -> Grade2_1TextLight
-        else -> getGradeColor(grade)
+        10, 9 -> if (isDark) Color(0xFF64D988) else Color(0xFF155F2A)
+        8, 7 -> if (isDark) Color(0xFF8FC5FF) else Color(0xFF004F9A)
+        6, 5 -> if (isDark) Color(0xFFFFCC80) else Color(0xFF843B00)
+        4, 3 -> if (isDark) Color(0xFFFFBB91) else Color(0xFF962F09)
+        2, 1 -> if (isDark) Color(0xFFFFA9A1) else Color(0xFFA01B15)
+        else -> if (isDark) DarkOnSurfaceVariant else LightOnSurfaceVariant
     }
 }

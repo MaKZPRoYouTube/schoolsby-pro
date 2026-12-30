@@ -1,5 +1,7 @@
 package by.schoolbypro.ui.screens
 
+import androidx.compose.foundation.layout.sizeIn
+import by.schoolbypro.ui.components.AdaptivePair
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -101,7 +103,7 @@ import by.schoolbypro.ui.components.trackLiquidPress
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.InterFontFamily
-import by.schoolbypro.ui.theme.getGradeColor
+import by.schoolbypro.ui.theme.getGradeTextColor
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.viewmodel.HomeViewModel
 import java.time.Instant
@@ -223,8 +225,8 @@ fun HomeScreen(
                 .graphicsLayer { translationY = refreshShift.toPx() }
                 .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
-                .fillMaxSize()
                 .widthIn(max = 640.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
@@ -290,12 +292,8 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(density.cardPadding + 2.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        AdaptivePair(minimumWidth = 248.dp, leading = {
+                            Column {
                                 Text(
                                     text = stringResource(R.string.home_quarter_gpa),
                                     style = MaterialTheme.typography.labelMedium,
@@ -313,6 +311,7 @@ fun HomeScreen(
                                 // Single sync indicator on Home lives in LiquidGlassTopBar
                                 // (thin loading bar) to avoid duplicate spinners/pills.
                             }
+                        }) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -321,13 +320,14 @@ fun HomeScreen(
                                     val rounded = state.overallAverage.roundToInt().coerceIn(1, 10)
                                     Box(
                                         modifier = Modifier
-                                            .size(if (density.isCompact) 44.dp else 48.dp)
+                                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(CircleShape)
-                                            .background(getGradeColor(rounded)),
+                                            .background(getGradeTextColor(rounded, false, false)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = "$rounded",
+                                            modifier = Modifier.padding(6.dp),
                                             color = Color.White,
                                             fontFamily = InterFontFamily,
                                             fontWeight = FontWeight.Bold,
@@ -694,7 +694,7 @@ fun HomeScreen(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         LiquidGlassTopTitlePill(
-                            title = greetingTitle,
+                            title = stringResource(R.string.tab_home),
                             badgeText = if (state.isDemoMode) stringResource(R.string.demo_mode_badge) else null,
                             collapseFraction = collapseFraction
                         )
@@ -793,15 +793,8 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
     ) {
         Column(modifier = Modifier.padding(density.cardPadding)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
+            AdaptivePair(minimumWidth = 292.dp, leading = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
@@ -834,7 +827,7 @@ private fun CalendarStatusCard(status: BelarusSchoolCalendar.SchoolCalendarStatu
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+            }) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -1063,9 +1056,7 @@ private fun HomeLessonRow(
                     Text(
                         text = lesson.homework,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                            alpha = if (isCompleted) 0.5f else 0.9f
-                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
                 }
@@ -1159,7 +1150,7 @@ private fun HomeLessonRow(
             AppleChecklistButton(
                 checked = isCompleted,
                 onToggle = onToggleHomework,
-                contentDescription = lesson.subject,
+                contentDescription = "${lesson.subject}, ${lesson.homework}",
                 modifier = Modifier.testTag(checkboxTag)
             )
         }

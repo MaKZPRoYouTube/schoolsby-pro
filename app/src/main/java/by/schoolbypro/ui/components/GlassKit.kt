@@ -358,11 +358,13 @@ fun Modifier.liquidGlassBackdrop(
 
     val lensActive = backdrop != null &&
         android.os.Build.VERSION.SDK_INT >= 31 &&
+        !appearance.reduceTransparency &&
         !appearance.reduceMotion &&
         !appearance.powerSavingMode &&
         !appearance.increaseContrast
     val blurActive = !lensActive &&
         hazeState != null &&
+        !appearance.reduceTransparency &&
         !appearance.reduceMotion &&
         !appearance.increaseContrast
 
@@ -386,8 +388,7 @@ fun Modifier.liquidGlassBackdrop(
 
     val fallbackFill = when {
         lensActive -> Color.Transparent
-        appearance.reduceMotion -> surface
-        appearance.increaseContrast -> surface.copy(alpha = if (isDark) 0.92f else 0.96f)
+        appearance.reduceMotion || appearance.reduceTransparency || appearance.increaseContrast -> surface
         blurActive -> surface.copy(alpha = 0.02f)
         else -> surface.copy(
             alpha = surfaceAlphaOverride ?: resolveGlassChromeAlpha(

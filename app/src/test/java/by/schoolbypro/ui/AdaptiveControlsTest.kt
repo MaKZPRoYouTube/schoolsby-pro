@@ -1,0 +1,89 @@
+package by.schoolbypro.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import by.schoolbypro.ui.components.*
+import by.schoolbypro.ui.icons.AppIcons
+import by.schoolbypro.ui.theme.SchoolByTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "en-w412dp-h915dp-port-mdpi")
+class AdaptiveControlsTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun `vertical swipe scrolls the page without adjusting glass clarity`() {
+        lateinit var scroll: ScrollState
+        val value = mutableFloatStateOf(.5f)
+        compose.setContent {
+            SchoolByTheme(reduceMotion = true) {
+                scroll = rememberScrollState()
+                Column(Modifier.verticalScroll(scroll)) {
+                    Spacer(Modifier.height(300.dp))
+                    AppleGlassSlider(value.floatValue, { value.floatValue = it }, modifier = Modifier.testTag("slider"))
+                    Spacer(Modifier.height(1200.dp))
+                }
+            }
+        }
+        val slider = compose.onNodeWithTag("slider")
+        slider.performTouchInput { swipe(center, center + Offset(90f, -200f), 400) }
+        compose.runOnIdle {
+            assertEquals(.5f, value.floatValue, .001f)
+            assertTrue(scroll.value > 0)
+        }
+        slider.performScrollTo().performTouchInput { swipe(center, center + Offset(100f, 2f), 400) }
+        compose.runOnIdle { assertTrue(value.floatValue > .7f) }
+    }
+
+    @Test fun `keyboard operates segments slider tabs and rail in sequence`() {
+        lateinit var mode: InputModeManager
+        val options = listOf("One", "Two")
+        val tabs = options.map { LiquidNavItem(it, AppIcons.Home, AppIcons.Home, it) }
+        val value = mutableFloatStateOf(.5f)
+        val selected = mutableListOf<String>()
+        compose.setContent {
+            mode = LocalInputModeManager.current
+            SchoolByTheme(reduceMotion = true) {
+                Column {
+                    AppleSegmentedControl(options, options.first(), { selected.add(it) }, { it }, optionTagProvider = { "s-$it" })
+                    AppleGlassSlider(value.floatValue, { value.floatValue = it }, modifier = Modifier.testTag("slider"))
+                    LiquidGlassBottomBar(tabs, 0, { selected.add("tab$it") })
+                    LiquidGlassNavigationRail(tabs.map { it.copy(testTag = "rail-${it.label}") }, 0, { selected.add("rail$it") })
+                }
+            }
+        }
+        compose.runOnIdle { mode.requestInputMode(InputMode.Keyboard) }
+        val first = compose.onNodeWithTag("s-One")
+        first.performSemanticsAction(SemanticsActions.RequestFocus)
+        for (tag in listOf("s-Two", "slider", "One", "Two", "rail-One", "rail-Two")) {
+            first.performKeyInput { pressKey(Key.Tab) }
+            val node = compose.onNodeWithTag(tag).assertIsFocused()
+            if (tag.endsWith("Two")) node.performKeyInput { pressKey(Key.Enter) }
+            if (tag == "slider") node.performKeyInput { pressKey(Key.DirectionRight) }
+        }
+        compose.runOnIdle {
+            assertEquals(listOf("Two", "tab1", "rail1"), selected)
+            assertEquals(.55f, value.floatValue, .001f)
+        }
+    }
+}

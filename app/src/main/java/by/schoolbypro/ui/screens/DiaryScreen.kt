@@ -1,5 +1,6 @@
 package by.schoolbypro.ui.screens
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -102,7 +103,6 @@ import by.schoolbypro.ui.components.trackLiquidPress
 import by.schoolbypro.ui.theme.LocalAppearance
 import by.schoolbypro.ui.theme.LocalUiDensity
 import by.schoolbypro.ui.theme.InterFontFamily
-import by.schoolbypro.ui.theme.StatusPositive
 import by.schoolbypro.ui.theme.concentricRadius
 import by.schoolbypro.ui.theme.withTabularNumerals
 import by.schoolbypro.ui.util.parseQuarterNumber
@@ -223,8 +223,8 @@ fun DiaryScreen(
                 .graphicsLayer { translationY = refreshShift.toPx() }
                 .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
-                .fillMaxSize()
                 .widthIn(max = 640.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
@@ -250,7 +250,8 @@ fun DiaryScreen(
                         labelProvider = { quarter ->
                             quarterLabels[quarter.id] ?: quarter.label
                         },
-                        optionTagProvider = { "diary_quarter_${it.id}" }
+                        optionTagProvider = { "diary_quarter_${it.id}" },
+                        compactLabel = { parseQuarterNumber(it.label, quartersToDisplay.indexOf(it))?.toString() ?: it.label }
                     )
 
                     // Sleek Apple Liquid Glass Week Switcher Capsule
@@ -359,7 +360,7 @@ fun DiaryScreen(
 
                             Row(
                                 modifier = Modifier
-                                    .heightIn(min = 48.dp)
+                                    .size(48.dp)
                                     .graphicsLayer {
                                         val s = 1f + 0.06f * prevProgress
                                         scaleX = s
@@ -378,8 +379,8 @@ fun DiaryScreen(
                                     )
                                     .clickable(enabled = canPrev, role = Role.Button) { viewModel.loadPrevWeek() }
                                     .alpha(if (canPrev) 1f else 0.35f)
-                                    .padding(horizontal = if (density.isCompact) 8.dp else 12.dp, vertical = 6.dp)
                                     .testTag("diary_prev_week_button"),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -387,27 +388,18 @@ fun DiaryScreen(
                                     contentDescription = stringResource(R.string.diary_prev_week),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .size(18.dp)
+                                        .size(23.dp)
                                         .graphicsLayer {
                                             translationX = -3.dp.toPx() * prevProgress
                                         }
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text(
-                                    text = stringResource(R.string.diary_prev_week),
-                                    fontSize = if (density.isCompact) 11.sp else 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 48.dp)
                                     .padding(horizontal = 4.dp)
+                                    .heightIn(min = 48.dp)
                                     .graphicsLayer {
                                         val s = 1f + 0.06f * currentProgress
                                         scaleX = s
@@ -442,51 +434,33 @@ fun DiaryScreen(
                                             Modifier
                                         }
                                     )
-                                    .padding(horizontal = if (density.isCompact) 6.dp else 10.dp, vertical = 6.dp)
-                                    .testTag("diary_current_week_button"),
+                                    .testTag("diary_current_week_button")
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    if (showBackToCurrent) {
-                                        Icon(
-                                            imageVector = AppIcons.Today,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .size(13.dp)
-                                                .graphicsLayer {
-                                                    val iconS = 1f + 0.14f * currentProgress
-                                                    scaleX = iconS
-                                                    scaleY = iconS
-                                                }
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                    }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = if (showBackToCurrent) {
-                                            stringResource(R.string.diary_back_to_current)
-                                        } else {
-                                            weekRangeLabel ?: stringResource(R.string.diary_current_week)
-                                        },
-                                        style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
+                                        text = weekRangeLabel ?: stringResource(R.string.diary_current_week),
+                                        style = MaterialTheme.typography.labelLarge.withTabularNumerals(),
+                                        textAlign = TextAlign.Center,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (showBackToCurrent) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
+                                    if (showBackToCurrent) {
+                                        Text(
+                                            text = stringResource(R.string.diary_back_to_current),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            textAlign = TextAlign.Center,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
 
                             Row(
                                 modifier = Modifier
-                                    .heightIn(min = 48.dp)
+                                    .size(48.dp)
                                     .graphicsLayer {
                                         val s = 1f + 0.06f * nextProgress
                                         scaleX = s
@@ -505,25 +479,16 @@ fun DiaryScreen(
                                     )
                                     .clickable(enabled = canNext, role = Role.Button) { viewModel.loadNextWeek() }
                                     .alpha(if (canNext) 1f else 0.35f)
-                                    .padding(horizontal = if (density.isCompact) 8.dp else 12.dp, vertical = 6.dp)
                                     .testTag("diary_next_week_button"),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = stringResource(R.string.diary_next_week),
-                                    fontSize = if (density.isCompact) 11.sp else 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
                                 Icon(
                                     imageVector = AppIcons.KeyboardArrowRight,
                                     contentDescription = stringResource(R.string.diary_next_week),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .size(18.dp)
+                                        .size(23.dp)
                                         .graphicsLayer {
                                             translationX = 3.dp.toPx() * nextProgress
                                         }
@@ -602,11 +567,11 @@ fun DiaryScreen(
                         ) {
                             if (state.hasWeekMetadata) {
                                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -614,7 +579,7 @@ fun DiaryScreen(
                                                 imageVector = if (state.isSigned) AppIcons.CheckCircle else AppIcons.Schedule,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
-                                                tint = if (state.isSigned) StatusPositive else MaterialTheme.colorScheme.onSurfaceVariant
+                                                tint = if (state.isSigned) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
@@ -624,7 +589,7 @@ fun DiaryScreen(
                                                     stringResource(R.string.diary_not_signed)
                                                 },
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (state.isSigned) StatusPositive else MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (state.isSigned) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
 
@@ -773,11 +738,11 @@ private fun DaySectionHeader(
     modifier: Modifier = Modifier
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    Row(
+    FlowRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
@@ -857,9 +822,7 @@ private fun DiaryLessonRow(
                     Text(
                         text = lesson.homework,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                            alpha = if (isCompleted) 0.5f else 0.9f
-                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
                 }
@@ -953,7 +916,7 @@ private fun DiaryLessonRow(
             AppleChecklistButton(
                 checked = isCompleted,
                 onToggle = onToggleHomework,
-                contentDescription = lesson.subject,
+                contentDescription = "${lesson.subject}, ${lesson.homework}",
                 modifier = Modifier.testTag(checkboxTag)
             )
         }

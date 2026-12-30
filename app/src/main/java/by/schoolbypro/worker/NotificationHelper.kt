@@ -140,7 +140,13 @@ object NotificationHelper {
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val contentIntent = PendingIntent.getActivity(context, MARKS_NOTIFICATION_ID, openDiaryIntent, pendingFlags)
 
+        val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_mark)
+            .setContentTitle(context.getString(R.string.notif_private))
+            .build()
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             .setSmallIcon(R.drawable.ic_notification_mark)
             .setContentTitle(title)
             .setContentText(text)

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -273,6 +274,60 @@ class MainActivityTest {
             compose.onNodeWithTag("nav_profile").assertIsSelected()
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithTag("nav_home").assertIsSelected()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "be-w600dp-h280dp-land-mdpi")
+    fun `short landscape keeps all five tabs fully hittable`() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            enterDemo()
+            for (tab in NavigationTab.entries) {
+                val target = compose.onNodeWithTag(tab.testTag)
+                val bounds = target.fetchSemanticsNode().touchBoundsInRoot
+                assertTrue("$tab $bounds", bounds.width >= 48 && bounds.height >= 48 && bounds.bottom <= 280)
+                target.performTouchInput { click() }.assertIsSelected()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ru-w320dp-h568dp-port-mdpi", fontScale = 2f)
+    fun `large text date jumps to current rather than advancing a single week`() {
+        val quarters = DemoSchoolData.quarters()
+        val current = quarters.single { it.isCurrent }.id
+        val start = quarters.sortedByDescending { it.isCurrent }
+            .firstOrNull { DemoSchoolData.getWeeksForQuarter(it.id).size >= 3 }?.id
+            ?: quarters.first { !it.isCurrent }.id
+        fun await(matcher: SemanticsMatcher) {
+            compose.waitUntil(timeoutMillis = 15000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1
+            }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            enterDemo()
+            compose.onNodeWithTag("nav_diary").performTouchInput { click() }
+            waitForTag("diary_quarter_$current")
+            if (start != current) compose.onNodeWithTag("diary_quarter_$start").performTouchInput { click() }
+            val date = hasTestTag("diary_current_week_button")
+            val prev = hasTestTag("diary_prev_week_button") and isEnabled()
+            val weeks = DemoSchoolData.getWeeksForQuarter(start)
+            repeat(minOf(2, weeks.lastIndex)) { i ->
+                await(prev)
+                compose.onNode(prev).performScrollTo().performTouchInput { click() }
+                val day = weeks[i + 1].days.first().dateIso!!
+                val expected = day.takeLast(2) + "." + day.substring(5, 7)
+                await(date and hasText(expected, substring = true) and isEnabled())
+            }
+            val back = date and hasClickAction() and isEnabled()
+            await(back)
+            val target = compose.onNode(back).performScrollTo()
+            val bounds = target.fetchSemanticsNode().boundsInRoot
+            assertTrue("$bounds", bounds.width >= 48 && bounds.height >= 48)
+            target.performTouchInput { click() }
+            await(date and !hasClickAction())
+            compose.onNodeWithTag("diary_quarter_$current").assertIsSelected()
         }
     }
 

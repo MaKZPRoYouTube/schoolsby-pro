@@ -1,8 +1,9 @@
 package by.schoolbypro.ui.screens
 
+import by.schoolbypro.ui.components.AdaptivePair
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -126,13 +126,14 @@ fun ReportCardScreen(
         )
     }
 
-    val overallYearGpa = remember(mergedRows, state.overallAverage) {
+    val yearMarks = remember(mergedRows) {
         val values = mergedRows.mapNotNull { row ->
             val target = row.finalMark ?: row.year
             target?.replace("~", "")?.let { GradeForecastCalculator.parseMarkString(it) }?.firstOrNull()
         }
-        if (values.isNotEmpty()) values.average() else state.overallAverage
+        values
     }
+    val overallYearGpa = if (yearMarks.isNotEmpty()) yearMarks.average() else state.overallAverage
 
     val bottomClearance = rememberBottomBarClearance()
     val fallbackTopClearance = rememberTopBarFallbackClearance(56.dp)
@@ -152,8 +153,8 @@ fun ReportCardScreen(
                 .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
-                .fillMaxSize()
                 .widthIn(max = 640.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
@@ -182,16 +183,10 @@ fun ReportCardScreen(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding + 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    AdaptivePair(Modifier.padding(density.cardPadding + 2.dp), minimumWidth = 336.dp, leading = {
+                        Column {
                             Text(
-                                text = stringResource(R.string.report_avg),
+                                text = stringResource(if (yearMarks.isEmpty()) R.string.home_quarter_gpa else R.string.report_avg),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -230,7 +225,7 @@ fun ReportCardScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                    }) {
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -298,12 +293,10 @@ fun ReportCardScreen(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ReportCellChip(
                                     label = stringResource(R.string.report_q1),
@@ -525,7 +518,7 @@ private fun ReportCellChip(
                     text = "—",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

@@ -1,5 +1,9 @@
 package by.schoolbypro.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import by.schoolbypro.ui.components.AdaptivePair
+import androidx.compose.foundation.layout.FlowRow
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -186,7 +190,7 @@ fun ProfileSettingsScreen(
                 ApplePrimaryCapsuleButton(
                     text = stringResource(R.string.settings_logout),
                     containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = Color.White,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     onClick = {
                         showLogoutDialog = false
                         authViewModel.logout()
@@ -221,8 +225,8 @@ fun ProfileSettingsScreen(
                 .layerBackdrop(listLayerBackdrop)
                 .then(if (topBarHaze != null) Modifier.hazeSource(topBarHaze) else Modifier)
                 .then(if (tabBarMinimizeConnection != null) Modifier.nestedScroll(tabBarMinimizeConnection) else Modifier)
-                .fillMaxSize()
                 .widthIn(max = 640.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
                 start = density.horizontalPadding,
@@ -383,12 +387,8 @@ fun ProfileSettingsScreen(
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                 .padding(12.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                            AdaptivePair(minimumWidth = 300.dp, leading = {
+                                Column {
                                     Text(
                                         text = stringResource(R.string.settings_preview),
                                         style = MaterialTheme.typography.labelMedium,
@@ -406,12 +406,11 @@ fun ProfileSettingsScreen(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(if (density.isCompact) 4.dp else 6.dp)) {
+                            }) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     val previewSize = density.smallBadgeSize + 2.dp
                                     MarkBadge(markText = "10", sizeDp = previewSize)
                                     MarkBadge(markText = "9/7", sizeDp = previewSize)
@@ -449,25 +448,20 @@ fun ProfileSettingsScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         // Single-Row Distinct Pantone Collection (including Pantone 2027 Aqua Splash)
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.settings_accent),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = stringResource(R.string.settings_accent_pantone),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
@@ -533,7 +527,7 @@ fun ProfileSettingsScreen(
                             AppleSwitch(
                                 checked = state.powerSavingMode,
                                 onCheckedChange = { settingsViewModel.setPowerSavingMode(it, context) },
-                                modifier = Modifier.testTag("power_saving_switch")
+                                modifier = Modifier.testTag("power_saving_switch").controlName(stringResource(R.string.settings_power_saving))
                             )
                         }
                     )
@@ -557,7 +551,7 @@ fun ProfileSettingsScreen(
                             value = state.glassClarity,
                             onValueChange = { settingsViewModel.setGlassClarity(it) },
                             valueRange = 0f..1f,
-                            modifier = Modifier.testTag("glass_clarity_slider")
+                            modifier = Modifier.testTag("glass_clarity_slider").controlName(stringResource(R.string.settings_glass_clarity))
                         )
                     }
 
@@ -572,7 +566,7 @@ fun ProfileSettingsScreen(
                             AppleSwitch(
                                 checked = state.reduceTransparency,
                                 onCheckedChange = { settingsViewModel.setReduceTransparency(it) },
-                                modifier = Modifier.testTag("reduce_transparency_switch")
+                                modifier = Modifier.testTag("reduce_transparency_switch").controlName(stringResource(R.string.settings_reduce_transparency))
                             )
                         }
                     )
@@ -588,7 +582,7 @@ fun ProfileSettingsScreen(
                             AppleSwitch(
                                 checked = state.increaseContrast,
                                 onCheckedChange = { settingsViewModel.setIncreaseContrast(it) },
-                                modifier = Modifier.testTag("increase_contrast_switch")
+                                modifier = Modifier.testTag("increase_contrast_switch").controlName(stringResource(R.string.settings_increase_contrast))
                             )
                         }
                     )
@@ -630,7 +624,7 @@ fun ProfileSettingsScreen(
                             AppleSwitch(
                                 checked = state.autoSyncEnabled,
                                 onCheckedChange = { settingsViewModel.setAutoSyncEnabled(it, context) },
-                                modifier = Modifier.testTag("auto_sync_switch")
+                                modifier = Modifier.testTag("auto_sync_switch").controlName(stringResource(R.string.settings_sync))
                             )
                         }
                     )
@@ -839,7 +833,7 @@ fun ProfileSettingsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     LiquidGlassTopTitlePill(
-                        title = stringResource(R.string.profile_title),
+                        title = stringResource(R.string.tab_profile),
                         badgeText = if (state.isDemoMode) stringResource(R.string.demo_mode_badge) else null,
                         collapseFraction = collapseFraction
                     )
@@ -946,7 +940,7 @@ private fun AccentSwatchItem(
                 if (checkPop > 0.04f) {
                     Icon(
                         imageVector = AppIcons.Check,
-                        contentDescription = label,
+                        contentDescription = null,
                         tint = checkTint,
                         modifier = Modifier
                             .size(16.dp)
@@ -977,7 +971,7 @@ private fun AccentSwatchItem(
             color = if (palette == AccentPalette.PANTONE_AQUA_SPLASH) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                MaterialTheme.colorScheme.onSurfaceVariant
             },
             maxLines = 1
         )
@@ -1000,3 +994,5 @@ private fun InfoChipBanner(text: String) {
         )
     }
 }
+
+private fun Modifier.controlName(label: String) = semantics { contentDescription = label }

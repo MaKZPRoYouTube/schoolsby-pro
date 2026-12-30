@@ -87,8 +87,8 @@
 
     <!-- Diary Week -->
     <string name="diary_title">Дзённік</string>
-    <string name="diary_prev_week">Папяр. тыдзень</string>
-    <string name="diary_next_week">Наст. тыдзень</string>
+    <string name="diary_prev_week">Папярэдні тыдзень</string>
+    <string name="diary_next_week">Наступны тыдзень</string>
     <string name="diary_current_week">Бягучы тыдзень</string>
     <string name="diary_back_to_current">Да бягучага</string>
     <string name="diary_no_lessons">На гэтым тыдні заняткаў няма</string>
@@ -104,7 +104,7 @@
     <!-- Term Marks -->
     <string name="report_title">Табель</string>
     <string name="report_subtitle">Чвэрцевыя, прагноз і год</string>
-    <string name="report_avg">Сярэдні бал</string>
+    <string name="report_avg">Сярэдні бал за год</string>
     <string name="report_subjects_count">Прадметаў: %1$d</string>
     <string name="report_q1">I чвэрць</string>
     <string name="report_q2">II чвэрць</string>
@@ -216,7 +216,7 @@
     <string name="update_available_title">Даступная новая версія</string>
     <string name="update_available_body">Выйшла версія %1$s. Абнавіце прыкладанне, каб атрымаць новыя функцыі і выпраўленні.</string>
     <string name="update_open">Абнавіць</string>
-    <string name="update_later">Пазней</string>
+    <string name="update_later">Прапусціць гэту версію</string>
     <string name="notif_channel_desc">Апавяшчэнні пра новыя адзнакі з электроннага дзённіка</string>
     <string name="notif_single_mark_title">Новая адзнака: %1$s (%2$s)</string>
     <string name="notif_multi_mark_title">Новыя адзнакі (%1$d)</string>
@@ -267,4 +267,8 @@
         <item quantity="many">Да канца зімовых канікул %d дзён</item>
         <item quantity="other">Да канца зімовых канікул %d дзён</item>
     </plurals>
+    <string name="sim_included">У разліку</string>
+    <string name="sim_excluded">Выключана з разліку</string>
+    <string name="sim_remove">Прыбраць дададзеную адзнаку</string>
+    <string name="notif_private">Дзённік абноўлены</string>
 </resources>
